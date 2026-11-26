@@ -80,14 +80,18 @@ function Donut({ parts }: { parts: { name: string; count: number }[] }) {
 export function DashboardPage() {
   const data = useApi<Dashboard>("/api/app/dashboard");
   if (!data) return <Skel kind="dash" />;
-  const yearRevenue = data.months.reduce((n, m) => n + m.revenueCents, 0);
+  const yearDone = data.months.reduce((n, m) => n + m.revenueCents, 0);
+  const yearOpen = data.months.reduce((n, m) => n + m.openCents, 0);
   return (
     <div className="page wide">
-      <PageHead title="Dashboard" lead={`${data.monthLabel}. Geplanter Buchungswert: Listenpreis bestätigter Termine, auch zukünftige. Stornierte und nicht erschienene zählen nicht.`} />
+      <PageHead title="Dashboard" lead={`${data.monthLabel}. Umgesetzt ist der Listenpreis bestätigter Termine, die schon begonnen haben. Möglich sind bestätigte Termine, die noch kommen. Stornierte und nicht erschienene zählen nicht.`} />
       <div className="stat-row four" data-tour="dashboard">
         <div className="stat">
-          <strong>{euro(data.revenueCents)}</strong>
-          <span>Geplanter Buchungswert im {data.monthLabel.split(" ")[0]}</span>
+          <strong>
+            {euro(data.revenueCents)}
+            <span className="stat-maybe">{euro(data.openCents)} möglich</span>
+          </strong>
+          <span>Umgesetzt im {data.monthLabel.split(" ")[0]}</span>
           <p className="stat-note">{vsLast(data.revenueDeltaCents, true)}</p>
         </div>
         <div className="stat">
@@ -108,8 +112,8 @@ export function DashboardPage() {
       </div>
       <div className="dash-grid">
         <section className="dash-card">
-          <h2>Buchungswert nach Monat</h2>
-          <p className="sub">{data.year} · {euro(yearRevenue)} Listenpreis bestätigter Termine</p>
+          <h2>Umgesetzt nach Monat</h2>
+          <p className="sub">{data.year} · {euro(yearDone)} umgesetzt <span className="stat-maybe">{euro(yearOpen)} möglich</span></p>
           <Bars rows={data.months.map((m) => ({ label: m.label, value: m.revenueCents, caption: euro(m.revenueCents) }))} />
         </section>
         <section className="dash-card">

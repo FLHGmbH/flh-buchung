@@ -26,13 +26,17 @@ export function buildDashboard(
     const d = when(b);
     return d.year === y && d.month === m;
   };
-  const cents = (rows: DashBooking[]) =>
-    rows.reduce((sum, b) => (b.status === "confirmed" ? sum + (price.get(b.serviceId) ?? 0) : sum), 0);
+  const priced = (rows: DashBooking[], started: boolean) =>
+    rows.reduce((sum, b) => {
+      if (b.status !== "confirmed" || (when(b) <= now) !== started) return sum;
+      return sum + (price.get(b.serviceId) ?? 0);
+    }, 0);
 
   const prev = now.minus({ months: 1 });
   const thisMonth = live.filter((b) => inMonth(b, now.year, now.month));
   const lastMonth = live.filter((b) => inMonth(b, prev.year, prev.month));
-  const revenueCents = cents(thisMonth);
+  const revenueCents = priced(thisMonth, true);
+  const openCents = priced(thisMonth, false);
 
   const firstSeen = new Map<string, DateTime>();
   for (const b of live) {
@@ -57,7 +61,8 @@ export function buildDashboard(
     monthLabel: now.setLocale("de").toFormat("LLLL yyyy"),
     year: now.year,
     revenueCents,
-    revenueDeltaCents: revenueCents - cents(lastMonth),
+    openCents,
+    revenueDeltaCents: revenueCents - priced(lastMonth, true),
     appointments: thisMonth.length,
     appointmentsDelta: thisMonth.length - lastMonth.length,
     bookings: live.length,
@@ -66,7 +71,8 @@ export function buildDashboard(
     customersDelta,
     months: MONTHS.map((label, i) => ({
       label,
-      revenueCents: cents(live.filter((b) => inMonth(b, now.year, i + 1))),
+      revenueCents: priced(live.filter((b) => inMonth(b, now.year, i + 1)), true),
+      openCents: priced(live.filter((b) => inMonth(b, now.year, i + 1)), false),
     })),
     services: rest ? [...top, { name: "Weitere", count: rest }] : top,
     origins: MONTHS.map((label, i) => {

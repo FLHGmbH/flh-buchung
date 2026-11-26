@@ -14,20 +14,23 @@ const rows: DashBooking[] = [
   { serviceId: cut, startsAt: at("2026-09-02T11:00"), guestName: "Mia", guestEmail: "", status: "confirmed", fromPage: true },
   { serviceId: cut, startsAt: at("2026-08-02T10:00"), guestName: "Lea", guestEmail: "lea@example.test", status: "confirmed", fromPage: false },
   { serviceId: cut, startsAt: at("2026-09-03T10:00"), guestName: "Weg", guestEmail: "", status: "cancelled", fromPage: false },
+  { serviceId: cut, startsAt: at("2026-09-30T10:00"), guestName: "Noch", guestEmail: "noch@example.test", status: "confirmed", fromPage: false },
+  { serviceId: cut, startsAt: at("2026-09-04T10:00"), guestName: "Fehlt", guestEmail: "fehlt@example.test", status: "noshow", fromPage: true },
 ];
 const stats = buildDashboard(now, zone, rows, [{ id: cut, name: "Haarschnitt", priceCents: 3500 }]);
 
-assert(stats.appointments === 2, "september appointments");
-assert(stats.appointmentsDelta === 1, "one more than august");
-assert(stats.revenueCents === 7000, "two priced september bookings");
+assert(stats.appointments === 4, "september appointments");
+assert(stats.appointmentsDelta === 3, "three more than august");
+assert(stats.revenueCents === 7000, "only started confirmed bookings");
+assert(stats.openCents === 3500, "future confirmed is possible");
 assert(stats.revenueDeltaCents === 3500, "september minus august");
-assert(stats.bookings === 3, "cancelled stays out");
-assert(stats.customers === 2, "lea once, mia once");
-assert(stats.customersDelta === 1, "only mia is new in september");
-assert(stats.months[8].revenueCents === 7000, "september bar");
-assert(stats.services[0]?.count === 3, "service count ignores cancelled");
-assert(stats.origins[8].calendar === 1 && stats.origins[8].page === 1, "origin split");
-assert(stats.weekdays[DateTime.fromISO("2026-09-02", { zone }).weekday - 1].count === 2, "weekday bucket");
+assert(stats.bookings === 5, "cancelled stays out");
+assert(stats.customers === 4, "lea, mia, noch, fehlt");
+assert(stats.customersDelta === 3, "mia, noch and fehlt are new in september");
+assert(stats.months[8].revenueCents === 7000 && stats.months[8].openCents === 3500, "september bar");
+assert(stats.services[0]?.count === 5, "service count ignores cancelled");
+assert(stats.origins[8].calendar === 2 && stats.origins[8].page === 2, "origin split");
+assert(stats.weekdays[DateTime.fromISO("2026-09-02", { zone }).weekday - 1].count === 3, "weekday bucket");
 
 const day = (iso: string) => DateTime.fromISO(iso, { zone }).toJSDate();
 const fleet = buildFleet(

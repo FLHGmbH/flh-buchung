@@ -109,7 +109,7 @@ const STEPS: Step[] = [
     id: "dashboard", path: "/app/dashboard",
     title: "Dashboard",
     why: "Hier siehst du auf einen Blick, wie dein Salon läuft.",
-    text: "Buchungswert, Termine, Kunden und woher die Buchungen kommen. Mit Fertig schließt du den Rundgang.",
+    text: "Umgesetzt, daneben der mögliche Buchungswert, Termine, Kunden und woher die Buchungen kommen. Mit Fertig schließt du den Rundgang.",
   },
 ];
 

@@ -951,12 +951,21 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
   box-shadow: 0 0.0625rem 0.125rem rgba(15, 23, 32, 0.04);
 }
 .stat strong {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.65rem;
   font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--ink);
   line-height: 1.2;
+}
+.stat-maybe {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--graphite-75);
 }
 .stat-note { margin: 0.45rem 0 0; font-size: 0.8125rem; color: var(--graphite-75); font-weight: 500; }
 .stat-row.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
