@@ -155,19 +155,15 @@ async function categoryInTenant(tid: string, id: string | null | undefined) {
 }
 
 async function ensureTenantDefaults(tenantId: string) {
-  let staffRows = await db.select().from(staff).where(eq(staff.tenantId, tenantId));
-  if (!staffRows.length) {
-    const [row] = await db.insert(staff).values({ tenantId, name: "Team", sort: 0 }).returning();
-    staffRows = [row];
-  }
+  const staffRows = await db.select().from(staff).where(eq(staff.tenantId, tenantId));
   const serviceRows = await db.select().from(services).where(eq(services.tenantId, tenantId));
   if (!serviceRows.length) {
     const [svc] = await db
       .insert(services)
       .values({ tenantId, name: "Termin", durationMin: 45, bufferMin: 0 })
       .returning();
-    await db.insert(serviceStaff).values(staffRows.map((s) => ({ serviceId: svc.id, staffId: s.id })));
-  } else {
+    if (staffRows.length) await db.insert(serviceStaff).values(staffRows.map((s) => ({ serviceId: svc.id, staffId: s.id })));
+  } else if (staffRows.length) {
     for (const svc of serviceRows) {
       const links = await db.select().from(serviceStaff).where(eq(serviceStaff.serviceId, svc.id));
       if (!links.length) {

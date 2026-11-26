@@ -211,6 +211,25 @@ function noShowPeople(rows: Booking[]) {
   return people.sort((a, b) => b.last.localeCompare(a.last));
 }
 
+function timesOf(rows: Booking[], q: string, now = Date.now()) {
+  const s = q.trim().toLowerCase();
+  const base = s ? rows.filter((b) => `${b.guestName} ${b.guestEmail} ${b.guestPhone}`.toLowerCase().includes(s)) : rows;
+  const at = (b: Booking) => new Date(b.startsAt).getTime();
+  return {
+    next: base.filter((b) => at(b) >= now).sort((a, b) => at(a) - at(b)),
+    past: base.filter((b) => at(b) < now).sort((a, b) => at(b) - at(a)),
+  };
+}
+
+function checkTimes() {
+  const now = new Date("2026-11-26T12:00:00").getTime();
+  const row = (startsAt: string) => ({ startsAt, guestName: "A", guestEmail: "", guestPhone: "" }) as Booking;
+  const got = timesOf([row("2026-11-27T09:00:00"), row("2026-11-26T09:00:00"), row("2026-11-26T15:00:00")], "", now);
+  const next = got.next.map((b) => b.startsAt).join(",");
+  if (next !== "2026-11-26T15:00:00,2026-11-27T09:00:00" || got.past[0]?.startsAt !== "2026-11-26T09:00:00") throw new Error("times");
+}
+checkTimes();
+
 function nextOff(staffId: string, rows: TimeOff[]) {
   const now = Date.now();
   return rows
@@ -229,17 +248,57 @@ export function BookingsPage() {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<Booking | null>(null);
   const people = useMemo(() => noShowPeople(rows), [rows]);
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return rows;
-    return rows.filter((b) => `${b.guestName} ${b.guestEmail} ${b.guestPhone}`.toLowerCase().includes(s));
-  }, [rows, q]);
+  const times = useMemo(() => timesOf(rows, q), [rows, q]);
   const shownPeople = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return people;
     return people.filter((p) => `${p.name} ${p.email} ${p.phone}`.toLowerCase().includes(s));
   }, [people, q]);
   if (!boot) return <Skel kind="table" />;
+  function bookingRow(b: Booking) {
+    const w = when(b.startsAt);
+    const svc = boot!.services.find((s) => s.id === b.serviceId);
+    const who = boot!.staff.find((s) => s.id === b.staffId);
+    const chip = svcTone(b.serviceId);
+    const ok = b.status === "confirmed";
+    const gone = b.status === "cancelled";
+    const missed = b.status === "noshow";
+    return (
+      <tr key={b.id} onClick={() => setPick(b)}>
+        <td>
+          <div className="when-day">{w.day}</div>
+          <div className="when-time">{w.time}</div>
+        </td>
+        <td>
+          <div className="who-cell">
+            <Avatar name={b.guestName} size={32} />
+            <div>
+              <strong>{b.guestName}</strong>
+              {b.guestEmail ? <small>{b.guestEmail}</small> : null}
+              {b.guestPhone ? <small>{b.guestPhone}</small> : null}
+            </div>
+          </div>
+        </td>
+        <td>
+          <span className="pill" style={{ background: chip.bg, color: chip.fg, borderColor: chip.bd }}>{svc?.name ?? "—"}</span>
+        </td>
+        <td>
+          {who ? (
+            <div className="who-cell tight">
+              <Avatar name={who.name} size={24} />
+              <span>{who.name}</span>
+            </div>
+          ) : "—"}
+        </td>
+        <td>
+          <span className={"status" + (missed ? " is-miss" : ok ? " is-ok" : gone ? " is-off" : "")}>
+            <i />
+            {missed ? "Nicht erschienen" : ok ? "Bestätigt" : gone ? "Storniert" : "PIN offen"}
+          </span>
+        </td>
+      </tr>
+    );
+  }
   return (
     <div className="page">
       <header className="page-head">
@@ -301,65 +360,28 @@ export function BookingsPage() {
           )}
         </>
       ) : (
-      <div className="card-table">
-        <table className="table quiet click">
-          <thead>
-            <tr>
-              <th>Wann</th>
-              <th>Gast</th>
-              <th>Leistung</th>
-              <th>Wer</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((b) => {
-              const w = when(b.startsAt);
-              const svc = boot.services.find((s) => s.id === b.serviceId);
-              const who = boot.staff.find((s) => s.id === b.staffId);
-              const chip = svcTone(b.serviceId);
-              const ok = b.status === "confirmed";
-              const gone = b.status === "cancelled";
-              const missed = b.status === "noshow";
-              return (
-                <tr key={b.id} onClick={() => setPick(b)}>
-                  <td>
-                    <div className="when-day">{w.day}</div>
-                    <div className="when-time">{w.time}</div>
-                  </td>
-                  <td>
-                    <div className="who-cell">
-                      <Avatar name={b.guestName} size={32} />
-                      <div>
-                        <strong>{b.guestName}</strong>
-                        {b.guestEmail ? <small>{b.guestEmail}</small> : null}
-                        {b.guestPhone ? <small>{b.guestPhone}</small> : null}
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="pill" style={{ background: chip.bg, color: chip.fg, borderColor: chip.bd }}>{svc?.name ?? "—"}</span>
-                  </td>
-                  <td>
-                    {who ? (
-                      <div className="who-cell tight">
-                        <Avatar name={who.name} size={24} />
-                        <span>{who.name}</span>
-                      </div>
-                    ) : "—"}
-                  </td>
-                  <td>
-                    <span className={"status" + (missed ? " is-miss" : ok ? " is-ok" : gone ? " is-off" : "")}>
-                      <i />
-                      {missed ? "Nicht erschienen" : ok ? "Bestätigt" : gone ? "Storniert" : "PIN offen"}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <>
+        {([{ title: "Anstehend", list: times.next }, { title: "Vergangen", list: times.past }] as const).map(({ title, list }) => list.length ? (
+          <section key={title}>
+            <p className="hint-line">{title}</p>
+            <div className="card-table">
+              <table className="table quiet click">
+                <thead>
+                  <tr>
+                    <th>Wann</th>
+                    <th>Gast</th>
+                    <th>Leistung</th>
+                    <th>Wer</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>{list.map(bookingRow)}</tbody>
+              </table>
+            </div>
+          </section>
+        ) : null)}
+        {!times.next.length && !times.past.length ? <p className="hint-line">{q.trim() ? "Keine Treffer." : "Noch keine Termine."}</p> : null}
+      </>
       )}
       {pick ? (
         <BookingModal
@@ -1043,7 +1065,7 @@ export function ServicesPage() {
                 <div className="fields-2">
                   <label className="field">
                     <span>Dauer</span>
-                    <input type="number" min={5} max={480} value={form.durationMin} onChange={(e) => setForm({ ...form, durationMin: Number(e.target.value) })} required />
+                    <input inputMode="numeric" value={form.durationMin > 0 ? String(form.durationMin) : ""} onFocus={(e) => e.currentTarget.select()} onChange={(e) => { const raw = e.target.value.replace(/\D/g, "").slice(0, 3); setForm({ ...form, durationMin: raw ? Number(raw) : 0 }); }} required />
                   </label>
                   <label className="field">
                     <span>Nachbearbeitung</span>

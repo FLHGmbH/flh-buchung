@@ -83,11 +83,11 @@ export function DashboardPage() {
   const yearRevenue = data.months.reduce((n, m) => n + m.revenueCents, 0);
   return (
     <div className="page wide">
-      <PageHead title="Dashboard" lead={`${data.monthLabel}. Stornierte Termine zählen nicht.`} />
+      <PageHead title="Dashboard" lead={`${data.monthLabel}. Geplanter Buchungswert: Listenpreis bestätigter Termine, auch zukünftige. Stornierte und nicht erschienene zählen nicht.`} />
       <div className="stat-row four" data-tour="dashboard">
         <div className="stat">
           <strong>{euro(data.revenueCents)}</strong>
-          <span>Umsatz im {data.monthLabel.split(" ")[0]}</span>
+          <span>Geplanter Buchungswert im {data.monthLabel.split(" ")[0]}</span>
           <p className="stat-note">{vsLast(data.revenueDeltaCents, true)}</p>
         </div>
         <div className="stat">
@@ -108,8 +108,8 @@ export function DashboardPage() {
       </div>
       <div className="dash-grid">
         <section className="dash-card">
-          <h2>Umsatz nach Monat</h2>
-          <p className="sub">{data.year} · {euro(yearRevenue)} aus Leistungen mit Preis</p>
+          <h2>Buchungswert nach Monat</h2>
+          <p className="sub">{data.year} · {euro(yearRevenue)} Listenpreis bestätigter Termine</p>
           <Bars rows={data.months.map((m) => ({ label: m.label, value: m.revenueCents, caption: euro(m.revenueCents) }))} />
         </section>
         <section className="dash-card">

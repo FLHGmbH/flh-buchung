@@ -105,8 +105,14 @@ function lanes<T extends { start: number; end: number }>(items: T[]) {
   return placed;
 }
 
-function chipHeight(durationPx: number, room: number, chip: number) {
-  return Math.max(durationPx, Math.min(chip, room));
+function chipHeight(durationPx: number) {
+  return durationPx;
+}
+
+function hmLabel(mins: number) {
+  const h = Math.floor(mins / 60) % 24;
+  const m = ((mins % 60) + 60) % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 function snapMins(topPx: number, firstHour: number, hours: number, row: number) {
@@ -188,7 +194,7 @@ function checkLanes() {
   const same = lanes([{ start: 0, end: 60 }, { start: 0, end: 30 }]);
   const touch = lanes([{ start: 0, end: 30 }, { start: 30, end: 60 }]);
   if (same[0].cols !== 2 || same[0].col === same[1].col || touch.some((e) => e.cols !== 1)) throw new Error("lanes");
-  if (chipHeight(16, 64, 32) !== 32 || chipHeight(16, 16, 32) !== 16 || chipHeight(48, 48, 32) !== 48 || chipHeight(10, 40, 32) !== 32) throw new Error("chip");
+  if (chipHeight(16) !== 16 || chipHeight(10) !== 10 || chipHeight(48) !== 48) throw new Error("chip");
   if (snapMins(0, 8, 12, 64) !== 480 || snapMins(8, 8, 12, 64) !== 495 || snapMins(64, 8, 12, 64) !== 540) throw new Error("snap");
   const closed = shadeBlocks(480, 1200, (t) => !fits(t, 45, 0, [{ start: 540, end: 1080 }], []));
   const hit = shadeBlocks(600, 780, (t) => !fits(t, 45, 0, [{ start: 0, end: 1440 }], [{ start: 660, end: 705 }]));
@@ -575,11 +581,9 @@ export function CalendarPage() {
                       const name = shortName(b.guestName);
                       const ma = who ? shortName(who) : "";
                       const top = ((start - first * 60) / 60) * row;
-                      const px = ((end - start) / 60) * row;
-                      const next = placed.find((o) => o.col === col && o.start >= end);
-                      const room = next ? ((next.start - start) / 60) * row : chip;
-                      const height = chipHeight(px, room, chip);
+                      const height = chipHeight(((end - start) / 60) * row);
                       const tight = height < chip - unit(0.125);
+                      const when = `${hmLabel(start)}–${hmLabel(end)}`;
                       const facts = [name, ma, svc].filter(Boolean).join(" · ");
                       const held = drag?.id === b.id && (drag.day !== d || drag.mins !== start);
                       const bad = held && drag ? blocked(b, drag.day)(drag.mins) : false;
@@ -610,11 +614,9 @@ export function CalendarPage() {
                             setPick(b);
                           }}
                         >
-                          {tight ? <strong style={missed ? undefined : { color: t.title }}>{missed ? `${name} · nicht erschienen` : facts}</strong> : (
-                            <>
-                              <strong style={missed ? undefined : { color: t.title }}>{svc}</strong>
-                              <span style={missed ? undefined : { color: t.sub }}>{missed ? `Nicht erschienen · ${name}` : [name, ma].filter(Boolean).join(" · ")}</span>
-                            </>
+                          <strong style={missed ? undefined : { color: t.title }}>{when}</strong>
+                          {tight ? null : (
+                            <span style={missed ? undefined : { color: t.sub }}>{missed ? `Nicht erschienen · ${name}` : facts}</span>
                           )}
                         </button>
                       );
