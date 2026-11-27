@@ -139,88 +139,50 @@ function hm(mins: number) {
   return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
 }
 
-function HmPick({ label, caption, value, empty, onChange }: { label: string; caption: string; value: string; empty?: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const face = useRef<HTMLButtonElement>(null);
-  const hour = value ? Math.floor(hmMins(value) / 60) : 9;
-  const minute = value ? hmMins(value) % 60 : 0;
-  const minutes = [...new Set([0, 15, 30, 45, ...(value ? [minute] : [])])].sort((a, b) => a - b);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        face.current?.focus();
-      }
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", key);
-    root.current?.querySelector<HTMLButtonElement>(".hm-hours .on")?.scrollIntoView({ block: "center" });
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
-  const setPart = (h: number, m: number) => onChange(hm(h * 60 + m));
+function hmOpts(fromMin: number, toMin: number, current: string) {
+  const out: string[] = [];
+  const start = Math.ceil(Math.max(0, fromMin) / 15) * 15;
+  const end = Math.floor(Math.min(23 * 60 + 45, toMin) / 15) * 15;
+  for (let m = start; m <= end; m += 15) out.push(hm(m));
+  if (current && !out.includes(current)) {
+    out.push(current);
+    out.sort();
+  }
+  return out;
+}
+
+function HmPick({
+  label,
+  caption,
+  value,
+  empty,
+  from = 0,
+  to = 23 * 60 + 45,
+  onChange,
+}: {
+  label: string;
+  caption: string;
+  value: string;
+  empty?: string;
+  from?: number;
+  to?: number;
+  onChange: (v: string) => void;
+}) {
+  const opts = hmOpts(from, to, value);
   return (
-    <div className={"hm-pick" + (open ? " open" : "")} ref={root}>
-      <button
-        ref={face}
-        type="button"
-        className={"hm-face" + (value ? "" : " is-empty")}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={label}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span>{caption}</span>
-        <strong>{value || empty || "–"}</strong>
-      </button>
-      {open ? (
-        <div className="hm-pop" role="dialog" aria-label={label}>
-          <div className="hm-hours">
-            {Array.from({ length: 24 }, (_, h) => (
-              <button type="button" key={h} className={value && h === hour ? "on" : ""} onClick={() => setPart(h, value ? minute : 0)}>
-                {String(h).padStart(2, "0")}
-              </button>
-            ))}
-          </div>
-          <div className="hm-mins">
-            {minutes.map((m) => (
-              <button
-                type="button"
-                key={m}
-                className={value && m === minute ? "on" : ""}
-                onClick={() => {
-                  setPart(value ? hour : 9, m);
-                  setOpen(false);
-                  face.current?.focus();
-                }}
-              >
-                {String(m).padStart(2, "0")}
-              </button>
-            ))}
-            {empty ? (
-              <button
-                type="button"
-                className="hm-clear"
-                onClick={() => {
-                  onChange("");
-                  setOpen(false);
-                  face.current?.focus();
-                }}
-              >
-                Keine
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-    </div>
+    <label className={"hm-field" + (value ? "" : " is-empty")}>
+      <span aria-hidden="true">{caption}</span>
+      <strong aria-hidden="true">
+        {value || empty || "–"}
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </strong>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        {empty ? <option value="">{empty}</option> : null}
+        {opts.map((t) => <option key={t} value={t}>{t}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -334,6 +296,8 @@ function checkTimes() {
   const got = timesOf([row("2026-11-27T09:00:00"), row("2026-11-26T09:00:00"), row("2026-11-26T15:00:00")], "", now);
   const next = got.next.map((b) => b.startsAt).join(",");
   if (next !== "2026-11-26T15:00:00,2026-11-27T09:00:00" || got.past[0]?.startsAt !== "2026-11-26T09:00:00") throw new Error("times");
+  const opts = hmOpts(555, 600, "09:20");
+  if (opts.join(",") !== "09:15,09:20,09:30,09:45,10:00") throw new Error("hmOpts");
 }
 checkTimes();
 
@@ -852,17 +816,53 @@ export function StaffPage() {
                                 </i>
                               ) : <span className="shift-free">frei</span>}
                             </div>
-                            {r.open ? (
-                              <>
-                                <HmPick label={`${DAYS[r.weekday]} von`} caption="Von" value={r.startHm} onChange={(startHm) => set({ startHm })} />
-                                <HmPick label={`${DAYS[r.weekday]} bis`} caption="Bis" value={r.endHm} onChange={(endHm) => set({ endHm })} />
-                                <div className="shift-pause">
-                                  <span>Pause</span>
-                                  <HmPick label={`${DAYS[r.weekday]} Pause von`} caption="Von" value={r.pauseStart} empty="keine" onChange={(pauseStart) => set(pauseStart ? { pauseStart } : { pauseStart: "", pauseEnd: "" })} />
-                                  <HmPick label={`${DAYS[r.weekday]} Pause bis`} caption="Bis" value={r.pauseEnd} empty="keine" onChange={(pauseEnd) => set(pauseEnd ? { pauseEnd } : { pauseStart: "", pauseEnd: "" })} />
-                                </div>
-                              </>
-                            ) : null}
+                            {r.open ? (() => {
+                              const startMin = hmMins(r.startHm);
+                              const endMin = hmMins(r.endHm);
+                              const setWork = (startHm: string, endHm: string) => {
+                                const pauseOk = r.pauseStart && r.pauseEnd && startHm < r.pauseStart && r.pauseStart < r.pauseEnd && r.pauseEnd < endHm;
+                                set(pauseOk ? { startHm, endHm } : { startHm, endHm, pauseStart: "", pauseEnd: "" });
+                              };
+                              return (
+                                <>
+                                  <HmPick label={`${DAYS[r.weekday]} von`} caption="Von" value={r.startHm} to={endMin - 15} onChange={(startHm) => setWork(startHm, r.endHm)} />
+                                  <HmPick label={`${DAYS[r.weekday]} bis`} caption="Bis" value={r.endHm} from={startMin + 15} onChange={(endHm) => setWork(r.startHm, endHm)} />
+                                  <div className="shift-pause">
+                                    <span>Pause</span>
+                                    <HmPick
+                                      label={`${DAYS[r.weekday]} Pause von`}
+                                      caption="Von"
+                                      value={r.pauseStart}
+                                      empty="keine"
+                                      from={startMin + 15}
+                                      to={endMin - 30}
+                                      onChange={(pauseStart) => {
+                                        if (!pauseStart) return set({ pauseStart: "", pauseEnd: "" });
+                                        const end = r.pauseEnd && r.pauseEnd > pauseStart && r.pauseEnd < r.endHm
+                                          ? r.pauseEnd
+                                          : hm(Math.min(hmMins(pauseStart) + 30, endMin - 15));
+                                        set({ pauseStart, pauseEnd: end });
+                                      }}
+                                    />
+                                    <HmPick
+                                      label={`${DAYS[r.weekday]} Pause bis`}
+                                      caption="Bis"
+                                      value={r.pauseEnd}
+                                      empty="keine"
+                                      from={(r.pauseStart ? hmMins(r.pauseStart) : startMin + 15) + 15}
+                                      to={endMin - 15}
+                                      onChange={(pauseEnd) => {
+                                        if (!pauseEnd) return set({ pauseStart: "", pauseEnd: "" });
+                                        const start = r.pauseStart && r.pauseStart < pauseEnd && r.pauseStart > r.startHm
+                                          ? r.pauseStart
+                                          : hm(Math.max(hmMins(pauseEnd) - 30, startMin + 15));
+                                        set({ pauseStart: start, pauseEnd });
+                                      }}
+                                    />
+                                  </div>
+                                </>
+                              );
+                            })() : null}
                           </div>
                         );
                       })}
