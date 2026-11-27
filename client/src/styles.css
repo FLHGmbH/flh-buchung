@@ -1187,6 +1187,20 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
   box-shadow: 0 0.0625rem 0.125rem rgba(15, 23, 32, 0.06);
 }
 .week-arrow:hover { color: var(--petrol); }
+.cal-who {
+  flex: none;
+  width: 11rem;
+  max-width: 40%;
+  height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #f3f6f7;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #1e293b;
+}
 .cal-main .week-cal { border-radius: 0 0 0.625rem 0.625rem; }
 .week-cal {
   background: #fff;
@@ -2277,7 +2291,8 @@ body:has(.book-fit) #root {
   body[data-app="tenant"] input[type="radio"] { width: 1.4rem; height: 1.4rem; }
   body[data-app="tenant"] .cal-bar { flex-wrap: wrap; }
   body[data-app="tenant"] .view-switch,
-  body[data-app="tenant"] .week-switch { width: 100%; }
+  body[data-app="tenant"] .week-switch,
+  body[data-app="tenant"] .cal-who { width: 100%; max-width: none; }
   body[data-app="tenant"] .view-switch button { flex: 1; min-width: 0; }
   body[data-app="tenant"] .month-grid { min-width: 0; }
   body[data-app="tenant"] .month-cell { min-height: 4.5rem; }

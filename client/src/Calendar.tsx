@@ -243,6 +243,7 @@ export function CalendarPage() {
   const chip = unit(2);
   const skipClick = useRef(false);
   const [draft, setDraft] = useState<{ staffId?: string; serviceId?: string; date?: string; time?: string } | null>(null);
+  const [staffId, setStaffId] = useState("");
   const [focus, setFocus] = useState<{ day: string; hour: number } | null>(null);
 
   useEffect(() => {
@@ -304,7 +305,9 @@ export function CalendarPage() {
   const prevLabel = view === "day" ? "Vorheriger Tag" : view === "month" ? "Vorheriger Monat" : "Vorherige Woche";
   const nextLabel = view === "day" ? "Nächster Tag" : view === "month" ? "Nächster Monat" : "Nächste Woche";
   const books = week?.bookings ?? [];
-  const visible = books.filter((b) => b.status !== "cancelled" && dates.includes(ymdTz(b.startsAt, tz)));
+  const whoId = boot.staff.some((s) => s.id === staffId) ? staffId : "";
+  const shown = whoId ? books.filter((b) => b.staffId === whoId) : books;
+  const visible = shown.filter((b) => b.status !== "cancelled" && dates.includes(ymdTz(b.startsAt, tz)));
   const used = visible.flatMap((b) => {
     const start = clockMins(b.startsAt, tz);
     const dur = Math.max(1, (new Date(b.endsAt).getTime() - new Date(b.startsAt).getTime()) / 60000);
@@ -465,13 +468,19 @@ export function CalendarPage() {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
               </button>
             </div>
+            <select className="cal-who" aria-label="Mitarbeiter" value={whoId} onChange={(e) => setStaffId(e.target.value)}>
+              <option value="">Alle</option>
+              {boot.staff.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
           </div>
           <div className="week-cal">
             {view === "month" ? (
               <div className="month-grid">
                 {DAYS.map((name) => <div className="week-head" key={name}>{name}</div>)}
                 {dates.map((d) => {
-                  const cellBooks = books.filter((b) => b.status !== "cancelled" && ymdTz(b.startsAt, tz) === d);
+                  const cellBooks = shown.filter((b) => b.status !== "cancelled" && ymdTz(b.startsAt, tz) === d);
                   return (
                     <div
                       key={d}
