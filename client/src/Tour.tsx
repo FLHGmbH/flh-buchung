@@ -242,7 +242,7 @@ function cue(step: Step, path: string, at: string) {
   if (step.id === "staff-hours") {
     if (at === "edit-staff") return "Klick auf das Zahnrad, um den Mitarbeiter zu bearbeiten.";
     if (at === "staff-custom") return "Haken setzen: eigene Arbeitszeiten statt der Öffnungszeiten.";
-    if (at === "staff-shifts") return "Tag anhaken. Die Uhrzeit im Balken per Doppelklick ändern.";
+    if (at === "staff-shifts") return "Tag anhaken. Die Uhrzeit im Balken per Doppelklick ändern. Eine Pause darunter ist gesperrt.";
     if (at.startsWith("sum:")) return "Klick auf Farbe & Status. Dort schaltest du Aktiv ein.";
     if (at === "staff-active") return "Aktiv lässt die Person im Kalender und online buchen. Dann Speichern.";
     if (at === "save-staff-edit") return "Speichern übernimmt Zeiten und Status.";

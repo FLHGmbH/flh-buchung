@@ -92,7 +92,19 @@ const WD = ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 function shiftLine(rows: { weekday: number; startHm: string; endHm: string }[]) {
   if (!rows.length) return "Wie der Betrieb";
-  return [...rows].sort((a, b) => a.weekday - b.weekday).map((r) => `${WD[r.weekday]} ${r.startHm}–${r.endHm}`).join(" · ");
+  const by = new Map<number, { startHm: string; endHm: string }[]>();
+  for (const r of rows) {
+    const list = by.get(r.weekday) ?? [];
+    list.push(r);
+    by.set(r.weekday, list);
+  }
+  return [...by.keys()].sort((a, b) => a - b).map((day) => {
+    const list = by.get(day)!.sort((a, b) => a.startHm.localeCompare(b.startHm));
+    if (list.length === 2 && list[0].endHm < list[1].startHm) {
+      return `${WD[day]} ${list[0].startHm}–${list[1].endHm}, Pause ${list[0].endHm}–${list[1].startHm}`;
+    }
+    return list.map((r) => `${WD[day]} ${r.startHm}–${r.endHm}`).join(" · ");
+  }).join(" · ");
 }
 
 const TRACK_FROM = 0;
@@ -163,9 +175,19 @@ function otherBlocks(
 
 function shiftRows(saved: StaffShift[], shop: { weekday: number; startHm: string; endHm: string }[]) {
   return [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
-    const h = saved.find((x) => x.weekday === weekday);
+    const rows = saved.filter((x) => x.weekday === weekday).sort((a, b) => a.startHm.localeCompare(b.startHm));
     const shopDay = shop.find((x) => x.weekday === weekday);
-    return { weekday, open: Boolean(h), startHm: h?.startHm ?? shopDay?.startHm ?? "09:00", endHm: h?.endHm ?? shopDay?.endHm ?? "18:00" };
+    const startHm = rows[0]?.startHm ?? shopDay?.startHm ?? "09:00";
+    const endHm = rows.at(-1)?.endHm ?? shopDay?.endHm ?? "18:00";
+    const gap = rows.length === 2 && rows[0].endHm < rows[1].startHm;
+    return {
+      weekday,
+      open: rows.length > 0,
+      startHm,
+      endHm,
+      pauseStart: gap ? rows[0].endHm : "",
+      pauseEnd: gap ? rows[1].startHm : "",
+    };
   });
 }
 const REASONS = ["Urlaub", "Krankheit", "Fortbildung", "Privat"];
@@ -426,7 +448,7 @@ export function StaffPage() {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [pick, setPick] = useState<Booking | null>(null);
-  const [edit, setEdit] = useState<{ id: string; name: string; active: boolean; photoUrl?: string | null; color: string; custom: boolean; rows: { weekday: number; open: boolean; startHm: string; endHm: string }[] } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; name: string; active: boolean; photoUrl?: string | null; color: string; custom: boolean; rows: { weekday: number; open: boolean; startHm: string; endHm: string; pauseStart: string; pauseEnd: string }[] } | null>(null);
   const [hmDay, setHmDay] = useState<number | null>(null);
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
@@ -583,11 +605,20 @@ export function StaffPage() {
             onSubmit={(e) => {
               e.preventDefault();
               setErr("");
-              const hours = edit.custom ? edit.rows.filter((r) => r.open).map(({ weekday, startHm, endHm }) => ({ weekday, startHm, endHm })) : [];
-              if (edit.custom && !hours.length) {
+              const openRows = edit.custom ? edit.rows.filter((r) => r.open) : [];
+              if (edit.custom && !openRows.length) {
                 setErr("Mindestens ein Tag, oder die eigenen Zeiten aus.");
                 return;
               }
+              if (openRows.some((r) => (r.pauseStart || r.pauseEnd) && !(r.startHm < r.pauseStart && r.pauseStart < r.pauseEnd && r.pauseEnd < r.endHm))) {
+                setErr("Pause muss innerhalb der Arbeitszeit liegen.");
+                return;
+              }
+              const hours = openRows.flatMap((r) => (
+                r.pauseStart && r.pauseEnd
+                  ? [{ weekday: r.weekday, startHm: r.startHm, endHm: r.pauseStart }, { weekday: r.weekday, startHm: r.pauseEnd, endHm: r.endHm }]
+                  : [{ weekday: r.weekday, startHm: r.startHm, endHm: r.endHm }]
+              ));
               setPending(true);
               Promise.all([
                 api.patchStaff(edit.id, { name: edit.name, active: edit.active, color: edit.color }),
@@ -682,8 +713,8 @@ export function StaffPage() {
                 </label>
                 {edit.custom ? (
                   <>
-                    <p className="shift-hint">Tag oben anhaken. Zeiten im Balken per Doppelklick ändern. Grau: andere sind da.</p>
-                    <p className="shift-hint shift-touch">Tag anhaken und die Uhrzeiten einstellen.</p>
+                    <p className="shift-hint">Tag oben anhaken. Zeiten im Balken per Doppelklick ändern. Eine Pause ist gesperrt. Grau: andere sind da.</p>
+                    <p className="shift-hint shift-touch">Tag anhaken, Arbeitszeit und Pause einstellen. Die Pause ist gesperrt.</p>
                     <div className="shift-week" role="group" aria-label="Arbeitszeiten" data-tour="staff-shifts">
                       <div className="shift-scale" aria-hidden="true">
                         <ol>
@@ -692,7 +723,8 @@ export function StaffPage() {
                       </div>
                       {edit.rows.map((r, i) => {
                         const pos = r.open ? shiftBlock(r.startHm, r.endHm) : null;
-                        const set = (patch: { open?: boolean; startHm?: string; endHm?: string }) => setEdit({ ...edit, rows: edit.rows.map((x, j) => j === i ? { ...x, ...patch } : x) });
+                        const pause = r.open && r.pauseStart && r.pauseEnd && r.startHm < r.pauseStart && r.pauseEnd < r.endHm ? shiftBlock(r.pauseStart, r.pauseEnd) : null;
+                        const set = (patch: { open?: boolean; startHm?: string; endHm?: string; pauseStart?: string; pauseEnd?: string }) => setEdit({ ...edit, rows: edit.rows.map((x, j) => j === i ? { ...x, ...patch } : x) });
                         const label = `${r.startHm.slice(0, 5)}–${r.endHm.slice(0, 5)}`;
                         return (
                           <div className={"shift-day" + (r.open ? " on" : "")} key={r.weekday}>
@@ -704,6 +736,7 @@ export function StaffPage() {
                               {(cover?.[r.weekday] ?? []).map((g, n) => (
                                 <span className="shift-others" key={n} style={{ top: g.top, height: g.height }} title="Andere sind da" />
                               ))}
+                              {pause ? <span className="shift-break" style={{ top: pause.top, height: pause.height }} title="Pause, gesperrt" /> : null}
                               {pos ? (
                                 <i style={{ top: pos.top, height: pos.height, background: edit.color }} title="Doppelklick zum Ändern" onDoubleClick={() => setHmDay(r.weekday)}>
                                   {hmDay === r.weekday ? (
@@ -722,7 +755,10 @@ export function StaffPage() {
                                           const m = e.target.value.match(/(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/);
                                           const startHm = m ? normHm(m[1]) : null;
                                           const endHm = m ? normHm(m[2]) : null;
-                                          if (startHm && endHm && endHm > startHm) set({ startHm, endHm });
+                                          if (startHm && endHm && endHm > startHm) {
+                                            const pauseOk = r.pauseStart && r.pauseEnd && startHm < r.pauseStart && r.pauseEnd < endHm;
+                                            set(pauseOk ? { startHm, endHm } : { startHm, endHm, pauseStart: "", pauseEnd: "" });
+                                          }
                                         }
                                         setHmDay(null);
                                       }}
@@ -735,6 +771,11 @@ export function StaffPage() {
                               <>
                                 <input aria-label={`${DAYS[r.weekday]} von`} type="time" value={r.startHm} onChange={(e) => set({ startHm: e.target.value })} />
                                 <input aria-label={`${DAYS[r.weekday]} bis`} type="time" value={r.endHm} onChange={(e) => set({ endHm: e.target.value })} />
+                                <label className="shift-pause">
+                                  <span>Pause</span>
+                                  <input aria-label={`${DAYS[r.weekday]} Pause von`} type="time" value={r.pauseStart} onChange={(e) => set({ pauseStart: e.target.value })} />
+                                  <input aria-label={`${DAYS[r.weekday]} Pause bis`} type="time" value={r.pauseEnd} onChange={(e) => set({ pauseEnd: e.target.value })} />
+                                </label>
                               </>
                             ) : null}
                           </div>

@@ -599,6 +599,28 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
   font-size: 0.68rem;
   font-weight: 600;
 }
+.shift-break {
+  position: absolute;
+  left: 0.3125rem;
+  right: 0.3125rem;
+  z-index: 2;
+  border-radius: 0.2rem;
+  background: repeating-linear-gradient(-45deg, #fff, #fff 0.125rem, #94a3b8 0.125rem, #94a3b8 0.25rem);
+  pointer-events: none;
+}
+.shift-pause {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+}
+.shift-pause > span {
+  grid-column: 1 / -1;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: #64748b;
+}
 .shift-day input[type="time"] {
   width: 100%;
   min-width: 0;
@@ -2307,6 +2329,7 @@ body:has(.book-fit) #root {
   body[data-app="tenant"] .shift-day { display: grid; grid-template-columns: 5.5rem 1fr 1fr; align-items: center; }
   body[data-app="tenant"] .shift-wd { flex-direction: row; height: auto; min-height: 2.75rem; margin: 0; border-radius: 0.5rem; }
   body[data-app="tenant"] .shift-day input[type="time"] { min-height: 2.75rem; }
+  body[data-app="tenant"] .shift-pause { grid-column: 1 / -1; }
   body[data-app="tenant"] .swatches { gap: 0.5rem; }
   body[data-app="tenant"] .swatches button { width: 2.75rem; height: 2.75rem; min-height: 2.75rem; }
   body[data-app="tenant"] .staff-photo-gear { width: 2.75rem; height: 2.75rem; }

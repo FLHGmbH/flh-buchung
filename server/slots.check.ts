@@ -94,6 +94,16 @@ assert(staffTaken(nine45, ten, 0, [{ start: nine, end: ten15 }]), "their buffer 
 assert(staffTaken(nine, nine45, 30, [{ start: ten, end: ten45 }]), "own buffer reaches the next booking");
 
 const cover = { zone, hours, staffId: "anna", start: nine, end: nine45 };
+const pauseHours = [
+  { staffId: "anna", weekday: 1, startHm: "09:00", endHm: "10:00" },
+  { staffId: "anna", weekday: 1, startHm: "10:45", endHm: "12:00" },
+];
+const pause = freeSlots({ ...window, staffHours: pauseHours });
+assert(
+  pause.map((s) => DateTime.fromJSDate(s.start, { zone }).toFormat("HH:mm")).join(",") === "09:00,10:45",
+  "pause blocks the gap",
+);
+assert(!shiftCovers({ ...cover, staffHours: pauseHours, start: ten, end: ten45 }), "pause is not bookable");
 assert(shiftCovers(cover), "09:00–09:45 is inside 09–12");
 assert(!shiftCovers({ ...cover, end: monday.set({ hour: 12, minute: 1 }).toJSDate() }), "past closing is outside");
 
