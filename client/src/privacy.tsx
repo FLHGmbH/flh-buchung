@@ -50,7 +50,7 @@ export function MandantPrivacy() {
 
       <h2>Daten, die Sie für Ihren Betrieb eintragen</h2>
       <p>
-        Namen und Fotos Ihrer Mitarbeiter, Ihr Logo, Sperrzeiten und die Termine Ihrer Gäste (Name, E-Mail, Telefon, Notiz, Leistung, Zeitpunkt, Status) speichern wir, weil Sie das im Kalender so anlegen oder weil ein Gast sie im Buchungsfenster einträgt.
+        Namen und Fotos Ihrer Mitarbeiter, Ihr Logo, Abwesenheiten und die Termine Ihrer Gäste (Name, E-Mail, Telefon, Notiz, Leistung, Zeitpunkt, Status) speichern wir, weil Sie das im Kalender so anlegen oder weil ein Gast sie im Buchungsfenster einträgt.
         Verantwortlich für diese Daten gegenüber Mitarbeitern und Gästen sind Sie. Wir verarbeiten sie nur in Ihrem Auftrag und nach Ihrer Weisung, um Kalender, Buchungsmaske und die dazugehörigen E-Mails und SMS bereitzustellen (Art. 28 DSGVO).
         Fotos und Logo liegen in einem öffentlich abrufbaren Speicher, weil das Buchungsfenster sie anzeigt.
       </p>

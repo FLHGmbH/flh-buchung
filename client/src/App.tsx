@@ -63,7 +63,8 @@ export function App() {
           <Route path="/app/dashboard" element={<DashboardPage />} />
           <Route path="/app/termine" element={<BookingsPage />} />
           <Route path="/app/mitarbeiter" element={<StaffPage />} />
-          <Route path="/app/sperren" element={<TimeOffPage />} />
+          <Route path="/app/abwesenheit" element={<TimeOffPage />} />
+          <Route path="/app/sperren" element={<Navigate to="/app/abwesenheit" replace />} />
           <Route path="/app/leistungen" element={<ServicesPage />} />
           <Route path="/app/zeiten" element={<HoursPage />} />
         </Route>

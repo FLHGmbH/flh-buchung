@@ -110,7 +110,10 @@ export async function migrate() {
   await execSql(`ALTER TABLE services ADD COLUMN IF NOT EXISTS price_cents integer`).catch(ignoreExists);
   await execSql(`ALTER TABLE services ADD COLUMN IF NOT EXISTS price_max_cents integer`).catch(ignoreExists);
   await execSql(`ALTER TABLE services ADD COLUMN IF NOT EXISTS price_from boolean NOT NULL DEFAULT false`).catch(ignoreExists);
-  await execSql(`ALTER TABLE services ADD COLUMN IF NOT EXISTS info text NOT NULL DEFAULT ''`).catch(ignoreExists);
+  await execSql(`ALTER TABLE services ADD COLUMN IF NOT EXISTS apply_min integer NOT NULL DEFAULT 0`).catch(ignoreExists);
+  await execSql(`ALTER TABLE services ADD COLUMN IF NOT EXISTS process_min integer NOT NULL DEFAULT 0`).catch(ignoreExists);
+  await execSql(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS apply_min integer NOT NULL DEFAULT 0`).catch(ignoreExists);
+  await execSql(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS process_min integer NOT NULL DEFAULT 0`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS logo_url text`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS mail_sign text NOT NULL DEFAULT ''`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS mail_image_url text`).catch(ignoreExists);
@@ -130,13 +133,7 @@ export async function migrate() {
     await requirePg(`ALTER TABLE staff ADD CONSTRAINT staff_id_tenant UNIQUE (id, tenant_id)`);
     await requirePg(`ALTER TABLE bookings ADD CONSTRAINT bookings_staff_tenant FOREIGN KEY (staff_id, tenant_id) REFERENCES staff(id, tenant_id)`);
     await requirePg(`ALTER TABLE time_off ADD CONSTRAINT time_off_staff_tenant FOREIGN KEY (staff_id, tenant_id) REFERENCES staff(id, tenant_id)`);
-    await requirePg(`
-      ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
-      EXCLUDE USING gist (
-        staff_id WITH =,
-        tstzrange(starts_at, ends_at) WITH &&
-      ) WHERE (status IN ('confirmed', 'pending'))
-    `);
+    await requirePg(`ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_no_overlap`);
   }
 }
 

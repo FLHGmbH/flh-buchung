@@ -33,12 +33,17 @@ export function clientIp(headers: { get?: (n: string) => string | undefined; hea
   return hop || read("x-real-ip") || "local";
 }
 
-export function serviceMins(durationMin: unknown, bufferMin: unknown) {
+export function serviceMins(durationMin: unknown, bufferMin: unknown, applyMin?: unknown, processMin?: unknown) {
   const d = typeof durationMin === "number" ? durationMin : Number(durationMin);
   const b = bufferMin == null || bufferMin === "" ? 0 : typeof bufferMin === "number" ? bufferMin : Number(bufferMin);
   if (!Number.isInteger(d) || d < 5 || d > 480) return null;
   if (!Number.isInteger(b) || b < 0 || b > 120) return null;
-  return { durationMin: d, bufferMin: b };
+  const apply = applyMin == null || applyMin === "" ? 0 : typeof applyMin === "number" ? applyMin : Number(applyMin);
+  const process = processMin == null || processMin === "" ? 0 : typeof processMin === "number" ? processMin : Number(processMin);
+  if (!Number.isInteger(apply) || !Number.isInteger(process) || apply < 0 || process < 0) return null;
+  if (apply === 0 && process === 0) return { durationMin: d, bufferMin: b, applyMin: 0, processMin: 0 };
+  if (apply < 5 || process < 5 || d - apply - process < 5) return null;
+  return { durationMin: d, bufferMin: b, applyMin: apply, processMin: process };
 }
 
 export function priceCents(v: unknown): number | null | false {

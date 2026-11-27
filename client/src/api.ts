@@ -334,7 +334,7 @@ export const api = {
       warm("/api/app/bootstrap");
       warm("/api/app/bookings");
       warm("/api/app/time-off");
-    } else if (to === "/app/sperren") {
+    } else if (to === "/app/abwesenheit" || to === "/app/sperren") {
       warm("/api/app/bootstrap");
       warm("/api/app/time-off");
     } else if (to.startsWith("/app")) warm("/api/app/bootstrap");
@@ -355,13 +355,15 @@ export type TenantRow = {
 export type Staff = { id: string; name: string; active: boolean; photoUrl?: string | null; color?: string | null };
 export type StaffShift = { staffId: string; weekday: number; startHm: string; endHm: string };
 export type ServiceCategory = { id: string; name: string };
-export type Service = { id: string; name: string; durationMin: number; bufferMin: number; active: boolean; staffIds: string[]; crossIds?: string[]; categoryId?: string | null; priceCents?: number | null; priceMaxCents?: number | null; priceFrom?: boolean; info?: string };
+export type Service = { id: string; name: string; durationMin: number; bufferMin: number; applyMin?: number; processMin?: number; active: boolean; staffIds: string[]; crossIds?: string[]; categoryId?: string | null; priceCents?: number | null; priceMaxCents?: number | null; priceFrom?: boolean; info?: string };
 export type Booking = {
   id: string;
   staffId: string | null;
   serviceId: string;
   startsAt: string;
   endsAt: string;
+  applyMin?: number;
+  processMin?: number;
   guestName: string;
   guestEmail: string;
   guestPhone: string;

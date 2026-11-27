@@ -923,7 +923,7 @@ export function StaffPage() {
 
 export function ServicesPage() {
   const boot = useBoot();
-  const blank = { name: "", durationMin: 45, bufferMin: 0, staffIds: [] as string[], crossIds: [] as string[], active: true, categoryId: "", price: "", priceTo: "", priceKind: "" as "" | "fixed" | "from" | "range", info: "" };
+  const blank = { name: "", durationMin: 45, bufferMin: 0, processOn: false, applyMin: 0, processMin: 0, finishMin: 0, staffIds: [] as string[], crossIds: [] as string[], active: true, categoryId: "", price: "", priceTo: "", priceKind: "" as "" | "fixed" | "from" | "range", info: "" };
   const [form, setForm] = useState<(typeof blank & { id?: string }) | null>(null);
   const [slide, setSlide] = useState(0);
   const [nameLive, setNameLive] = useState(false);
@@ -985,6 +985,7 @@ export function ServicesPage() {
     if (next > slide && slide === 0) {
       if (!form.name.trim()) { setErr("Name nötig."); return; }
       if (!(form.durationMin >= 5 && form.durationMin <= 480)) { setErr("Dauer muss 5–480 Minuten sein."); return; }
+      if (form.processOn && (form.applyMin < 5 || form.processMin < 5 || form.finishMin < 5)) { setErr("Jedes Stück mindestens 5 Minuten."); return; }
       if (!(form.bufferMin >= 0 && form.bufferMin <= 120)) { setErr("Nachbearbeitung muss 0–120 Minuten sein."); return; }
       if (!form.categoryId) { setErr("Kategorie nötig."); return; }
     }
@@ -1022,7 +1023,8 @@ export function ServicesPage() {
       return;
     }
     setPending(true);
-    const body = { name: form.name, durationMin: form.durationMin, bufferMin: form.bufferMin, staffIds: form.staffIds, crossIds: form.crossIds.filter(Boolean).slice(0, 3), active: form.active, categoryId: form.categoryId, priceCents, priceMaxCents, priceFrom: form.priceKind === "from", info: form.info.trim() };
+    const durationMin = form.processOn ? form.applyMin + form.processMin + form.finishMin : form.durationMin;
+    const body = { name: form.name, durationMin, bufferMin: form.bufferMin, applyMin: form.processOn ? form.applyMin : 0, processMin: form.processOn ? form.processMin : 0, staffIds: form.staffIds, crossIds: form.crossIds.filter(Boolean).slice(0, 3), active: form.active, categoryId: form.categoryId, priceCents, priceMaxCents, priceFrom: form.priceKind === "from", info: form.info.trim() };
     const done = form.id ? api.patchService(form.id, body) : api.addService(body);
     done
       .then(() => setForm(null))
@@ -1080,12 +1082,12 @@ export function ServicesPage() {
                   setErr("");
                   setNameLive(false);
                   setSlide(0);
-                  setForm({ id: s.id, name: s.name, durationMin: s.durationMin, bufferMin: s.bufferMin, staffIds: [...s.staffIds], crossIds: [...(s.crossIds ?? [])], active: s.active, categoryId: s.categoryId ?? "", price: euroInput(s.priceCents), priceTo: euroInput(s.priceMaxCents), priceKind: s.priceMaxCents != null ? "range" : s.priceFrom ? "from" : s.priceCents != null ? "fixed" : "", info: s.info ?? "" });
+                  setForm({ id: s.id, name: s.name, durationMin: s.durationMin, bufferMin: s.bufferMin, processOn: (s.processMin ?? 0) > 0, applyMin: s.applyMin ?? 0, processMin: s.processMin ?? 0, finishMin: Math.max(0, s.durationMin - (s.applyMin ?? 0) - (s.processMin ?? 0)), staffIds: [...s.staffIds], crossIds: [...(s.crossIds ?? [])], active: s.active, categoryId: s.categoryId ?? "", price: euroInput(s.priceCents), priceTo: euroInput(s.priceMaxCents), priceKind: s.priceMaxCents != null ? "range" : s.priceFrom ? "from" : s.priceCents != null ? "fixed" : "", info: s.info ?? "" });
                 }}
               >
                 <td>{s.name}</td>
                 <td>{catName(s.categoryId)}</td>
-                <td>{s.durationMin} min</td>
+                <td>{s.durationMin} min{(s.processMin ?? 0) > 0 ? `, davon ${s.processMin} Einwirken` : ""}</td>
                 <td>{priceLabel(s) || "—"}</td>
                 <td>{s.bufferMin} min</td>
                 <td>{s.staffIds.map((id) => boot.staff.find((x) => x.id === id)?.name).filter(Boolean).join(", ") || "—"}</td>
@@ -1177,13 +1179,17 @@ export function ServicesPage() {
                         type="button"
                         className="tpl-hit"
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => { setNameLive(false); setForm({ ...form, name: t.name, durationMin: t.min, bufferMin: t.buffer }); }}
+                        onClick={() => {
+                          const on = t.process >= 5 && t.min - t.apply - t.process >= 5;
+                          setNameLive(false);
+                          setForm({ ...form, name: t.name, durationMin: t.min, bufferMin: t.buffer, processOn: on, applyMin: on ? t.apply : 0, processMin: on ? t.process : 0, finishMin: on ? t.min - t.apply - t.process : 0 });
+                        }}
                       >
                         <span>
                           <strong>{t.name}</strong>
                           <small>{t.group}</small>
                         </span>
-                        <b>{t.min} min<small>+ {t.buffer} Puffer</small></b>
+                        <b>{t.min} min<small>+ {t.buffer} Puffer{t.process >= 5 ? " · Einwirken" : ""}</small></b>
                       </button>
                     ))}
                   </div>
@@ -1191,13 +1197,56 @@ export function ServicesPage() {
                 <div className="fields-2">
                   <label className="field">
                     <span>Dauer</span>
-                    <input inputMode="numeric" value={form.durationMin > 0 ? String(form.durationMin) : ""} onFocus={(e) => e.currentTarget.select()} onChange={(e) => { const raw = e.target.value.replace(/\D/g, "").slice(0, 3); setForm({ ...form, durationMin: raw ? Number(raw) : 0 }); }} required />
+                    <input inputMode="numeric" readOnly={form.processOn} value={form.processOn ? String(form.applyMin + form.processMin + form.finishMin) : form.durationMin > 0 ? String(form.durationMin) : ""} onFocus={(e) => e.currentTarget.select()} onChange={(e) => { if (form.processOn) return; const raw = e.target.value.replace(/\D/g, "").slice(0, 3); setForm({ ...form, durationMin: raw ? Number(raw) : 0 }); }} required />
                   </label>
                   <label className="field">
                     <span>Nachbearbeitung</span>
                     <input type="number" min={0} max={120} value={form.bufferMin} onChange={(e) => setForm({ ...form, bufferMin: Number(e.target.value) })} required />
                   </label>
                 </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={form.processOn}
+                    onChange={(e) => {
+                      if (!e.target.checked) {
+                        const sum = form.applyMin + form.processMin + form.finishMin;
+                        setForm({ ...form, processOn: false, applyMin: 0, processMin: 0, finishMin: 0, durationMin: sum || form.durationMin });
+                        return;
+                      }
+                      const total = form.durationMin >= 15 ? form.durationMin : 45;
+                      const applyMin = total >= 60 ? 20 : 5;
+                      const processMin = total >= 60 ? 30 : 5;
+                      const finishMin = Math.max(5, total - applyMin - processMin);
+                      setForm({ ...form, processOn: true, applyMin, processMin, finishMin, durationMin: applyMin + processMin + finishMin });
+                    }}
+                  />
+                  Mit Einwirkzeit
+                </label>
+                {form.processOn ? (
+                  <div className="fields-3">
+                    {([
+                      ["applyMin", "Auftragen"],
+                      ["processMin", "Einwirken"],
+                      ["finishMin", "Auswaschen"],
+                    ] as const).map(([key, label]) => (
+                      <label className="field" key={key}>
+                        <span>{label}</span>
+                        <input
+                          inputMode="numeric"
+                          value={form[key] > 0 ? String(form[key]) : ""}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => {
+                            const n = Number(e.target.value.replace(/\D/g, "").slice(0, 3)) || 0;
+                            const next = { ...form, [key]: n };
+                            next.durationMin = next.applyMin + next.processMin + next.finishMin;
+                            setForm(next);
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
                 <label className="field">
                   <span>Kategorie</span>
                   <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} required>
@@ -1832,8 +1881,8 @@ export function TimeOffPage() {
   return (
     <div className="page">
       <PageHead
-        title="Sperren"
-        aside={<button className="btn" type="button" onClick={() => { setErr(""); setHits(null); setOpen(true); }}>+ Sperre</button>}
+        title="Abwesenheit"
+        aside={<button className="btn" type="button" onClick={() => { setErr(""); setHits(null); setOpen(true); }}>+ Abwesenheit</button>}
       />
       <div className="card-table">
         <table className="table quiet">
@@ -1858,7 +1907,7 @@ export function TimeOffPage() {
         </table>
       </div>
       {open ? (
-        <Modal title={hits ? "Termine übernehmen" : "Neue Sperre"} wide={Boolean(hits?.length)} onClose={close}>
+        <Modal title={hits ? "Termine übernehmen" : "Neue Abwesenheit"} wide={Boolean(hits?.length)} onClose={close}>
           {hits ? (
             <form onSubmit={save}>
               <p className="lead">{form.from.split("-").reverse().join(".")} – {form.to.split("-").reverse().join(".")}. {hits.length ? "Verschieb den Termin oder wähle, wer ihn übernimmt." : "Keine Termine in diesem Zeitraum."}</p>

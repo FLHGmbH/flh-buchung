@@ -45,10 +45,10 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </Ico>
   ),
-  Sperren: (
+  Abwesenheit: (
     <Ico>
-      <rect x="3" y="11" width="18" height="11" rx="2" />
-      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18M9.5 14.5l5 5M14.5 14.5l-5 5" />
     </Ico>
   ),
   Leistungen: (
@@ -156,7 +156,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
               {link("/app", "Kalender", "nav-calendar")}
               {link("/app/termine", "Termine")}
               {link("/app/mitarbeiter", "Mitarbeiter", "nav-staff")}
-              {link("/app/sperren", "Sperren")}
+              {link("/app/abwesenheit", "Abwesenheit")}
               {link("/app/leistungen", "Leistungen", "nav-services")}
               {link("/app/zeiten", "Unternehmen", "nav-firm")}
             </>

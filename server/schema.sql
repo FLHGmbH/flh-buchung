@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS services (
   name text NOT NULL,
   duration_min integer NOT NULL,
   buffer_min integer NOT NULL DEFAULT 0,
+  apply_min integer NOT NULL DEFAULT 0,
+  process_min integer NOT NULL DEFAULT 0,
   price_cents integer,
   price_max_cents integer,
   price_from boolean NOT NULL DEFAULT false,
@@ -112,6 +114,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   service_id uuid REFERENCES services(id) ON DELETE SET NULL,
   starts_at timestamptz NOT NULL,
   ends_at timestamptz NOT NULL,
+  apply_min integer NOT NULL DEFAULT 0,
+  process_min integer NOT NULL DEFAULT 0,
   guest_name text NOT NULL,
   guest_email text NOT NULL DEFAULT '',
   guest_phone text NOT NULL DEFAULT '',
@@ -141,8 +145,3 @@ CREATE INDEX IF NOT EXISTS bookings_tenant_time ON bookings (tenant_id, starts_a
 ALTER TABLE staff ADD CONSTRAINT staff_id_tenant UNIQUE (id, tenant_id);
 ALTER TABLE bookings ADD CONSTRAINT bookings_staff_tenant FOREIGN KEY (staff_id, tenant_id) REFERENCES staff(id, tenant_id);
 ALTER TABLE time_off ADD CONSTRAINT time_off_staff_tenant FOREIGN KEY (staff_id, tenant_id) REFERENCES staff(id, tenant_id);
-ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
-  EXCLUDE USING gist (
-    staff_id WITH =,
-    tstzrange(starts_at, ends_at) WITH &&
-  ) WHERE (status IN ('confirmed', 'pending'));

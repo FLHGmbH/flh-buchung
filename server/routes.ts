@@ -28,7 +28,7 @@ import {
   timeOff,
   users,
 } from "./schema.ts";
-import { freeSlots, planChain, staffTaken } from "./slots.ts";
+import { busySpans, freeSlots, planChain, spansHit } from "./slots.ts";
 import { buildDashboard, buildFleet } from "./stats.ts";
 
 type Env = { Variables: { actor: Actor } };
@@ -56,6 +56,8 @@ const bookingCols = {
   serviceId: bookings.serviceId,
   startsAt: bookings.startsAt,
   endsAt: bookings.endsAt,
+  applyMin: bookings.applyMin,
+  processMin: bookings.processMin,
   guestName: bookings.guestName,
   guestEmail: bookings.guestEmail,
   guestPhone: bookings.guestPhone,
@@ -211,19 +213,21 @@ async function busyFor(tenantId: string, staffIds: string[], bufferByService: Ma
       .filter((o) => staffIds.includes(o.staffId))
       .map((o) => ({ staffId: o.staffId, start: o.startsAt, end: o.endsAt })),
     ...books
-      .filter((b) => b.id !== exceptId && staffIds.includes(b.staffId))
-      .map((b) => ({
-        staffId: b.staffId,
-        start: b.startsAt,
-        end: new Date(b.endsAt.getTime() + (bufferByService.get(b.serviceId) ?? 0) * 60_000),
-      })),
+      .filter((b) => b.id !== exceptId && b.staffId && staffIds.includes(b.staffId))
+      .flatMap((b) =>
+        busySpans(b.startsAt, b.endsAt, b.applyMin, b.processMin, bufferByService.get(b.serviceId ?? "") ?? 0).map((span) => ({
+          staffId: b.staffId as string,
+          start: span.start,
+          end: span.end,
+        })),
+      ),
   ];
   return busy;
 }
 
 async function denyIfTaken(
   tid: string,
-  fields: { staffId: string; serviceId: string; startsAt: Date; endsAt: Date },
+  fields: { staffId: string; serviceId: string; startsAt: Date; endsAt: Date; applyMin: number; processMin: number },
   exceptId?: string,
 ) {
   const [who] = await db
@@ -237,7 +241,7 @@ async function denyIfTaken(
   const rows = await db.select({ id: services.id, bufferMin: services.bufferMin }).from(services).where(eq(services.tenantId, tid));
   const buffers = new Map(rows.map((s) => [s.id, s.bufferMin]));
   const busy = await busyFor(tid, [fields.staffId], buffers, exceptId);
-  if (staffTaken(fields.startsAt, fields.endsAt, buffers.get(fields.serviceId) ?? 0, busy)) {
+  if (spansHit(busySpans(fields.startsAt, fields.endsAt, fields.applyMin, fields.processMin, buffers.get(fields.serviceId) ?? 0), busy)) {
     return `${who.name} ist zu der Zeit nicht frei.`;
   }
   return null;
@@ -890,10 +894,10 @@ api.delete("/app/staff/:id/photo", async (c) => {
 
 api.post("/app/services", async (c) => {
   const tid = tenantId(c);
-  const body = await readJson<{ name?: string; durationMin?: number; bufferMin?: number; staffIds?: string[]; categoryId?: string | null; priceCents?: number | null; priceMaxCents?: number | null; priceFrom?: boolean; info?: string; crossIds?: string[] }>(c);
+  const body = await readJson<{ name?: string; durationMin?: number; bufferMin?: number; applyMin?: number; processMin?: number; staffIds?: string[]; categoryId?: string | null; priceCents?: number | null; priceMaxCents?: number | null; priceFrom?: boolean; info?: string; crossIds?: string[] }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
   const name = clip(body.name ?? "", LEN.name);
-  const mins = serviceMins(body.durationMin, body.bufferMin);
+  const mins = serviceMins(body.durationMin, body.bufferMin, body.applyMin, body.processMin);
   if (!name || !mins) return c.json({ error: "Name und Dauer (5–480 Min.) nötig." }, 400);
   const quote = priceQuote(body.priceCents, body.priceMaxCents, body.priceFrom);
   if ("error" in quote) return c.json({ error: quote.error }, 400);
@@ -906,7 +910,7 @@ api.post("/app/services", async (c) => {
   if (!(await categoryInTenant(tid, categoryId))) return c.json({ error: "Kategorie ungültig." }, 400);
   const [row] = await db
     .insert(services)
-    .values({ tenantId: tid, name, durationMin: mins.durationMin, bufferMin: mins.bufferMin, categoryId, priceCents: quote.priceCents, priceMaxCents: quote.priceMaxCents, priceFrom: quote.priceFrom, info })
+    .values({ tenantId: tid, name, durationMin: mins.durationMin, bufferMin: mins.bufferMin, applyMin: mins.applyMin, processMin: mins.processMin, categoryId, priceCents: quote.priceCents, priceMaxCents: quote.priceMaxCents, priceFrom: quote.priceFrom, info })
     .returning();
   if (ids.length) await db.insert(serviceStaff).values(ids.map((staffId) => ({ serviceId: row.id, staffId })));
   const crossIds = body.crossIds ?? [];
@@ -924,6 +928,8 @@ api.patch("/app/services/:id", async (c) => {
     name?: string;
     durationMin?: number;
     bufferMin?: number;
+    applyMin?: number;
+    processMin?: number;
     active?: boolean;
     staffIds?: string[];
     categoryId?: string | null;
@@ -934,7 +940,14 @@ api.patch("/app/services/:id", async (c) => {
     crossIds?: string[];
   }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
-  if (body.durationMin !== undefined && !inIntRange(body.durationMin, 5, 480)) {
+  if ("applyMin" in body || "processMin" in body) {
+    const mins = serviceMins(body.durationMin, body.bufferMin ?? 0, body.applyMin ?? 0, body.processMin ?? 0);
+    if (!mins) return c.json({ error: "Jedes Stück mindestens 5 Minuten." }, 400);
+    body.durationMin = mins.durationMin;
+    body.bufferMin = mins.bufferMin;
+    body.applyMin = mins.applyMin;
+    body.processMin = mins.processMin;
+  } else if (body.durationMin !== undefined && !inIntRange(body.durationMin, 5, 480)) {
     return c.json({ error: "Dauer muss 5–480 Minuten sein." }, 400);
   }
   if (body.bufferMin !== undefined && !inIntRange(body.bufferMin, 0, 120)) {
@@ -956,6 +969,8 @@ api.patch("/app/services/:id", async (c) => {
       ...(typeof body.name === "string" ? { name: clip(body.name, LEN.name) } : {}),
       ...(typeof body.durationMin === "number" ? { durationMin: body.durationMin } : {}),
       ...(typeof body.bufferMin === "number" ? { bufferMin: body.bufferMin } : {}),
+      ...(typeof body.applyMin === "number" ? { applyMin: body.applyMin } : {}),
+      ...(typeof body.processMin === "number" ? { processMin: body.processMin } : {}),
       ...(typeof body.active === "boolean" ? { active: body.active } : {}),
       ...("categoryId" in body ? { categoryId: body.categoryId || null } : {}),
       ...(quote && !("error" in quote) ? { priceCents: quote.priceCents, priceMaxCents: quote.priceMaxCents, priceFrom: quote.priceFrom } : {}),
@@ -1168,6 +1183,8 @@ api.post("/app/time-off", async (c) => {
     .select({
       id: bookings.id,
       serviceId: bookings.serviceId,
+      applyMin: bookings.applyMin,
+      processMin: bookings.processMin,
       startsAt: bookings.startsAt,
       endsAt: bookings.endsAt,
       guestName: bookings.guestName,
@@ -1190,22 +1207,23 @@ api.post("/app/time-off", async (c) => {
   if (moves.length !== hits.length || hits.some((h) => !moves.some((m) => m.bookingId === h.id && m.staffId))) {
     return c.json({ error: "Für jeden Termin eine Vertretung wählen." }, 400);
   }
-  const svcs = await db.select({ id: services.id, durationMin: services.durationMin }).from(services).where(eq(services.tenantId, tid));
-  const dur = new Map(svcs.map((s) => [s.id, s.durationMin]));
-  const plan: { id: string; staffId: string; serviceId: string; startsAt: Date; endsAt: Date }[] = [];
+  const svcs = await db.select({ id: services.id, durationMin: services.durationMin, applyMin: services.applyMin, processMin: services.processMin }).from(services).where(eq(services.tenantId, tid));
+  const dur = new Map(svcs.map((s) => [s.id, s]));
+  const plan: { id: string; staffId: string; serviceId: string; startsAt: Date; endsAt: Date; applyMin: number; processMin: number }[] = [];
   for (const hit of hits) {
     const move = moves.find((m) => m.bookingId === hit.id);
     const serviceId = move?.serviceId || hit.serviceId || "";
-    const minutes = dur.get(serviceId);
+    const svc = dur.get(serviceId);
     const startsAt = move?.startsAt ? new Date(move.startsAt) : hit.startsAt;
-    if (minutes == null || Number.isNaN(startsAt.getTime())) return c.json({ error: "Termin ungültig." }, 400);
-    const endsAt = new Date(startsAt.getTime() + minutes * 60_000);
+    if (!svc || Number.isNaN(startsAt.getTime())) return c.json({ error: "Termin ungültig." }, 400);
+    const endsAt = new Date(startsAt.getTime() + svc.durationMin * 60_000);
     const staffId = move?.staffId ?? "";
     const inside = startsAt < end.toJSDate() && endsAt > start.toJSDate();
     if (inside && staffId === body.staffId) {
-      return c.json({ error: "Der Termin liegt in der Sperre. Verschieb ihn oder wähle eine andere Person." }, 400);
+      return c.json({ error: "Der Termin liegt in der Abwesenheit. Verschieb ihn oder wähle eine andere Person." }, 400);
     }
-    plan.push({ id: hit.id, staffId, serviceId, startsAt, endsAt });
+    const same = serviceId === hit.serviceId;
+    plan.push({ id: hit.id, staffId, serviceId, startsAt, endsAt, applyMin: same ? hit.applyMin : svc.applyMin, processMin: same ? hit.processMin : svc.processMin });
   }
   const snaps = hits.map((h) => ({ id: h.id, staffId: body.staffId, serviceId: h.serviceId, startsAt: h.startsAt, endsAt: h.endsAt, remindedAt: h.remindedAt }));
   async function restore() {
@@ -1226,6 +1244,8 @@ api.post("/app/time-off", async (c) => {
       serviceId: row.serviceId,
       startsAt: row.startsAt,
       endsAt: row.endsAt,
+      applyMin: row.applyMin,
+      processMin: row.processMin,
       ...(prev && prev.startsAt.getTime() !== row.startsAt.getTime() ? { remindedAt: null } : {}),
     }).where(and(eq(bookings.id, row.id), eq(bookings.tenantId, tid)));
     const deny = await denyIfTaken(tid, row, row.id);
@@ -1299,6 +1319,8 @@ async function bookingFields(tid: string, body: {
       serviceId: service.id,
       startsAt: start,
       endsAt: new Date(start.getTime() + service.durationMin * 60_000),
+      applyMin: service.applyMin,
+      processMin: service.processMin,
       guestName,
       guestEmail: clip(body.guestEmail ?? "", LEN.email),
       guestPhone: clip(body.guestPhone ?? "", LEN.phone),
@@ -1398,10 +1420,13 @@ api.patch("/app/bookings/:id", async (c) => {
   const deny = await denyIfTaken(tid, parsed.fields, cur.id);
   if (deny) return c.json({ error: deny }, 409);
   try {
-    const timeChanged = parsed.fields.startsAt.getTime() !== cur.startsAt.getTime();
-    const [row] = await db
-      .update(bookings)
-      .set(timeChanged ? { ...parsed.fields, remindedAt: null } : parsed.fields)
+  const timeChanged = parsed.fields.startsAt.getTime() !== cur.startsAt.getTime();
+  const fields = cur.serviceId === parsed.fields.serviceId
+    ? { ...parsed.fields, applyMin: cur.applyMin, processMin: cur.processMin }
+    : parsed.fields;
+  const [row] = await db
+    .update(bookings)
+    .set(timeChanged ? { ...fields, remindedAt: null } : fields)
       .where(and(eq(bookings.id, cur.id), eq(bookings.tenantId, tid)))
       .returning(bookingCols);
     const moved = cur.startsAt.getTime() !== new Date(row.startsAt).getTime() || cur.staffId !== row.staffId || cur.serviceId !== row.serviceId;
@@ -1456,7 +1481,7 @@ api.post("/app/bookings/:id/noshow", async (c) => {
   if (!body.missed && cur.status !== "noshow") return c.json({ error: "Termin ist nicht als fehlend markiert." }, 400);
   if (!body.missed) {
     if (!cur.staffId || !cur.serviceId) return c.json({ error: "Termin unvollständig." }, 400);
-    const deny = await denyIfTaken(tid, { staffId: cur.staffId, serviceId: cur.serviceId, startsAt: cur.startsAt, endsAt: cur.endsAt }, cur.id);
+    const deny = await denyIfTaken(tid, { staffId: cur.staffId, serviceId: cur.serviceId, startsAt: cur.startsAt, endsAt: cur.endsAt, applyMin: cur.applyMin, processMin: cur.processMin }, cur.id);
     if (deny) return c.json({ error: deny }, 409);
   }
   const [row] = await db
@@ -1518,6 +1543,8 @@ api.get("/public/:slug", async (c) => {
       name: s.name,
       durationMin: s.durationMin,
       bufferMin: s.bufferMin,
+      applyMin: s.applyMin,
+      processMin: s.processMin,
       categoryId: s.categoryId,
       priceCents: s.priceCents,
       priceMaxCents: s.priceMaxCents,
@@ -1546,6 +1573,8 @@ async function publicChain(tenantId: string, serviceId: string, extraIds: string
       name: s.name,
       durationMin: s.durationMin,
       bufferMin: s.bufferMin,
+      applyMin: s.applyMin,
+      processMin: s.processMin,
       staffIds: links.filter((l) => l.serviceId === s.id).map((l) => l.staffId),
     };
   });
@@ -1578,6 +1607,9 @@ api.get("/public/:slug/slots", async (c) => {
     busy,
     staffIds,
     durationMin: chain[0].durationMin,
+    applyMin: chain[0].applyMin,
+    processMin: chain[0].processMin,
+    bufferMin: chain[0].bufferMin,
     from: from.toJSDate(),
     to: to.toJSDate(),
     now: new Date(),
@@ -1786,6 +1818,9 @@ api.post("/public/:slug/book", async (c) => {
     busy,
     staffIds: allowed,
     durationMin: service.durationMin,
+    applyMin: service.applyMin,
+    processMin: service.processMin,
+    bufferMin: service.bufferMin,
     from: from.toJSDate(),
     to: to.toJSDate(),
     now: new Date(),
@@ -1833,6 +1868,8 @@ api.post("/public/:slug/book", async (c) => {
           serviceId: step.serviceId,
           startsAt: step.start,
           endsAt: step.end,
+          applyMin: step.applyMin,
+          processMin: step.processMin,
           guestName,
           guestEmail,
           guestPhone: phone,
@@ -1958,6 +1995,9 @@ async function guestSlots(tenant: { id: string; timezone: string; minNoticeMin: 
     busy,
     staffIds,
     durationMin: service.durationMin,
+    applyMin: service.applyMin,
+    processMin: service.processMin,
+    bufferMin: service.bufferMin,
     from: from.toJSDate(),
     to: to.toJSDate(),
     now: new Date(),
@@ -1989,7 +2029,7 @@ api.post("/public/:slug/storno/:token/move", async (c) => {
   const endsAt = slot.end;
   const prev = { startsAt: hit.cur.startsAt, endsAt: hit.cur.endsAt, staffId: hit.cur.staffId };
   await db.update(bookings).set({ startsAt: slot.start, endsAt, staffId: slot.staffId, remindedAt: null }).where(and(eq(bookings.id, hit.cur.id), eq(bookings.tenantId, hit.tenant.id), eq(bookings.status, "confirmed")));
-  const deny = await denyIfTaken(hit.tenant.id, { staffId: slot.staffId, serviceId: hit.cur.serviceId, startsAt: slot.start, endsAt }, hit.cur.id);
+  const deny = await denyIfTaken(hit.tenant.id, { staffId: slot.staffId, serviceId: hit.cur.serviceId, startsAt: slot.start, endsAt, applyMin: hit.cur.applyMin, processMin: hit.cur.processMin }, hit.cur.id);
   if (deny) {
     await db.update(bookings).set({ startsAt: prev.startsAt, endsAt: prev.endsAt, staffId: prev.staffId, remindedAt: hit.cur.remindedAt }).where(eq(bookings.id, hit.cur.id));
     return c.json({ error: deny }, 409);

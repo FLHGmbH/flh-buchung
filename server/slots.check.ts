@@ -1,5 +1,5 @@
 import { DateTime } from "luxon";
-import { freeSlots, planChain, shiftCovers, staffTaken } from "./slots.ts";
+import { freeSlots, planChain, shiftCovers, staffTaken, busySpans, spansHit } from "./slots.ts";
 
 function assert(cond: unknown, msg: string) {
   if (!cond) throw new Error(msg);
@@ -92,6 +92,23 @@ assert(staffTaken(nine, nine45, 0, [{ start: nine, end: nine45 }]), "same window
 assert(!staffTaken(nine45, ten, 0, [{ start: nine, end: nine45 }]), "abutting the end is free");
 assert(staffTaken(nine45, ten, 0, [{ start: nine, end: ten15 }]), "their buffer blocks the next start");
 assert(staffTaken(nine, nine45, 30, [{ start: ten, end: ten45 }]), "own buffer reaches the next booking");
+
+const dyeStart = monday.set({ hour: 9 }).toJSDate();
+const dyeEnd = monday.set({ hour: 10, minute: 30 }).toJSDate();
+const spans = busySpans(dyeStart, dyeEnd, 20, 30, 10);
+assert(spans.length === 2, "process splits the block");
+assert(spans[0].end.getTime() - spans[0].start.getTime() === 20 * 60_000, "apply is 20");
+assert(spans[1].start.getTime() - dyeStart.getTime() === 50 * 60_000, "finish starts at 50");
+assert(spans[1].end.getTime() - dyeEnd.getTime() === 10 * 60_000, "buffer hangs off the finish");
+const gap = [{ start: monday.set({ hour: 9, minute: 20 }).toJSDate(), end: monday.set({ hour: 9, minute: 50 }).toJSDate() }];
+assert(!spansHit(gap, spans), "gap is free");
+assert(spansHit([{ start: dyeStart, end: monday.set({ hour: 9, minute: 10 }).toJSDate() }], spans), "apply is taken");
+assert(busySpans(dyeStart, dyeEnd, 0, 0, 10).length === 1, "no process stays one block");
+const dyeBusy = spans.map((s) => ({ staffId: "anna", start: s.start, end: s.end }));
+const during = freeSlots({ ...window, durationMin: 20, busy: dyeBusy });
+const duringHm = during.map((s) => DateTime.fromJSDate(s.start, { zone }).toFormat("HH:mm"));
+assert(duringHm.includes("09:20"), "cut fits in the gap");
+assert(!duringHm.includes("09:00") && !duringHm.includes("09:40"), "work pieces stay taken");
 
 const cover = { zone, hours, staffId: "anna", start: nine, end: nine45 };
 const pauseHours = [

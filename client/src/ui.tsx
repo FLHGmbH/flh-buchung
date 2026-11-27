@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api, type Booking, type Service, type ServiceCategory, type Staff, type StaffShift } from "./api";
+import { busySpans, spansHit } from "../../server/slots.ts";
 import { gsap, reduced, useGSAP } from "./motion";
 
 const AV = ["#1b5561", "#348a8a", "#8359dd", "#b45309", "#0f766e", "#be185d"];
@@ -190,21 +191,22 @@ export function staffBusy(
   services: { id: string; bufferMin: number }[],
   timeOff: Off[],
   exceptId?: string,
+  applyMin = 0,
+  processMin = 0,
 ) {
   if (Number.isNaN(start.getTime())) return false;
-  const from = start.getTime();
-  const until = from + (durationMin + ownBufferMin) * 60_000;
+  const end = new Date(start.getTime() + durationMin * 60_000);
+  const own = busySpans(start, end, applyMin, processMin, ownBufferMin);
   for (const b of bookings) {
     if (b.staffId !== staffId || b.id === exceptId) continue;
     if (b.status !== "confirmed" && b.status !== "pending") continue;
     const buf = services.find((s) => s.id === b.serviceId)?.bufferMin ?? 0;
-    const b0 = new Date(b.startsAt).getTime();
-    const b1 = new Date(b.endsAt).getTime() + buf * 60_000;
-    if (from < b1 && until > b0) return true;
+    const theirs = busySpans(new Date(b.startsAt), new Date(b.endsAt), b.applyMin ?? 0, b.processMin ?? 0, buf);
+    if (spansHit(own, theirs)) return true;
   }
   for (const o of timeOff) {
     if (o.staffId !== staffId) continue;
-    if (from < new Date(o.endsAt).getTime() && until > new Date(o.startsAt).getTime()) return true;
+    if (spansHit(own, [{ start: new Date(o.startsAt), end: new Date(o.endsAt) }])) return true;
   }
   return false;
 }
@@ -248,7 +250,7 @@ export function firstOpen(
         s.active &&
         svc.staffIds.includes(s.id) &&
         onShift(shifts, s.id, date, time, svc.durationMin) &&
-        !staffBusy(s.id, start, svc.durationMin, svc.bufferMin, bookings, services, timeOff),
+        !staffBusy(s.id, start, svc.durationMin, svc.bufferMin, bookings, services, timeOff, undefined, svc.applyMin, svc.processMin),
     );
     if (who) return { staffId: who.id, serviceId: svc.id };
   }
@@ -338,7 +340,7 @@ export function BookingModal({
     Boolean(
       svc &&
         occupied &&
-        staffBusy(id, startAt, svc.durationMin, svc.bufferMin, occupied.bookings, services, occupied.timeOff, booking?.id),
+        staffBusy(id, startAt, svc.durationMin, svc.bufferMin, occupied.bookings, services, occupied.timeOff, booking?.id, svc.applyMin, svc.processMin),
     );
   const mineBusy = busyId(form.staffId);
   const mineOff = Boolean(svc && !fits(form.staffId));
@@ -353,7 +355,7 @@ export function BookingModal({
       const pool = staff.filter((s) => s.active && next.staffIds.includes(s.id));
       const books = [...(occupied?.bookings ?? []), ...drafts];
       const offOf = (id: string) => !onShift(shifts, id, parts.date, parts.time, next.durationMin);
-      const busyOf = (id: string) => staffBusy(id, cursor, next.durationMin, next.bufferMin, books, services, occupied?.timeOff ?? []);
+      const busyOf = (id: string) => staffBusy(id, cursor, next.durationMin, next.bufferMin, books, services, occupied?.timeOff ?? [], undefined, next.applyMin, next.processMin);
       const free = pool.find((s) => s.id === (ex.staffId || form.staffId) && !offOf(s.id) && !busyOf(s.id)) ?? pool.find((s) => !offOf(s.id) && !busyOf(s.id));
       const staffId = ex.staffId && pool.some((s) => s.id === ex.staffId) ? ex.staffId : (free?.id ?? pool[0]?.id ?? "");
       const end = new Date(cursor.getTime() + next.durationMin * 60_000);
@@ -370,7 +372,7 @@ export function BookingModal({
     const pool = staff.filter((s) => s.active && next.staffIds.includes(s.id));
     const ok = (s: Staff) =>
       onShift(shifts, s.id, date, time, next.durationMin) &&
-      !staffBusy(s.id, new Date(`${date}T${time}`), next.durationMin, next.bufferMin, occupied?.bookings ?? [], services, occupied?.timeOff ?? [], booking?.id);
+      !staffBusy(s.id, new Date(`${date}T${time}`), next.durationMin, next.bufferMin, occupied?.bookings ?? [], services, occupied?.timeOff ?? [], booking?.id, next.applyMin, next.processMin);
     return (pool.find((s) => s.id === form.staffId && ok(s)) ?? pool.find(ok) ?? pool[0])?.id ?? form.staffId;
   }
   const payload = () => ({
@@ -581,7 +583,7 @@ export function BookingModal({
                           const next = services.find((x) => x.id === step.serviceId);
                           const parts = localParts(step.start);
                           const off = !next || !onShift(shifts, s.id, parts.date, parts.time, next.durationMin);
-                          const busy = Boolean(next) && staffBusy(s.id, step.start, next?.durationMin ?? 0, next?.bufferMin ?? 0, [...(occupied?.bookings ?? []), ...steps.slice(0, i).map((prev) => ghost(`draft-${prev.key}`, prev.staffId, prev.serviceId, prev.start, services.find((x) => x.id === prev.serviceId)?.durationMin ?? 0)), ghost("draft-0", form.staffId, form.serviceId, startAt, svc?.durationMin ?? 0)], services, occupied?.timeOff ?? []);
+                          const busy = Boolean(next) && staffBusy(s.id, step.start, next?.durationMin ?? 0, next?.bufferMin ?? 0, [...(occupied?.bookings ?? []), ...steps.slice(0, i).map((prev) => ghost(`draft-${prev.key}`, prev.staffId, prev.serviceId, prev.start, services.find((x) => x.id === prev.serviceId)?.durationMin ?? 0)), ghost("draft-0", form.staffId, form.serviceId, startAt, svc?.durationMin ?? 0)], services, occupied?.timeOff ?? [], undefined, next?.applyMin ?? 0, next?.processMin ?? 0);
                           return <option key={s.id} value={s.id} disabled={off || busy}>{s.name}{off ? " · arbeitet nicht" : busy ? " · belegt" : ""}</option>;
                         })}
                       </select>

@@ -81,15 +81,17 @@ function clockMins(iso: string, tz: string) {
   return h * 60 + (Number.isFinite(m) ? m : 0);
 }
 
-function lanes<T extends { start: number; end: number }>(items: T[]) {
+function lanes<T extends { start: number; end: number; blocks?: Span[] }>(items: T[]) {
   const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
-  const colEnds: number[] = [];
+  const pieces = (ev: T) => (ev.blocks?.length ? ev.blocks : [{ start: ev.start, end: ev.end }]);
+  const hit = (a: T, b: T) => pieces(a).some((x) => pieces(b).some((y) => x.start < y.end && y.start < x.end));
+  const cols: T[][] = [];
   const placed = sorted.map((ev) => {
-    let col = colEnds.findIndex((end) => end <= ev.start);
+    let col = cols.findIndex((list) => list.every((o) => !hit(o, ev)));
     if (col < 0) {
-      col = colEnds.length;
-      colEnds.push(ev.end);
-    } else colEnds[col] = ev.end;
+      col = cols.length;
+      cols.push([ev]);
+    } else cols[col].push(ev);
     return { ...ev, col, cols: 1 };
   });
   const groups: (typeof placed)[] = [];
@@ -173,10 +175,13 @@ function daySpan(startIso: string, endIso: string, day: string, tz: string): Spa
   return { start, end };
 }
 
-function fits(mins: number, dur: number, buf: number, open: Span[], busy: Span[]) {
-  const end = mins + dur + buf;
+function fits(mins: number, dur: number, buf: number, open: Span[], busy: Span[], apply = 0, process = 0) {
+  const end = mins + dur;
   if (!open.some((w) => mins >= w.start && end <= w.end)) return false;
-  return !busy.some((b) => mins < b.end && end > b.start);
+  const pieces = apply > 0 && process > 0
+    ? [{ start: mins, end: mins + apply }, { start: mins + apply + process, end: end + buf }]
+    : [{ start: mins, end: end + buf }];
+  return !pieces.some((p) => busy.some((b) => p.start < b.end && p.end > b.start));
 }
 
 function shadeBlocks(from: number, to: number, bad: (t: number) => boolean) {
@@ -194,6 +199,11 @@ function checkLanes() {
   const same = lanes([{ start: 0, end: 60 }, { start: 0, end: 30 }]);
   const touch = lanes([{ start: 0, end: 30 }, { start: 30, end: 60 }]);
   if (same[0].cols !== 2 || same[0].col === same[1].col || touch.some((e) => e.cols !== 1)) throw new Error("lanes");
+  const gap = lanes([
+    { start: 0, end: 90, blocks: [{ start: 0, end: 20 }, { start: 50, end: 90 }] },
+    { start: 20, end: 50 },
+  ]);
+  if (gap[0].col !== gap[1].col || gap[0].cols !== 1) throw new Error("lanes");
   if (chipHeight(16) !== 16 || chipHeight(10) !== 10 || chipHeight(48) !== 48) throw new Error("chip");
   if (snapMins(0, 8, 12, 64) !== 480 || snapMins(8, 8, 12, 64) !== 495 || snapMins(64, 8, 12, 64) !== 540) throw new Error("snap");
   const closed = shadeBlocks(480, 1200, (t) => !fits(t, 45, 0, [{ start: 540, end: 1080 }], []));
@@ -328,8 +338,16 @@ export function CalendarPage() {
         if (o.id === b.id || o.staffId !== b.staffId) continue;
         if (o.status !== "confirmed" && o.status !== "pending") continue;
         const extra = boot.services.find((s) => s.id === o.serviceId)?.bufferMin ?? 0;
-        const span = daySpan(o.startsAt, new Date(new Date(o.endsAt).getTime() + extra * 60_000).toISOString(), day, tz);
-        if (span) busy.push(span);
+        const span = daySpan(o.startsAt, o.endsAt, day, tz);
+        if (!span) continue;
+        const tail = extra ? daySpan(o.endsAt, new Date(new Date(o.endsAt).getTime() + extra * 60_000).toISOString(), day, tz) : null;
+        const until = tail?.end ?? span.end;
+        const apply = o.applyMin ?? 0;
+        const process = o.processMin ?? 0;
+        if (apply > 0 && process > 0) {
+          busy.push({ start: span.start, end: span.start + apply });
+          busy.push({ start: span.start + apply + process, end: until });
+        } else busy.push({ start: span.start, end: until });
       }
       for (const o of week?.timeOff ?? []) {
         if (o.staffId !== b.staffId) continue;
@@ -337,7 +355,7 @@ export function CalendarPage() {
         if (span) busy.push(span);
       }
     }
-    return (mins: number) => !fits(mins, dur, buf, open, busy);
+    return (mins: number) => !fits(mins, dur, buf, open, busy, b.applyMin ?? 0, b.processMin ?? 0);
   }
 
   function grab(e: ReactPointerEvent<HTMLButtonElement>, b: Booking, start: number, day: string) {
@@ -556,7 +574,12 @@ export function CalendarPage() {
                 const placed = lanes(dayBooks.map((b) => {
                   const start = clockMins(b.startsAt, tz);
                   const dur = Math.max(1, (new Date(b.endsAt).getTime() - new Date(b.startsAt).getTime()) / 60000);
-                  return { b, start, end: start + dur };
+                  const apply = b.applyMin ?? 0;
+                  const process = b.processMin ?? 0;
+                  const blocks = apply > 0 && process > 0
+                    ? [{ start, end: start + apply }, { start: start + apply + process, end: start + dur }]
+                    : undefined;
+                  return { b, start, end: start + dur, blocks };
                 }));
                 const moving = drag ? books.find((x) => x.id === drag.id) : undefined;
                 const shades = moving ? shadeBlocks(first * 60, (first + rows.length) * 60, blocked(moving, d)) : [];
@@ -624,6 +647,14 @@ export function CalendarPage() {
                           }}
                         >
                           <strong style={missed ? undefined : { color: t.title }}>{when}</strong>
+                          {(b.applyMin ?? 0) > 0 && (b.processMin ?? 0) > 0 ? (
+                            <i
+                              className="ev-gap"
+                              style={{ top: `${((b.applyMin ?? 0) / (end - start)) * 100}%`, height: `${((b.processMin ?? 0) / (end - start)) * 100}%` }}
+                            >
+                              {height >= chip ? "Einwirken" : ""}
+                            </i>
+                          ) : null}
                           {tight ? null : (
                             <span style={missed ? undefined : { color: t.sub }}>{missed ? `Nicht erschienen · ${name}` : facts}</span>
                           )}

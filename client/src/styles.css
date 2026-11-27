@@ -305,7 +305,8 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
 .field textarea { min-height: 5rem; resize: vertical; }
 .modal .field textarea { min-height: 3.5rem; }
 .fields-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.fields-2 > * { min-width: 0; }
+.fields-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
+.fields-2 > *, .fields-3 > * { min-width: 0; }
 .err { color: var(--danger); margin: 0 0 0.75rem; }
 .ok { color: var(--petrol); margin: 0 0 0.75rem; }
 
@@ -1364,6 +1365,20 @@ button.week-head.today {
   cursor: grab;
   touch-action: none;
 }
+.ev-gap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+  font-style: normal;
+  font-size: 0.6875rem;
+  background: repeating-linear-gradient(-45deg, #fff, #fff 0.125rem, #94a3b8 0.125rem, #94a3b8 0.25rem);
+}
 .drag-shade {
   position: absolute;
   z-index: 0;
@@ -2302,6 +2317,7 @@ body:has(.book-fit) #root {
   body[data-app="tenant"] .stat { padding: 0.85rem; }
   body[data-app="tenant"] .dash-grid,
   body[data-app="tenant"] .fields-2,
+  body[data-app="tenant"] .fields-3,
   body[data-app="tenant"] .cal-wrap,
   body[data-app="tenant"] .firm-grid,
   body[data-app="tenant"] .modal-foot.is-split,

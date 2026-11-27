@@ -10,10 +10,6 @@ function atHm(day: DateTime, hm: string) {
   return day.set({ hour: h, minute: m, second: 0, millisecond: 0 });
 }
 
-function overlaps(a0: DateTime, a1: DateTime, b0: DateTime, b1: DateTime) {
-  return a0 < b1 && a1 > b0;
-}
-
 function hmMin(hm: string) {
   const [h, m] = hm.split(":").map(Number);
   return h * 60 + m;
@@ -28,9 +24,22 @@ function clipHm(a0: string, a1: string, b0: string, b1: string) {
 }
 
 export function staffTaken(start: Date, end: Date, ownBufferMin: number, busy: { start: Date; end: Date }[]) {
-  const until = end.getTime() + ownBufferMin * 60_000;
-  const from = start.getTime();
-  return busy.some((b) => from < b.end.getTime() && until > b.start.getTime());
+  return spansHit(busySpans(start, end, 0, 0, ownBufferMin), busy);
+}
+
+export function busySpans(start: Date, end: Date, applyMin: number, processMin: number, bufferMin: number) {
+  const until = new Date(end.getTime() + Math.max(0, bufferMin) * 60_000);
+  if (!(applyMin > 0) || !(processMin > 0)) return [{ start, end: until }];
+  const applyEnd = new Date(start.getTime() + applyMin * 60_000);
+  const finishStart = new Date(applyEnd.getTime() + processMin * 60_000);
+  return [
+    { start, end: applyEnd },
+    { start: finishStart, end: until },
+  ];
+}
+
+export function spansHit(own: { start: Date; end: Date }[], busy: { start: Date; end: Date }[]) {
+  return own.some((a) => busy.some((b) => a.start < b.end && b.start < a.end));
 }
 
 export function shiftCovers(opts: {
@@ -65,26 +74,30 @@ export function planChain(opts: {
   busy?: Busy[];
   start: Date;
   primaryStaffId: string;
-  chain: { id: string; durationMin: number; bufferMin: number; staffIds: string[] }[];
+  chain: { id: string; durationMin: number; bufferMin: number; applyMin?: number; processMin?: number; staffIds: string[] }[];
 }) {
-  const steps: { serviceId: string; staffId: string; start: Date; end: Date }[] = [];
+  const steps: { serviceId: string; staffId: string; start: Date; end: Date; applyMin: number; processMin: number }[] = [];
   const phantom: Busy[] = [];
   let cursor = opts.start;
   let prefer = opts.primaryStaffId;
   for (let i = 0; i < opts.chain.length; i++) {
     const svc = opts.chain[i];
     if (!svc || svc.durationMin <= 0) return null;
+    const applyMin = svc.applyMin ?? 0;
+    const processMin = svc.processMin ?? 0;
     const end = new Date(cursor.getTime() + svc.durationMin * 60_000);
     const pool = i === 0 ? [opts.primaryStaffId] : [...new Set([prefer, ...svc.staffIds])];
     const who = pool.find((id) => {
       if (!svc.staffIds.includes(id)) return false;
       if (!shiftCovers({ zone: opts.zone, hours: opts.hours, staffHours: opts.staffHours, staffId: id, start: cursor, end })) return false;
       const mine = [...(opts.busy ?? []), ...phantom].filter((b) => b.staffId === id);
-      return !staffTaken(cursor, end, svc.bufferMin, mine);
+      return !spansHit(busySpans(cursor, end, applyMin, processMin, svc.bufferMin), mine);
     });
     if (!who) return null;
-    steps.push({ serviceId: svc.id, staffId: who, start: cursor, end });
-    phantom.push({ staffId: who, start: cursor, end: new Date(end.getTime() + svc.bufferMin * 60_000) });
+    steps.push({ serviceId: svc.id, staffId: who, start: cursor, end, applyMin, processMin });
+    for (const span of busySpans(cursor, end, applyMin, processMin, svc.bufferMin)) {
+      phantom.push({ staffId: who, start: span.start, end: span.end });
+    }
     prefer = who;
     cursor = new Date(end.getTime() + svc.bufferMin * 60_000);
   }
@@ -98,6 +111,9 @@ export function freeSlots(opts: {
   staffHours?: StaffHours[];
   staffIds: string[];
   durationMin: number;
+  applyMin?: number;
+  processMin?: number;
+  bufferMin?: number;
   from: Date;
   to: Date;
   now: Date;
@@ -136,7 +152,8 @@ export function freeSlots(opts: {
         while (t.plus(duration) <= close) {
           const slotEnd = t.plus(duration);
           if (t >= earliest && t >= from && slotEnd <= to) {
-            const hit = occupied.some((b) => overlaps(t, slotEnd, b.start, b.end));
+            const own = busySpans(t.toJSDate(), slotEnd.toJSDate(), opts.applyMin ?? 0, opts.processMin ?? 0, opts.bufferMin ?? 0);
+            const hit = spansHit(own, occupied.map((b) => ({ start: b.start.toJSDate(), end: b.end.toJSDate() })));
             if (!hit) out.push({ start: t.toJSDate(), end: slotEnd.toJSDate(), staffId });
           }
           t = t.plus(duration);
