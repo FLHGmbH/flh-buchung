@@ -629,9 +629,9 @@ export function StaffPage() {
       ) : null}
       {open ? (
         <Modal title="Neuer Mitarbeiter" onClose={() => setOpen(false)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
               api.addStaff(name, color).then(() => { setName(""); setOpen(false); });
             }}
           >
@@ -644,7 +644,7 @@ export function StaffPage() {
               <button type="button" className="btn outline" onClick={() => setOpen(false)}>Abbrechen</button>
               <button className="btn" type="submit" data-tour="save-staff">Mitarbeiter hinzufügen</button>
             </div>
-          </form>
+      </form>
         </Modal>
       ) : null}
       {edit ? (
@@ -738,7 +738,7 @@ export function StaffPage() {
                     }}
                   >
                     Profilbild entfernen
-                  </button>
+                </button>
                 ) : null}
               </div>
             </div>
@@ -1105,9 +1105,9 @@ export function ServicesPage() {
       </div>
       {catForm ? (
         <Modal title={catForm.id ? "Kategorie" : "Neue Kategorie"} onClose={() => setCatForm(null)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
               setErr("");
               setPending(true);
               const done = catForm.id ? api.patchCategory(catForm.id, { name: catForm.name }) : api.addCategory(catForm.name);
@@ -1264,10 +1264,10 @@ export function ServicesPage() {
               <div className="field" data-tour="svc-staff">
                 <span>Wer darf die Leistung machen?</span>
                 {boot.staff.length ? boot.staff.map((s) => (
-                  <label className="check" key={s.id}>
-                    <input type="checkbox" checked={form.staffIds.includes(s.id)} onChange={() => toggle(s.id)} />
-                    {s.name}
-                  </label>
+            <label className="check" key={s.id}>
+              <input type="checkbox" checked={form.staffIds.includes(s.id)} onChange={() => toggle(s.id)} />
+              {s.name}
+            </label>
                 )) : <p className="hint-line">Noch kein Mitarbeiter angelegt.</p>}
               </div>
             </div>
@@ -1325,8 +1325,8 @@ export function ServicesPage() {
                           <option key={s.id} value={s.id}>{s.name}</option>
                         ))}
                       </select>
-                    ))}
-                  </div>
+          ))}
+        </div>
                 </div>
                 <p className="hint-line">Höchstens drei. Im Buchungsfenster kann man sie dazubuchen.</p>
             </div>
@@ -1352,7 +1352,7 @@ export function ServicesPage() {
                 {pending ? "Speichern…" : slide < 2 ? "Weiter" : "Speichern"}
               </button>
             </div>
-          </form>
+      </form>
         </Modal>
       ) : null}
       {form?.id && askDel ? (
@@ -1645,16 +1645,16 @@ export function HoursPage() {
       <div className="firm-rest">
       <details className="set-fold" open data-tour="hours">
         <summary>Öffnungszeiten</summary>
-        {rows.map((r, i) => (
+      {rows.map((r, i) => (
           <div className="hours-row" key={r.weekday}>
             <label className="check">
-              <input type="checkbox" checked={r.open} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, open: e.target.checked } : x))} />
-              {DAYS[r.weekday]}
-            </label>
-            <input type="time" value={r.startHm} disabled={!r.open} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, startHm: e.target.value } : x))} />
-            <input type="time" value={r.endHm} disabled={!r.open} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, endHm: e.target.value } : x))} />
-          </div>
-        ))}
+            <input type="checkbox" checked={r.open} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, open: e.target.checked } : x))} />
+            {DAYS[r.weekday]}
+          </label>
+          <input type="time" value={r.startHm} disabled={!r.open} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, startHm: e.target.value } : x))} />
+          <input type="time" value={r.endHm} disabled={!r.open} onChange={(e) => setRows(rows.map((x, j) => j === i ? { ...x, endHm: e.target.value } : x))} />
+        </div>
+      ))}
         <div className="hours-foot">
           <button
             className="btn"
@@ -1895,18 +1895,18 @@ export function TimeOffPage() {
               <th>Aktion</th>
             </tr>
           </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <td>{boot.staff.find((s) => s.id === r.staffId)?.name}</td>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td>{boot.staff.find((s) => s.id === r.staffId)?.name}</td>
                 <td>{offLabel(r.startsAt, r.endsAt)}</td>
-                <td>{r.reason}</td>
+              <td>{r.reason}</td>
                 <td><button className="linkish" type="button" onClick={() => api.delTimeOff(r.id)}>Löschen</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
       {open ? (
         <Modal title={hits ? "Termine übernehmen" : "Neue Abwesenheit"} wide={Boolean(hits?.length)} onClose={close}>
           {hits ? (
@@ -1922,7 +1922,7 @@ export function TimeOffPage() {
                       <th>Wer</th>
                     </tr>
                   </thead>
-                  <tbody>
+        <tbody>
                     {hits.map((h) => {
                       const edit = edits[h.id];
                       if (!edit) return null;
@@ -1956,8 +1956,8 @@ export function TimeOffPage() {
                               <option value="">{who.length ? "Bitte wählen" : "Niemand frei"}</option>
                               {who.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                             </select>
-                          </td>
-                        </tr>
+              </td>
+            </tr>
                         {open ? (
                           <tr className="hit-detail">
                             <td colSpan={4}>
@@ -1973,8 +1973,8 @@ export function TimeOffPage() {
                         </Fragment>
                       );
                     })}
-                  </tbody>
-                </table>
+        </tbody>
+      </table>
               ) : null}
               {err ? <p className="err" role="alert">{err}</p> : null}
               <div className="modal-foot">

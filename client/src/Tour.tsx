@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { useApi, type Booking, type Bootstrap } from "./api";
 import { gsap, reduced } from "./motion";
 
-type Step = { id: string; part: string; path: string; title: string; why: string; text: string; free?: boolean };
+type Step = { id: string; part: string; path: string; title: string; why: string; text: string; free?: boolean; nav?: string };
 type Rect = { x: number; y: number; w: number; h: number };
 type Base = { staff: number; cats: number; svcs: number; hours: number; ids: Set<string> };
 
@@ -22,7 +22,7 @@ const INTRO: Step = {
   id: "intro", part: "start", path: "", free: true,
   title: "Hallo und herzlich willkommen",
   why: "Wir fangen beim Unternehmen an, danach Mitarbeiter, Leistungen und dein erster Termin.",
-  text: "Überspringen und Beenden gehen immer.",
+  text: "Die Seiten klickst du selbst in der Leiste an. Überspringen springt zum nächsten Kapitel.",
 };
 
 const STEPS: Step[] = [
@@ -109,8 +109,30 @@ const EXTRA: Step[] = [
   },
 ];
 
+const GO: Step[] = [
+  { id: "go-firm", part: "firm", path: "/app/zeiten", nav: "nav-firm", title: "Zum Unternehmen", why: "Kontakt, Öffnungszeiten und der Text deiner Mails liegen hier.", text: "Klick in der Seitenleiste auf Unternehmen." },
+  { id: "go-staff", part: "staff", path: "/app/mitarbeiter", nav: "nav-staff", title: "Zu den Mitarbeitern", why: "Jeder Termin gehört einer Person.", text: "Klick in der Seitenleiste auf Mitarbeiter." },
+  { id: "go-services", part: "services", path: "/app/leistungen", nav: "nav-services", title: "Zu den Leistungen", why: "Kategorien und Leistungen liegen auf einer eigenen Seite.", text: "Klick in der Seitenleiste auf Leistungen." },
+  { id: "go-calendar", part: "calendar", path: "/app", nav: "nav-calendar", title: "Zum Kalender", why: "Den Termin legst du im Kalender an.", text: "Klick in der Seitenleiste auf Kalender." },
+  { id: "go-dashboard", part: "dash", path: "/app/dashboard", nav: "nav-dashboard", title: "Zum Dashboard", why: "Zum Schluss siehst du die Übersicht deines Salons.", text: "Klick in der Seitenleiste auf Dashboard." },
+];
+
+function withGo(steps: Step[]) {
+  const out: Step[] = [];
+  let part = "";
+  for (const step of steps) {
+    if (step.part !== part) {
+      const go = GO.find((g) => g.part === step.part);
+      if (go) out.push(go);
+      part = step.part;
+    }
+    out.push(step);
+  }
+  return out;
+}
+
 function stepsFor(path: string) {
-  if (path === "/app/dashboard") return [INTRO, ...STEPS];
+  if (path === "/app/dashboard") return [INTRO, ...withGo(STEPS)];
   const page = STEPS.filter((s) => s.path === path);
   if (page.length) return page;
   return EXTRA.filter((s) => s.path === path);
@@ -118,6 +140,12 @@ function stepsFor(path: string) {
 
 function skipTo(list: Step[], index: number) {
   return index + 1 < list.length ? index + 1 : -1;
+}
+
+function chapterAt(list: Step[], index: number) {
+  const part = list[index]?.part;
+  if (!part) return -1;
+  return list.findIndex((s, n) => n > index && s.part !== part);
 }
 
 function countLabel(step: Step, partNo: number, partLen: number) {
@@ -162,6 +190,7 @@ function done(name: string) {
 
 function spot(step: Step) {
   if (step.free) return null;
+  if (step.nav) return qs(step.nav);
   if (step.id === "dashboard") return qs("dashboard");
   if (step.id === "booking") {
     if (formId() !== "") return qs("add-booking");
@@ -236,6 +265,7 @@ function note(step: Step, at: string) {
 }
 
 function cue(step: Step, at: string) {
+  if (step.nav) return step.text;
   if (step.id === "staff") {
     if (at === "save-staff") return "Speichern legt die Person an.";
     if (at === "staff-name") return val("staff-name") ? "Passt der Name? Dann klick auf Speichern." : "Trag den Namen der Person ein.";
@@ -299,7 +329,8 @@ function saved(name: string) {
   return qs(name)?.getAttribute("data-saved") === "1";
 }
 
-function did(step: Step, boot: Bootstrap, rows: Booking[], base: Base) {
+function did(step: Step, boot: Bootstrap, rows: Booking[], base: Base, path: string) {
+  if (step.nav) return path === step.path;
   if (step.free || step.id === "dashboard" || step.id === "drag" || step.id === "cross") return false;
   if (step.id === "staff") return boot.staff.length > base.staff;
   if (step.id === "staff-hours") return saved("staff-saved");
@@ -312,7 +343,8 @@ function did(step: Step, boot: Bootstrap, rows: Booking[], base: Base) {
   return false;
 }
 
-function known(step: Step, boot: Bootstrap, base: Base) {
+function known(step: Step, boot: Bootstrap, base: Base, path: string) {
+  if (step.nav) return path === step.path;
   if (step.free || step.id === "dashboard" || step.id === "drag" || step.id === "cross") return true;
   if (step.id === "staff") return base.staff > 0;
   if (step.id === "staff-hours") return base.hours > 0;
@@ -371,8 +403,10 @@ function checkTour() {
   const full = stepsFor("/app/dashboard");
   const mail = full.findIndex((s) => s.id === "mail");
   if (firm !== "contact,hours,mail") throw new Error("page");
-  if (full[0]?.id !== "intro" || full[1]?.id !== "contact" || full[skipTo(full, mail)]?.id !== "staff") throw new Error("order");
-  if (full.some((s) => s.id.startsWith("go-")) || skipTo(full, full.length - 1) !== -1) throw new Error("skip");
+  if (full[0]?.id !== "intro" || full[1]?.id !== "go-firm" || full[skipTo(full, mail)]?.id !== "go-staff") throw new Error("order");
+  if (!["go-firm", "go-staff", "go-services", "go-calendar", "go-dashboard"].every((id) => full.some((s) => s.id === id))) throw new Error("nav");
+  if (chapterAt(full, full.findIndex((s) => s.id === "contact")) !== full.findIndex((s) => s.id === "go-staff")) throw new Error("chapter");
+  if (chapterAt(full, full.length - 1) !== -1 || stepsFor("/app/zeiten").some((s) => s.nav)) throw new Error("chapter end");
   if (stepsFor("/app/termine")[0]?.id !== "termine" || stepsFor("/app/abwesenheit")[0]?.id !== "abwesenheit") throw new Error("extra");
   if (stepsFor("/app/datenschutz").length) throw new Error("empty");
   const byId = (id: string) => [...STEPS, ...EXTRA].find((s) => s.id === id)!;
@@ -431,13 +465,12 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const jump = useRef(false);
   const entered = useRef(false);
   const openedOn = useRef(loc.pathname);
-  const goPage = useNavigate();
 
   const step = steps?.[i];
   const view = steps?.[shown];
   const rows = list?.bookings ?? [];
-  const freshNow = Boolean(step && boot && base.current && did(step, boot, rows, base.current));
-  const readyNow = freshNow || Boolean(step && boot && base.current && known(step, boot, base.current));
+  const freshNow = Boolean(step && boot && base.current && did(step, boot, rows, base.current, loc.pathname));
+  const readyNow = freshNow || Boolean(step && boot && base.current && known(step, boot, base.current, loc.pathname));
   const ctx = useRef({ step, boot, i, path: loc.pathname, ready: readyNow, fresh: freshNow });
   ctx.current = { step, boot, i, path: loc.pathname, ready: readyNow, fresh: freshNow };
   // New step waits at the old spot until its own target exists, then flies once.
@@ -463,18 +496,6 @@ export function Tour({ onClose }: { onClose: () => void }) {
     };
     setSteps(picked);
   }, [boot, list, steps, onClose]);
-
-  const sentKey = useRef("");
-  useEffect(() => {
-    if (!step?.path) {
-      sentKey.current = "";
-      return;
-    }
-    const key = `${i}:${step.path}`;
-    if (sentKey.current === key) return;
-    sentKey.current = key;
-    if (step.path !== loc.pathname) goPage(step.path);
-  }, [i, step?.path, goPage, loc.pathname]);
 
   // DOM changes and typing re-render the card copy. Positions follow in the ticker below.
   useEffect(() => {
@@ -535,7 +556,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
       const p = pos.current;
       const f = fly.current;
       const free = Boolean(c.step.free);
-      const here = free || c.path === c.step.path;
+      const here = free || Boolean(c.step.nav) || c.path === c.step.path;
       if (!here) since.current = 0;
       else if (!since.current) since.current = performance.now();
       const el = here ? spot(c.step) : null;
@@ -726,7 +747,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
     const dot = dotsRef.current?.children[i];
     if (dot && !reduced()) gsap.fromTo(dot, { scaleX: 0.5 }, { scaleX: 1, duration: 0.7, ease: "elastic.out(1, 0.45)" });
     jump.current = false;
-    unready.current = false;
+    unready.current = Boolean(step?.nav && step.path !== loc.pathname);
   }, [i]);
 
   const ready = readyNow;
@@ -782,9 +803,14 @@ export function Tour({ onClose }: { onClose: () => void }) {
     if (last) onClose();
     else setI((n) => n + 1);
   };
+  const chapter = chapterAt(steps!, i);
+  const goChapter = () => {
+    if (jump.current || chapter < 0) return;
+    jump.current = true;
+    setI(chapter);
+  };
   const modalOpen = Boolean(document.querySelector(".modal"));
-  const quietNext = modalOpen && !welcome && !last;
-  const forward = welcome ? "Los geht's" : quietNext ? "Überspringen" : last ? (ready ? "Fertig" : "Überspringen") : ready ? "Weiter" : "Überspringen";
+  const forward = welcome ? "Los geht's" : last ? "Fertig" : "Weiter";
   return createPortal(
     <>
       <svg ref={dimRef} className="tour-dim" aria-hidden="true">
@@ -818,7 +844,10 @@ export function Tour({ onClose }: { onClose: () => void }) {
         {hint ? <p className="tour-text tour-swap">{hint}</p> : null}
         <div className="tour-actions tour-swap">
           {i > 0 ? <button type="button" className="btn outline" onClick={() => setI((n) => Math.max(0, n - 1))}>Zurück</button> : <span />}
-          <button ref={nextRef} type="button" className={"btn tour-next" + (!quietNext && ready ? "" : " is-skip")} onClick={goOn}>
+          {chapter < 0 ? null : (
+            <button type="button" className="btn outline tour-chapter" onClick={goChapter}>Überspringen</button>
+          )}
+          <button ref={nextRef} type="button" className={"btn tour-next" + (ready && !modalOpen ? "" : " is-skip")} disabled={Boolean(step.nav) && !ready} onClick={goOn}>
             {forward}
           </button>
         </div>

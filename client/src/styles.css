@@ -2290,7 +2290,9 @@ body:has(.book-fit) #root {
 .tour-text { margin: 0.6rem 0 0; padding-top: 0.6rem; border-top: 0.0625rem solid #e2e8f0; font-size: 0.95rem; font-weight: 600; line-height: 1.5; }
 .tour-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 1rem; }
 .tour-actions .btn { min-height: 2.75rem; padding-inline: 0.9rem; }
+.tour-actions .tour-chapter { margin-left: auto; }
 .tour-actions .tour-next { margin-left: auto; min-width: 9.5rem; }
+.tour-actions .tour-chapter + .tour-next { margin-left: 0; }
 .tour-actions .tour-next.is-skip {
   background: #fff;
   color: var(--petrol);
