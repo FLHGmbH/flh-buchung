@@ -1364,11 +1364,11 @@ button.week-head.today {
   font-weight: 500;
   padding: 0.35rem 0 0;
   text-align: center;
-  height: 4rem;
+  height: var(--row, 4rem);
   box-sizing: border-box;
 }
 .week-cell {
-  height: 4rem;
+  height: var(--row, 4rem);
   box-sizing: border-box;
   padding: 0;
   cursor: pointer;
@@ -2867,4 +2867,9 @@ body:has(.book-fit) #root {
   body[data-app="tenant"] label.check { min-height: 2.75rem; }
   body[data-app="tenant"] input[type="checkbox"],
   body[data-app="tenant"] input[type="radio"] { width: 1.5rem; height: 1.5rem; }
+}
+
+/* Kalender am Desktop: die ganze Höhe passt auf den Bildschirm, ohne die Seite zu scrollen (Zeilenhöhe rechnet Calendar.tsx). */
+@media (min-width: 52.01rem) {
+  .page.wide:has(.cal-wrap) { padding-bottom: 1.25rem; }
 }

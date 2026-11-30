@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { api, useApi, useFresh, type Booking, type Bootstrap, type WeekPayload } from "./api";
 import { useNarrow } from "./narrow";
 import { BookingModal, coverService, firstOpen, PageHead, Skel, staffColor, staffTone } from "./ui";
@@ -272,7 +272,10 @@ export function CalendarPage() {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const row = unit(4);
+  // Row height of the time grid. Desktop: as high as the window allows, so all hours fit on the screen without scrolling.
+  // Phone: whatever the style sheet gives (the events must sit on the real rows).
+  const [row, setRow] = useState(() => unit(4));
+  const calRef = useRef<HTMLDivElement>(null);
   const chip = unit(2);
   const skipClick = useRef(false);
   const [draft, setDraft] = useState<{ staffId?: string; serviceId?: string; date?: string; time?: string } | null>(null);
@@ -284,6 +287,30 @@ export function CalendarPage() {
   useEffect(() => {
     warm(mon);
   }, [mon, week]);
+
+  useLayoutEffect(() => {
+    const fit = () => {
+      const cal = calRef.current;
+      if (!cal) return;
+      const cells = cal.querySelectorAll(".week-time").length;
+      if (!cells) return;
+      let px: number;
+      if (narrow) {
+        px = cal.querySelector<HTMLElement>(".week-cell")?.getBoundingClientRect().height || unit(4);
+      } else {
+        const top = cal.getBoundingClientRect().top + window.scrollY;
+        const page = cal.closest(".page");
+        const pad = page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0;
+        const head = cal.querySelector(".week-head")?.getBoundingClientRect().height ?? unit(2.6);
+        const free = window.innerHeight - top - pad - head - 2;
+        px = Math.min(unit(6), Math.max(unit(2.75), Math.floor(free / cells)));
+      }
+      setRow((prev) => (Math.abs(prev - px) < 0.5 ? prev : px));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
 
   const tz = week?.timezone ?? boot?.tenant.timezone ?? "Europe/Berlin";
   const today = ymd(new Date());
@@ -302,7 +329,7 @@ export function CalendarPage() {
     const line = lineRef.current;
     if (!cell || !line || !nowMark) return;
     line.style.top = `${cell.offsetTop + (nowMark.m / 60) * cell.offsetHeight}px`;
-  }, [nowMark, week, anchor, view]);
+  }, [nowMark, week, anchor, view, row]);
   useEffect(() => {
     if (!focus) return;
     const cell = document.querySelector(`[data-slot="${focus.day}-${focus.hour}"]`);
@@ -580,7 +607,7 @@ export function CalendarPage() {
               })}
             </div>
           ) : null}
-          <div className="week-cal">
+          <div className="week-cal" ref={calRef} style={!narrow && view !== "month" ? ({ "--row": `${row}px` } as CSSProperties) : undefined}>
             {view === "month" ? (
               <div className="month-grid">
                 {DAYS.map((name) => <div className="week-head" key={name}>{name}</div>)}
