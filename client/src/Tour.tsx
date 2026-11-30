@@ -18,6 +18,13 @@ const CHAPTER: Record<string, string> = {
   off: "Abwesenheit",
 };
 
+const INTRO: Step = {
+  id: "intro", part: "start", path: "", free: true,
+  title: "Hallo und herzlich willkommen",
+  why: "Wir fangen beim Unternehmen an, danach Mitarbeiter, Leistungen und dein erster Termin.",
+  text: "Überspringen und Beenden gehen immer.",
+};
+
 const STEPS: Step[] = [
   {
     id: "contact", part: "firm", path: "/app/zeiten",
@@ -103,7 +110,7 @@ const EXTRA: Step[] = [
 ];
 
 function stepsFor(path: string) {
-  if (path === "/app/dashboard") return STEPS;
+  if (path === "/app/dashboard") return [INTRO, ...STEPS];
   const page = STEPS.filter((s) => s.path === path);
   if (page.length) return page;
   return EXTRA.filter((s) => s.path === path);
@@ -118,7 +125,7 @@ function checkTour() {
   const full = stepsFor("/app/dashboard");
   const mail = full.findIndex((s) => s.id === "mail");
   if (firm !== "contact,hours,mail") throw new Error("page");
-  if (full[0]?.id !== "contact" || full[skipTo(full, mail)]?.id !== "staff") throw new Error("order");
+  if (full[0]?.id !== "intro" || full[1]?.id !== "contact" || full[skipTo(full, mail)]?.id !== "staff") throw new Error("order");
   if (full.some((s) => s.id.startsWith("go-")) || skipTo(full, full.length - 1) !== -1) throw new Error("skip");
   if (stepsFor("/app/termine")[0]?.id !== "termine" || stepsFor("/app/abwesenheit")[0]?.id !== "abwesenheit") throw new Error("extra");
   if (stepsFor("/app/datenschutz").length) throw new Error("empty");
@@ -147,13 +154,6 @@ function shownEl(name: string) {
   const el = qs(name);
   const box = el?.closest("details");
   if (box instanceof HTMLDetailsElement && !box.open) return box.querySelector<HTMLElement>("summary");
-  return el;
-}
-
-function sectionOf(name: string) {
-  const el = qs(name);
-  const box = el?.closest("details");
-  if (box instanceof HTMLDetailsElement) return box.open ? box : box.querySelector<HTMLElement>("summary");
   return el;
 }
 
@@ -203,14 +203,13 @@ function spot(step: Step) {
   if (step.id === "contact") {
     const hit = focused(CONTACT);
     if (hit) return shownEl(hit);
-    if (CONTACT.some((n) => val(n))) return sectionOf("contact-address");
-    return shownEl("contact-address");
+    const empty = CONTACT.find((n) => !val(n));
+    return shownEl(empty ?? "save-contact");
   }
   if (step.id === "hours") return shownEl("hours");
   if (step.id === "mail") {
-    if (document.activeElement === qs("mail-sign")) return shownEl("mail-sign");
-    if (val("mail-sign")) return sectionOf("mail-sign");
-    return shownEl("mail-sign");
+    if (document.activeElement === qs("mail-sign") || !val("mail-sign")) return shownEl("mail-sign");
+    return shownEl("save-mail");
   }
   if (qs("staff-name")) return done("staff-name") ? qs("save-staff") : qs("staff-name");
   return qs("add-staff");
@@ -232,19 +231,9 @@ function rewindToEntry(old: HTMLElement | null, next: HTMLElement | null) {
 }
 
 // `at` is the target the ring has already committed to. Copy stays there until the ring moves.
-function note(step: Step, ahead: boolean, at: string) {
+function note(step: Step, at: string) {
+  if (step.id === "intro") return step.text;
   if (step.free || step.id === "drag" || step.id === "dashboard" || step.id === "cross") return "";
-  if (ahead) {
-    if (step.id === "contact") return "Wenn du willst: Daten prüfen oder ändern und speichern.";
-    if (step.id === "hours") return "Wenn du willst: Tage prüfen und speichern.";
-    if (step.id === "mail") return "Wenn du willst: den Text anpassen und speichern.";
-    if (step.id === "staff") return "Wenn du willst: eine weitere Person anlegen.";
-    if (step.id === "staff-hours") return "Wenn du willst: Zeiten im Zahnrad prüfen.";
-    if (step.id === "category") return "Wenn du willst: eine weitere Kategorie anlegen.";
-    if (step.id === "service") return "Wenn du willst: eine weitere Leistung anlegen.";
-    if (step.id === "booking") return "Wenn du willst: einen weiteren Termin anlegen.";
-    return "";
-  }
   return cue(step, at);
 }
 
@@ -696,8 +685,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
     }
   }, [ready, step?.id]);
 
-  const ahead = Boolean(view && boot && base.current && known(view, boot, base.current) && !did(view, boot, rows, base.current));
-  const hint = view ? note(view, ahead, at) : "";
+  const hint = view ? note(view, at) : "";
   useEffect(() => {
     if (swapping.current) {
       swapping.current = false;
@@ -715,7 +703,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
 
   if (!step || !view || !boot || !base.current) return null;
   const last = i === steps!.length - 1;
-  const parts = [...new Set(steps!.map((s) => s.part))];
+  const welcome = view.id === "intro";
+  const chapters = [...new Set(steps!.map((s) => s.part))].filter((p) => p !== "start");
   const inPart = steps!.filter((s) => s.part === view.part);
   const partNo = inPart.findIndex((s) => s.id === view.id) + 1;
   const goOn = () => {
@@ -724,7 +713,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
     if (last) onClose();
     else setI((n) => n + 1);
   };
-  const forward = last ? (ready ? "Fertig" : "Überspringen") : ready ? "Weiter" : "Überspringen";
+  const forward = welcome ? "Los geht's" : last ? (ready ? "Fertig" : "Überspringen") : ready ? "Weiter" : "Überspringen";
   return createPortal(
     <>
       <svg ref={dimRef} className="tour-dim" aria-hidden="true">
@@ -743,14 +732,16 @@ export function Tour({ onClose }: { onClose: () => void }) {
       <div ref={cardRef} className="tour-card" role="dialog" aria-modal="false" aria-labelledby="tour-title">
         <span ref={arrowRef} className="tour-arrow" />
         <button type="button" className="tour-x" onClick={onClose}>Beenden</button>
-        <div ref={dotsRef} className="tour-segs" aria-hidden="true">
-          {(parts.length > 1 ? parts : inPart.map((s) => s.id)).map((key, n) => {
-            const on = parts.length > 1 ? parts.indexOf(view.part) === n : n === partNo - 1;
-            const doneBar = parts.length > 1 ? parts.indexOf(view.part) > n : n < partNo - 1;
-            return <i key={key} className={on ? "is-on" : doneBar ? "is-done" : ""} />;
-          })}
-        </div>
-        <p id="tour-count" className="tour-count tour-swap">{CHAPTER[view.part] ?? view.title} · {partNo} von {inPart.length}</p>
+        {welcome ? null : (
+          <div ref={dotsRef} className="tour-segs" aria-hidden="true">
+            {(chapters.length > 1 ? chapters : inPart.map((s) => s.id)).map((key, n) => {
+              const on = chapters.length > 1 ? chapters.indexOf(view.part) === n : n === partNo - 1;
+              const doneBar = chapters.length > 1 ? chapters.indexOf(view.part) > n : n < partNo - 1;
+              return <i key={key} className={on ? "is-on" : doneBar ? "is-done" : ""} />;
+            })}
+          </div>
+        )}
+        <p id="tour-count" className="tour-count tour-swap">{welcome ? "Willkommen" : `${CHAPTER[view.part] ?? view.title} · ${partNo} von ${inPart.length}`}</p>
         <p id="tour-title" className="tour-title tour-swap">{view.title}</p>
         <p className="tour-why tour-swap">{view.why}</p>
         {hint ? <p className="tour-text tour-swap">{hint}</p> : null}
