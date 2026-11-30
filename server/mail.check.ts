@@ -1,6 +1,6 @@
 import { brandHex, brandOf } from "./brand.ts";
 import { guestMail, guestPhone, blockedGuest, phoneKey } from "./guest.ts";
-import { confirmIcs, confirmMail, dotStuff, encodeSubject, escHtml, guestInfoMail, icsEscape, icsFold, icsUtc, mailbox, mailboxAddr, mailEnding, mimeBody, newCancelToken, newPin, PIN_MS, pinMail, welcomeMail } from "./mail.ts";
+import { confirmIcs, confirmMail, dotStuff, encodeSubject, escHtml, guestInfoMail, icsEscape, icsFold, icsUtc, mailbox, mailboxAddr, mailEnding, mimeBody, newCancelToken, qp, reachableUrl, newPin, PIN_MS, pinMail, welcomeMail } from "./mail.ts";
 
 function assert(cond: unknown, msg: string) {
   if (!cond) throw new Error(msg);
@@ -47,6 +47,16 @@ assert(ics.includes("BEGIN:VCALENDAR") && ics.includes("DTSTART:20261002T090000Z
 const mime = mimeBody({ from: "a@b.de", to: "c@d.de", subject: "ok", text: "t", html: "<p>t</p>", ics });
 assert(mime.includes('filename="termin.ics"') && mime.includes("text/calendar"), "ics attached");
 assert(!mimeBody({ from: "a@b.de", to: "c@d.de", subject: "ok", text: "t", html: "<p>t</p>" }).includes("termin.ics"), "pin mail plain");
+const longHtml = `<p style="x">${"Schöne Grüße ".repeat(300)}</p>\n<p>=</p>  `;
+const enc = qp(longHtml);
+assert(enc.split("\r\n").every((l) => l.length <= 76), "qp line length");
+assert(!/[^\x00-\x7F]/.test(enc), "qp is 7-bit");
+const back = Buffer.from(enc.replace(/=\r\n/g, "").replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), "latin1").toString("utf8").replace(/\r\n/g, "\n");
+assert(back === longHtml, "qp round trip");
+const body7 = mimeBody({ from: "a@b.de", to: "c@d.de", subject: "ok", text: "Grüße", html: longHtml });
+assert(body7.includes("Content-Transfer-Encoding: quoted-printable") && body7.split("\r\n").every((l) => l.length <= 998), "mime parts encoded");
+assert(reachableUrl("http://localhost:5173/x.png") === "" && reachableUrl("http://192.168.1.4/x.png") === "" && reachableUrl("https://flh-kalender.vercel.app/x.png") === "https://flh-kalender.vercel.app/x.png", "reachable images");
+assert(!mailEnding("", "http://localhost:5173/m.png").html.includes("<img"), "no local image in mail");
 const end = mailEnding("Bis bald\nSalon", "https://cdn.example/logo.png");
 assert(end.text.includes("Bis bald") && end.html.includes("<br>Salon") && end.html.includes("https://cdn.example/logo.png"), "mail ending");
 assert(!mailEnding(`<b>`, "").html.includes("<b>"), "mail ending escapes");

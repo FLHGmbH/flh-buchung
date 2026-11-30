@@ -38,6 +38,43 @@ export function encodeSubject(s: string) {
   return `=?UTF-8?B?${Buffer.from(s, "utf8").toString("base64")}?=`;
 }
 
+// Quoted-printable (UTF-8): lines of at most 76 characters, 8-bit safe. Without it mail servers cut long HTML lines at
+// an arbitrary spot (a space can land inside a tag, then "< p style=…>" shows up as text) and may garble umlauts.
+export function qp(s: string) {
+  return s.replace(/\r\n?/g, "\n").split("\n").map((raw) => {
+    const b = Buffer.from(raw, "utf8");
+    const out: string[] = [];
+    let line = "";
+    for (let i = 0; i < b.length; i++) {
+      const c = b[i]!;
+      const keep = (c >= 33 && c <= 126 && c !== 61) || ((c === 32 || c === 9) && i < b.length - 1);
+      const t = keep ? String.fromCharCode(c) : `=${c.toString(16).toUpperCase().padStart(2, "0")}`;
+      if (line.length + t.length > 75) {
+        out.push(`${line}=`);
+        line = "";
+      }
+      line += t;
+    }
+    out.push(line);
+    return out.join("\r\n");
+  }).join("\r\n");
+}
+
+// Images in a mail must load from the guest's mail program. localhost and private addresses never do.
+export function reachableUrl(raw: string | undefined | null) {
+  const v = raw?.trim() ?? "";
+  if (!v) return "";
+  try {
+    const u = new URL(v);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    const h = u.hostname.toLowerCase();
+    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".invalid") || h === "0.0.0.0" || h === "[::1]" || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return "";
+    return v;
+  } catch {
+    return "";
+  }
+}
+
 export function dotStuff(s: string) {
   return s.replace(/^\./gm, "..");
 }
@@ -108,12 +145,14 @@ export function mimeBody(opts: { from: string; to: string; subject: string; text
   const inner = [
     `--${alt}`,
     'Content-Type: text/plain; charset="utf-8"',
+    "Content-Transfer-Encoding: quoted-printable",
     "",
-    opts.text,
+    qp(opts.text),
     `--${alt}`,
     'Content-Type: text/html; charset="utf-8"',
+    "Content-Transfer-Encoding: quoted-printable",
     "",
-    opts.html,
+    qp(opts.html),
     `--${alt}--`,
     "",
   ].join("\r\n");
@@ -255,7 +294,7 @@ const FLH_URL = "https://www.flh-digital.de/";
 function flhMark() {
   const origin = siteOrigin("http://local.invalid/");
   if (!origin || origin.startsWith("http://local.invalid")) return "";
-  return `${origin}/kalendaa.png`;
+  return reachableUrl(`${origin}/kalendaa.png`);
 }
 
 export function flhCredit() {
@@ -272,7 +311,8 @@ export function flhCredit() {
 export function mailEnding(sign: string, imageUrl: string) {
   const text = sign.trim() ? `\n\n${sign.trim()}` : "";
   const safe = escHtml(sign.trim()).replace(/\n/g, "<br>");
-  const html = `${safe ? `<p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #e4e7e9;font-size:13px;line-height:1.5;color:#5c656b;">${safe}</p>` : ""}${imageUrl ? `<img src="${escHtml(imageUrl)}" alt="" width="160" style="display:block;margin:12px 0 0;border:0;max-width:160px;height:auto;">` : ""}`;
+  const image = reachableUrl(imageUrl);
+  const html = `${safe ? `<p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #e4e7e9;font-size:13px;line-height:1.5;color:#5c656b;">${safe}</p>` : ""}${image ? `<img src="${escHtml(image)}" alt="" width="160" style="display:block;margin:12px 0 0;border:0;max-width:160px;height:auto;">` : ""}`;
   return { text, html };
 }
 
@@ -310,8 +350,9 @@ export function mailCard(opts: {
   const ground = tone?.base ?? "#006478";
   const link = tone?.base ?? "#006478";
   const wash = tone?.wash ?? "#f4f7f8";
-  const logo = opts.logoUrl
-    ? `<img src="${escHtml(opts.logoUrl)}" alt="${escHtml(opts.salon)}" width="160" style="display:block;margin:0 auto 16px;border:0;max-width:160px;height:auto;">`
+  const logoSrc = reachableUrl(opts.logoUrl);
+  const logo = logoSrc
+    ? `<img src="${escHtml(logoSrc)}" alt="${escHtml(opts.salon)}" width="160" style="display:block;margin:0 auto 16px;border:0;max-width:160px;height:auto;">`
     : "";
   const code = opts.code
     ? `<p style="margin:18px 0 0;font-size:32px;line-height:1.2;letter-spacing:6px;font-weight:700;text-align:center;">${escHtml(opts.code)}</p>`
