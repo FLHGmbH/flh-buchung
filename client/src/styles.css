@@ -2244,6 +2244,8 @@ body:has(.book-fit) #root {
   animation: tour-pulse 1.9s ease-out infinite;
 }
 .tour-ring.is-ok::after { border-color: rgba(46, 158, 107, 0.9); }
+.tour-ring { filter: opacity(1); }
+.tour-ring.is-held { filter: opacity(0); transition: filter 0.2s ease, box-shadow 0.25s ease; }
 
 /* Der Nutzer ist dran: Ring wird bernstein, pingt wie ein Radar und trägt ein Etikett. */
 .tour-ring::before { content: ""; position: absolute; inset: -0.125rem; border-radius: inherit; border: 0.125rem solid transparent; pointer-events: none; }
@@ -2258,7 +2260,7 @@ body:has(.book-fit) #root {
 .tour-cue {
   z-index: 2;
   position: absolute;
-  left: 1rem;
+  right: 1rem;
   top: 0;
   transform: translateY(-50%) scale(0.8);
   padding: 0.2rem 0.65rem;
@@ -2657,8 +2659,12 @@ body:has(.book-fit) #root {
   }
   body[data-app="tenant"] .tabbar .nav-ico { width: 1.4rem; height: 1.4rem; }
   body[data-app="tenant"] .tabbar .active { color: var(--petrol); box-shadow: inset 0 0.1875rem 0 var(--petrol); }
+  /* Beim Tippen in ein Feld weichen Leiste und + Button. Sie kommen erst nach einer Pause zurück: sonst landet der Tipp auf „Speichern“,
+     weil das Feld beim Antippen den Fokus verliert, die Leiste sofort wieder da ist und den Button überdeckt. */
+  body[data-app="tenant"] .tabbar,
+  body[data-app="tenant"] .fab { transition: visibility 0s linear 0.6s; }
   body[data-app="tenant"]:has(input:focus, textarea:focus, select:focus) .tabbar,
-  body[data-app="tenant"]:has(input:focus, textarea:focus, select:focus) .fab { display: none; }
+  body[data-app="tenant"]:has(input:focus, textarea:focus, select:focus) .fab { visibility: hidden; transition-delay: 0s; }
 
   /* „Mehr“ als Sheet über der Leiste */
   body[data-app="tenant"] .more-scrim {

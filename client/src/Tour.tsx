@@ -155,8 +155,22 @@ function countLabel(step: Step, partNo: number, partLen: number) {
   return partLen <= 1 ? name : `${name} · ${partNo} von ${partLen}`;
 }
 
+// First element with that name that is really on screen (duplicates, hidden copies, closed folds are skipped).
 function qs(name: string) {
-  return document.querySelector<HTMLElement>(`[data-tour="${name}"]`);
+  const all = document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`);
+  if (all.length < 2) return all[0] ?? null;
+  for (const e of all) {
+    const b = e.getBoundingClientRect();
+    if (b.width && b.height) return e;
+  }
+  return all[0];
+}
+
+// The chip the drag step points at: the top-left one on screen, not "whichever is first in the DOM after a refresh".
+function firstChip() {
+  const chips = [...document.querySelectorAll<HTMLElement>(".day-col [data-tour='chip']")].map((e) => ({ e, b: e.getBoundingClientRect() })).filter((x) => x.b.width);
+  chips.sort((a, b) => a.b.top - b.b.top || a.b.left - b.b.left);
+  return chips[0]?.e ?? qs("chip");
 }
 
 function formId() {
@@ -217,7 +231,7 @@ function spot(step: Step) {
     if (slideOf() !== null) return qs("save-service");
     return qs("add-service");
   }
-  if (step.id === "drag") return document.querySelector<HTMLElement>(".day-col [data-tour='chip']") ?? qs("chip");
+  if (step.id === "drag") return firstChip();
   if (step.id === "staff-hours") {
     if (!qs("staff-set")) return qs("edit-staff");
     const custom = qs("staff-custom")?.querySelector("input");
@@ -412,6 +426,12 @@ function viewBox(sc: HTMLElement) {
   return { top: Math.max(0, b.top), bottom: Math.min(window.innerHeight, b.bottom) };
 }
 
+// Debug trace: run `window.__tourDebug = true` (or open with ?tourdebug) and read `window.__tourLog` afterwards.
+function keyOf(e: HTMLElement | null | undefined) {
+  if (!e) return "";
+  return e.getAttribute("data-tour") || (e.tagName === "SUMMARY" ? `sum:${(e.textContent ?? "").trim().slice(0, 12)}` : e.tagName.toLowerCase());
+}
+
 // Critically damped spring (smooth damp): follows a moving goal and keeps its speed when the goal changes.
 function damp(cur: number, goal: number, v: Record<string, number>, key: string, smooth: number, dt: number) {
   const omega = 2 / Math.max(0.0001, smooth);
@@ -424,18 +444,11 @@ function damp(cur: number, goal: number, v: Record<string, number>, key: string,
 }
 
 // side = edge of the card the arrow sits on. `prefer` keeps the side of the last frame while it still fits.
-function placeCard(r: Rect, w: number, h: number, vw: number, vh: number, modal: Rect | null, prefer = "") {
+// avoid = something the card must never cover (the action bar of a bottom sheet on the phone).
+function placeCard(r: Rect, w: number, h: number, vw: number, vh: number, modal: Rect | null, prefer = "", avoid: Rect | null = null) {
   const gap = 14;
   const pad = 12;
-  if (modal) {
-    const mRight = modal.x + modal.w;
-    if (mRight + gap + w <= vw - pad) return { x: mRight + gap, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false, side: "" };
-    if (modal.x - gap - w >= pad) return { x: modal.x - gap - w, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false, side: "" };
-    const botY = vh - h - pad;
-    if (r.y + r.h <= botY - gap) return { x: vw - w - pad, y: botY, docked: true, side: "" };
-    return { x: vw - w - pad, y: pad, docked: true, side: "" };
-  }
-  const fits = (x: number, y: number) => x >= pad && y >= pad && x + w <= vw - pad && y + h <= vh - pad && !hits({ x, y, w, h }, r);
+  const fits = (x: number, y: number) => x >= pad && y >= pad && x + w <= vw - pad && y + h <= vh - pad && !hits({ x, y, w, h }, r) && !(avoid && hits({ x, y, w, h }, avoid));
   const cx = clamp(r.x, pad, vw - w - pad);
   const cy = clamp(r.y, pad, vh - h - pad);
   const options = [
@@ -445,12 +458,37 @@ function placeCard(r: Rect, w: number, h: number, vw: number, vh: number, modal:
     { x: r.x - gap - w, y: cy, side: "right" },
   ];
   const keep = options.find((c) => c.side === prefer);
-  for (const c of keep ? [keep, ...options.filter((o) => o !== keep)] : options) {
+  const ordered = keep ? [keep, ...options.filter((o) => o !== keep)] : options;
+  if (modal) {
+    const mRight = modal.x + modal.w;
+    if (mRight + gap + w <= vw - pad) return { x: mRight + gap, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false, side: "" };
+    if (modal.x - gap - w >= pad) return { x: modal.x - gap - w, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false, side: "" };
+    if (avoid) {
+      for (const c of ordered) {
+        if (fits(c.x, c.y)) return { x: c.x, y: c.y, docked: false, side: c.side };
+      }
+    }
+    const botY = vh - h - pad;
+    if (r.y + r.h <= botY - gap) return { x: vw - w - pad, y: botY, docked: true, side: "" };
+    return { x: vw - w - pad, y: pad, docked: true, side: "" };
+  }
+  for (const c of ordered) {
     if (fits(c.x, c.y)) return { x: c.x, y: c.y, docked: false, side: c.side };
   }
-  let y = r.y + r.h + gap;
-  if (y + h > vh - pad) y = Math.max(pad, r.y - gap - h);
-  return { x: cx, y, docked: false, side: "" };
+  // Nothing fits (tall target, small screen): keep the last choice (above or below) instead of flipping with every pixel.
+  const below = r.y + r.h + gap;
+  const above = r.y - gap - h;
+  const belowOk = below + h <= vh - pad;
+  const aboveOk = above >= pad;
+  const wantAbove = prefer === "bottom";
+  let y: number;
+  let memo: string;
+  if (wantAbove && aboveOk) [y, memo] = [above, "bottom"];
+  else if (!wantAbove && belowOk) [y, memo] = [below, "top"];
+  else if (aboveOk) [y, memo] = [above, "bottom"];
+  else if (belowOk) [y, memo] = [below, "top"];
+  else [y, memo] = [Math.max(pad, above), "bottom"];
+  return { x: cx, y, docked: false, side: "", memo };
 }
 
 function checkTour() {
@@ -506,11 +544,16 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const cv = useRef<Record<string, number>>({ x: 0, y: 0 });
   const goal = useRef<Rect | null>(null);
   const flying = useRef(false);
+  const arrived = useRef(true);
+  const landed = useRef(true);
   const flyAt = useRef(0);
   const flySm = useRef(0.17);
   const cueRef = useRef<HTMLSpanElement>(null);
   const cueNow = useRef("");
-  const hold = useRef<{ rect: Rect; until: number } | null>(null);
+  const hold = useRef<{ el: HTMLElement; sc: HTMLElement; to: number; until: number } | null>(null);
+  const missingAt = useRef(0);
+  const hiddenAt = useRef(0);
+  const pressing = useRef(false);
   const scrollTw = useRef<gsap.core.Tween | null>(null);
   const side = useRef("");
   const still = useRef<{ r: Rect | null; n: number }>({ r: null, n: 0 });
@@ -612,17 +655,22 @@ export function Tour({ onClose }: { onClose: () => void }) {
     };
     // Scrolls the target to eye level (smooth). Returns where it will stand in the viewport afterwards,
     // so ring and card can fly there at the same time the page moves.
-    const bring = (node: HTMLElement, quick: boolean): Rect | null => {
+    // soft = the target changed inside a step because the user is working (focus, typing). Then the page only moves
+    // when the target is not fully visible, and never while a finger or the mouse is down (the tap would miss).
+    const bring = (node: HTMLElement, quick: boolean, soft = false): Rect | null => {
       const now = rectOf(node);
       if (!now) return null;
+      if (soft && pressing.current) return now;
       const sc = scrollerOf(node);
       const box = viewBox(sc);
       const bh = box.bottom - box.top;
       const raw = node.getBoundingClientRect();
       const tall = raw.height > bh * 0.6;
-      const inside = tall
-        ? raw.top >= box.top + bh * 0.02 && raw.top <= box.top + bh * 0.3
-        : raw.top >= box.top + bh * 0.08 && raw.bottom <= box.top + bh * 0.78;
+      const inside = soft
+        ? raw.top >= box.top + 6 && (raw.bottom <= box.bottom - 6 || (tall && raw.top <= box.top + bh * 0.4))
+        : tall
+          ? raw.top >= box.top + bh * 0.02 && raw.top <= box.top + bh * 0.3
+          : raw.top >= box.top + bh * 0.08 && raw.bottom <= box.top + bh * 0.78;
       if (inside) return now;
       const want = tall ? box.top + Math.max(72, bh * 0.1) : box.top + bh * 0.4 - raw.height / 2;
       const from = sc.scrollTop;
@@ -645,7 +693,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
         onUpdate: () => { sc.scrollTop = proxy.y; },
         onComplete: () => { hold.current = null; },
       });
-      hold.current = { rect: final, until: performance.now() + dur * 1000 + 80 };
+      hold.current = { el: node, sc, to, until: performance.now() + dur * 1000 + 120 };
       return final;
     };
     const fn = (_t: number, dtMs: number) => {
@@ -670,6 +718,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
       const modalEl = document.querySelector(".modal");
       const mb = modalEl?.getBoundingClientRect();
       const modalBox = mb ? { x: mb.left, y: mb.top, w: mb.width, h: mb.height } : null;
+      const fb = modalEl?.querySelector(".modal-foot")?.getBoundingClientRect();
+      const footBox = fb && fb.height ? { x: fb.left, y: fb.top - 8, w: fb.width, h: fb.height + 16 } : null;
       const modal = Boolean(modalEl);
       let cw = card.offsetWidth;
       let ch = card.offsetHeight;
@@ -688,22 +738,22 @@ export function Tour({ onClose }: { onClose: () => void }) {
           Object.assign(p, to, { on: true });
           v.x = v.y = v.w = v.h = 0;
           flying.current = false;
+          arrived.current = true;
+          landed.current = true;
           land();
           return;
         }
         flying.current = true;
+        arrived.current = false;
+        landed.current = false;
         flyAt.current = performance.now();
         // far flights take a little longer so the top speed stays calm
         flySm.current = 0.15 + Math.min(0.16, Math.hypot(to.x - p.x, to.y - p.y) / 6500);
       };
-      // true when the ring was hidden before: it then appears at its target instead of flying in from the old spot
       const show = () => {
-        const was = vis.current;
-        if (!was) {
-          vis.current = true;
-          gsap.to(ring, { autoAlpha: 1, duration: quick ? 0 : 0.25, overwrite: "auto" });
-        }
-        return !was;
+        if (vis.current) return;
+        vis.current = true;
+        gsap.to(ring, { autoAlpha: 1, duration: quick ? 0 : 0.25, overwrite: "auto" });
       };
       // Text swaps in the same breath as the flight, after the target is on screen.
       // flushSync: the card has its new height before this frame places it.
@@ -726,8 +776,9 @@ export function Tour({ onClose }: { onClose: () => void }) {
         ch = card.offsetHeight;
         cw = card.offsetWidth;
       };
-      const aim = (node: HTMLElement) => bring(node, quick);
+      const aim = (node: HTMLElement, soft = false) => bring(node, quick, soft);
 
+      let held = false;
       const waited = since.current ? performance.now() - since.current : 0;
       if (phase.current === "wait") {
         // Pages fade and fold in. Take off once the target stands still for three frames (or 350 ms at most).
@@ -742,41 +793,63 @@ export function Tour({ onClose }: { onClose: () => void }) {
         const aimed = el ? aim(el) : null;
         commit(el);
         if (aimed) {
-          const first = show();
-          begin(aimed, first);
+          const wasHidden = !vis.current;
+          show();
+          begin(aimed, wasHidden && performance.now() - hiddenAt.current > 700);
         } else textsIn(0);
       } else if (phase.current === "wait" && !t && !free && here && since.current && waited >= (quick ? 0 : 250)) {
         phase.current = "idle";
         if (vis.current) {
           vis.current = false;
+          hiddenAt.current = performance.now();
           gsap.to(ring, { autoAlpha: 0, duration: quick ? 0 : 0.2, overwrite: "auto" });
         }
         commit(null);
         textsIn(0);
       } else if (phase.current === "idle") {
         let to = t;
-        const held = hold.current;
-        if (held && t && performance.now() < held.until) to = held.rect;
+        const now = performance.now();
+        // While the page scrolls the target is read live and shifted by the scroll that is still to come, so the
+        // ring stands where the element will be. Only valid for that element, and only while it is on screen.
+        const sh = hold.current;
+        if (sh && (sh.el !== el || !sh.el.isConnected || now > sh.until || !scrollTw.current?.isActive())) hold.current = null;
+        else if (sh && t) {
+          // The page may have grown or shrunk while scrolling: the scroll that is still to come is capped by what the page can scroll now.
+          const room = Math.min(sh.to, Math.max(0, sh.sc.scrollHeight - sh.sc.clientHeight)) - sh.sc.scrollTop;
+          const pred = { x: t.x, y: t.y - room, w: t.w, h: t.h };
+          // The tour scrolls to bring the target INTO view. A prediction outside the screen is wrong (page changed under us): use the live rect.
+          if (pred.y + pred.h / 2 > 0 && pred.y + pred.h / 2 < vh) to = pred;
+        }
         if (t && el) {
+          missingAt.current = 0;
           if (!vis.current) {
+            // hidden only briefly: fly in from where the ring was. Hidden long ago: appear at the target.
+            const long = now - hiddenAt.current > 700;
             show();
             const aimed = aim(el) ?? t;
-            begin(aimed, true);
+            begin(aimed, long);
             to = aimed;
             commit(el);
-          } else if (el !== lastEl.current) {
+          } else if (el === lastEl.current) {
+            cand.current = { el: null, at: 0 };
+          } else {
             const old = lastEl.current;
-            if (cand.current.el !== el) cand.current = { el, at: performance.now() };
+            if (cand.current.el !== el) cand.current = { el, at: now };
             // ponytail: 2s so a save refresh can advance the step before we accept the + button. Abbrechen still returns after that.
             const rewind = rewindToEntry(old, el);
-            if (rewind && (c.fresh || performance.now() - cand.current.at < (quick ? 0 : 2000))) {
+            const age = now - cand.current.at;
+            // The old target only counts while it is still on screen. If the page scrolled it away, the ring must not follow it out of view.
+            const oldRect = old?.isConnected ? rectOf(old) : null;
+            const oldUsable = Boolean(oldRect && oldRect.y + oldRect.h / 2 > 0 && oldRect.y + oldRect.h / 2 < vh && oldRect.x + oldRect.w / 2 > 0 && oldRect.x + oldRect.w / 2 < vw);
+            if (rewind && (c.fresh || age < (quick ? 0 : 2000))) {
               to = { x: p.x, y: p.y, w: p.w, h: p.h };
-            } else if (rewind || !old?.isConnected || performance.now() - cand.current.at > (quick ? 0 : 450)) {
-              const aimed = aim(el) ?? t;
+              held = true;
+            } else if (rewind || (!oldUsable && age > (quick ? 0 : 120)) || age > (quick ? 0 : 450)) {
+              const aimed = aim(el, shownRef.current === c.i && !rewind) ?? t;
               begin(aimed, false);
               to = aimed;
               commit(el);
-            } else to = rectOf(old) ?? t;
+            } else to = oldUsable && oldRect ? oldRect : { x: p.x, y: p.y, w: p.w, h: p.h };
           }
           if (to) {
             goal.current = to;
@@ -789,24 +862,37 @@ export function Tour({ onClose }: { onClose: () => void }) {
               p.w = damp(p.w, to.w, v, "w", sm, dt);
               p.h = damp(p.h, to.h, v, "h", sm, dt);
             }
-            const rest = Math.abs(p.x - to.x) + Math.abs(p.y - to.y) + Math.abs(p.w - to.w) + Math.abs(p.h - to.h) < 2 && Math.abs(v.x) + Math.abs(v.y) < 40;
-            if (flying.current && (rest || quick || performance.now() - flyAt.current > 1800)) {
-              flying.current = false;
+            const gap = Math.abs(p.x - to.x) + Math.abs(p.y - to.y) + Math.abs(p.w - to.w) + Math.abs(p.h - to.h);
+            const speed = Math.abs(v.x) + Math.abs(v.y);
+            // "Arrived" is what the eye sees (a few pixels left, nearly still). The spring keeps its own stricter end, so it never changes pace.
+            if (!arrived.current && (quick || (gap < 24 && speed < 300) || performance.now() - flyAt.current > 1300)) arrived.current = true;
+            if (arrived.current && !landed.current) {
+              landed.current = true;
               land();
             }
+            if (flying.current && (gap < 2 && speed < 40 || quick || performance.now() - flyAt.current > 1800)) flying.current = false;
           }
         } else if (vis.current) {
-          vis.current = false;
-          flying.current = false;
-          gsap.to(ring, { autoAlpha: 0, duration: quick ? 0 : 0.2, overwrite: "auto" });
+          cand.current = { el: null, at: 0 };
+          // Target gone for a moment (page re-renders, sheet closes, route changes): the ring waits where it is.
+          if (!missingAt.current) missingAt.current = now;
+          const arrivedPage = Boolean(c.step.nav) && c.path === c.step.path;
+          const grace = quick ? 0 : here && !arrivedPage && !c.fresh ? 220 : 900;
+          if (now - missingAt.current > grace) {
+            vis.current = false;
+            hiddenAt.current = now;
+            flying.current = false;
+            arrived.current = false;
+            gsap.to(ring, { autoAlpha: 0, duration: quick ? 0 : 0.2, overwrite: "auto" });
+          }
         }
       }
 
       // The card aims at where the ring is going, not at where it currently is. Side changes only when the old side no longer fits.
       const showTarget = p.on && !free && vis.current;
       const aimAt = goal.current ?? p;
-      const d = showTarget ? placeCard(aimAt, cw, ch, vw, vh, modalBox, side.current) : { x: (vw - cw) / 2, y: (vh - ch) / 2, docked: true, side: "" };
-      side.current = d.side;
+      const d = showTarget ? placeCard(aimAt, cw, ch, vw, vh, modalBox, side.current, footBox) : { x: (vw - cw) / 2, y: (vh - ch) / 2, docked: true, side: "" };
+      side.current = d.side || ("memo" in d ? (d as { memo?: string }).memo ?? "" : "");
       const a = cardAt.current;
       if (!a.set || quick) {
         a.x = d.x;
@@ -824,9 +910,11 @@ export function Tour({ onClose }: { onClose: () => void }) {
         ring.style.width = `${p.w}px`;
         ring.style.height = `${p.h}px`;
         hole.style.translate = `${p.x}px ${p.y}px`;
-        hole.style.width = free || !vis.current ? "0px" : `${Math.max(0, p.w)}px`;
-        hole.style.height = free || !vis.current ? "0px" : `${Math.max(0, p.h)}px`;
+        // While the old target is gone (form closed) and the next one is not accepted yet, nothing is lit.
+        hole.style.width = free || !vis.current || held ? "0px" : `${Math.max(0, p.w)}px`;
+        hole.style.height = free || !vis.current || held ? "0px" : `${Math.max(0, p.h)}px`;
       }
+      ring.classList.toggle("is-held", held);
       const wantDim = phase.current === "idle" && !modal;
       if (wantDim !== dimOn.current) {
         dimOn.current = wantDim;
@@ -835,7 +923,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
       card.style.translate = `${a.x}px ${a.y}px`;
 
       // The user is up: the ring turns amber and asks for every click or input the step names, until it is done (also when the data already exists).
-      const wantCue = phase.current === "idle" && showTarget && !flying.current && !c.fresh ? cueOf(c.step, lastEl.current) : "";
+      const litEl = lastEl.current;
+      const wantCue = phase.current === "idle" && showTarget && arrived.current && !c.fresh && litEl?.isConnected ? cueOf(c.step, litEl) : "";
       if (wantCue !== cueNow.current) {
         cueNow.current = wantCue;
         ring.classList.toggle("is-act", wantCue !== "");
@@ -844,10 +933,24 @@ export function Tour({ onClose }: { onClose: () => void }) {
       }
       cueRef.current?.classList.toggle("is-low", d.side === "bottom");
 
+      const dbg = window as unknown as { __tourDebug?: boolean; __tourLog?: unknown[] };
+      if (dbg.__tourDebug || location.search.includes("tourdebug")) {
+        const log = (dbg.__tourLog ??= []);
+        if (log.length < 8000) {
+          log.push({
+            t: Math.round(performance.now()), i: c.i, ph: phase.current, el: keyOf(el), last: keyOf(lastEl.current), cand: keyOf(cand.current.el),
+            vis: vis.current, hold: Boolean(hold.current), held, fly: flying.current,
+            p: [Math.round(p.x), Math.round(p.y), Math.round(p.w), Math.round(p.h)],
+            g: goal.current ? [Math.round(goal.current.x), Math.round(goal.current.y)] : null,
+            card: [Math.round(a.x), Math.round(a.y)], side: d.side,
+          });
+        }
+      }
+
       if (arrow) {
         const sideName = showTarget && !d.docked ? d.side : "";
         arrow.dataset.side = sideName;
-        arrow.style.opacity = flying.current ? "0" : "1";
+        arrow.style.opacity = arrived.current ? "1" : "0";
         const tcx = p.x + p.w / 2;
         const tcy = p.y + p.h / 2;
         const inset = half * (22 / 7);
@@ -865,6 +968,37 @@ export function Tour({ onClose }: { onClose: () => void }) {
       gsap.ticker.remove(fn);
       gsap.killTweensOf([ringRef.current, cardRef.current, holeRef.current]);
       scrollTw.current?.kill();
+    };
+  }, []);
+
+  // The user is in charge: touching, pressing or wheeling stops the tour's own scrolling immediately.
+  useEffect(() => {
+    let release = 0;
+    const stop = () => {
+      scrollTw.current?.kill();
+      hold.current = null;
+    };
+    const down = () => {
+      window.clearTimeout(release);
+      pressing.current = true;
+      stop();
+    };
+    const up = () => {
+      window.clearTimeout(release);
+      release = window.setTimeout(() => { pressing.current = false; }, 350);
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("wheel", stop, { capture: true, passive: true });
+    window.addEventListener("touchmove", stop, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(release);
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("wheel", stop, true);
+      window.removeEventListener("touchmove", stop, true);
     };
   }, []);
 
