@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api, type Booking, type Service, type ServiceCategory, type Staff, type StaffShift } from "./api";
 import { busySpans, spansHit } from "../../server/slots.ts";
@@ -150,6 +150,19 @@ export function Modal({ title, onClose, wide, children }: { title: string; onClo
       .to(box, { y: 10, opacity: 0, scale: 0.98, duration: 0.18, ease: "power2.in" })
       .to(back, { opacity: 0, duration: 0.16, ease: "power2.in" }, "<");
   });
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const all = document.querySelectorAll(".modal-back");
+      if (!root.current || all[all.length - 1] !== root.current) return;
+      e.stopPropagation();
+      closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return createPortal(
     <div className="modal-back" ref={root} role="presentation">
       <div className={"modal" + (wide ? " is-wide" : "")} role="dialog" aria-labelledby={titleId}>

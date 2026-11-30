@@ -48,7 +48,7 @@ const STEPS: Step[] = [
     id: "staff", part: "staff", path: "/app/mitarbeiter",
     title: "Mitarbeiter",
     why: "Jeder Termin gehört einer Person. Ohne Mitarbeiter kann niemand gebucht werden.",
-    text: "Klick auf + Mitarbeiter und lege dich oder dein Team an.",
+    text: "Klick auf + Mitarbeiter und leg eine Person an.",
   },
   {
     id: "staff-hours", part: "staff", path: "/app/mitarbeiter",
@@ -60,31 +60,31 @@ const STEPS: Step[] = [
     id: "category", part: "services", path: "/app/leistungen",
     title: "Kategorie",
     why: "Gäste wählen auf der Buchungsseite zuerst die Kategorie, zum Beispiel Schnitt oder Farbe.",
-    text: "Klick auf + Kategorie und lege deine erste an.",
+    text: "Klick auf + Kategorie und leg eine Kategorie an.",
   },
   {
     id: "service", part: "services", path: "/app/leistungen",
     title: "Leistung",
     why: "Eine Leistung bestimmt Dauer, Preis und wer sie machen darf.",
-    text: "Klick auf + Leistung und lege deine erste an.",
+    text: "Klick auf + Leistung und leg eine Leistung an.",
   },
   {
     id: "cross", part: "services", path: "/app/leistungen",
     title: "Zusammen buchbar",
     why: "Passende Leistungen kann der Gast im Buchungsfenster dazubuchen.",
-    text: "Im letzten Schritt einer Leistung wählst du bis zu drei dazu.",
+    text: "Öffne eine Leistung oder + Leistung und geh bis Schritt 3: Zusammen buchbar.",
   },
   {
     id: "booking", part: "calendar", path: "/app",
     title: "Termin",
     why: "So landet ein Termin im Kalender. Gäste buchen später genauso über deine Seite.",
-    text: "Klick auf + Neuer Termin und lege einen Termin an.",
+    text: "Klick auf + Neuer Termin und leg einen Termin an.",
   },
   {
     id: "drag", part: "calendar", path: "/app",
     title: "Termin verschieben",
     why: "Einen Termin ziehst du auf eine andere Uhrzeit oder einen anderen Tag.",
-    text: "Fass den Termin an und zieh ihn an die neue Stelle.",
+    text: "Sobald ein Termin in dieser Woche liegt, ziehst du ihn einfach auf eine andere Zeit.",
   },
   {
     id: "dashboard", part: "dash", path: "/app/dashboard",
@@ -104,7 +104,7 @@ const EXTRA: Step[] = [
   {
     id: "abwesenheit", part: "off", path: "/app/abwesenheit", free: true,
     title: "Abwesenheit",
-    why: "Urlaub und freie Tage sperren diese Person für neue Termine.",
+    why: "Urlaub und freie Tage sperren eine Person für neue Termine.",
     text: "Mit + Abwesenheit trägst du den Zeitraum ein.",
   },
 ];
@@ -120,17 +120,11 @@ function skipTo(list: Step[], index: number) {
   return index + 1 < list.length ? index + 1 : -1;
 }
 
-function checkTour() {
-  const firm = stepsFor("/app/zeiten").map((s) => s.id).join(",");
-  const full = stepsFor("/app/dashboard");
-  const mail = full.findIndex((s) => s.id === "mail");
-  if (firm !== "contact,hours,mail") throw new Error("page");
-  if (full[0]?.id !== "intro" || full[1]?.id !== "contact" || full[skipTo(full, mail)]?.id !== "staff") throw new Error("order");
-  if (full.some((s) => s.id.startsWith("go-")) || skipTo(full, full.length - 1) !== -1) throw new Error("skip");
-  if (stepsFor("/app/termine")[0]?.id !== "termine" || stepsFor("/app/abwesenheit")[0]?.id !== "abwesenheit") throw new Error("extra");
-  if (stepsFor("/app/datenschutz").length) throw new Error("empty");
+function countLabel(step: Step, partNo: number, partLen: number) {
+  if (step.id === "intro") return "Willkommen";
+  const name = CHAPTER[step.part] ?? step.title;
+  return partLen <= 1 ? name : `${name} · ${partNo} von ${partLen}`;
 }
-checkTour();
 
 function qs(name: string) {
   return document.querySelector<HTMLElement>(`[data-tour="${name}"]`);
@@ -141,7 +135,7 @@ function formId() {
 }
 
 function val(name: string) {
-  return document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-tour="${name}"]`)?.value.trim() ?? "";
+  return document.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[data-tour="${name}"]`)?.value.trim() ?? "";
 }
 
 const CONTACT = ["contact-address", "contact-phone", "contact-mail", "contact-site"];
@@ -179,7 +173,11 @@ function spot(step: Step) {
   }
   if (step.id === "service") {
     const slide = slideOf();
-    if (slide === "0") return qs("svc-name");
+    if (slide === "0") {
+      if (!val("svc-name") || document.activeElement === qs("svc-name")) return qs("svc-name");
+      if (!val("svc-cat")) return qs("svc-cat");
+      return qs("save-service");
+    }
     if (slide === "1") return qs("svc-staff");
     if (slide === "2") return qs("svc-cross");
     return qs("add-service");
@@ -232,8 +230,8 @@ function rewindToEntry(old: HTMLElement | null, next: HTMLElement | null) {
 
 // `at` is the target the ring has already committed to. Copy stays there until the ring moves.
 function note(step: Step, at: string) {
-  if (step.id === "intro") return step.text;
-  if (step.free || step.id === "drag" || step.id === "dashboard" || step.id === "cross") return "";
+  if (step.id === "dashboard") return "";
+  if (step.free) return step.text;
   return cue(step, at);
 }
 
@@ -249,23 +247,25 @@ function cue(step: Step, at: string) {
     return step.text;
   }
   if (step.id === "service") {
-    if (at === "svc-name") return "Name, Dauer und Kategorie trägst du selbst ein. Danach Weiter im Formular.";
-    if (at === "svc-staff") return "Wähl selbst, wer die Leistung machen darf. Danach Weiter im Formular.";
-    if (at === "svc-cross") return "Hier steht Zusammen buchbar. Gleich dazu mehr.";
+    if (at === "svc-name") return "Trag den Namen ein oder wähl eine Vorlage aus der Liste.";
+    if (at === "svc-cat") return "Wähl eine Kategorie, prüf Dauer und optional Einwirkzeit.";
+    if (at === "save-service") return "Klick im Formular auf Weiter zu den Mitarbeitern.";
+    if (at === "svc-staff") return "Wähl, wer die Leistung machen darf. Danach im Formular auf Weiter.";
+    if (at === "svc-cross") return "Hier steht Zusammen buchbar. Danach speichern.";
     return step.text;
   }
   if (step.id === "cross") {
-    if (at === "svc-cross") return "Sobald mehrere Leistungen da sind, wählst du hier bis zu drei aus. Das ist Cross-Selling. Speichern legt die Leistung an.";
-    if (at === "save-service") return "Weiter bis zum letzten Schritt. Dort steht Zusammen buchbar.";
+    if (at === "svc-cross") return "Wähl bis zu drei passende Leistungen aus. Speichern übernimmt die Leistung.";
+    if (at === "save-service") return "Im Formular auf Weiter bis Schritt 3: Zusammen buchbar.";
     return step.text;
   }
   if (step.id === "drag") {
-    return at === "chip" ? "Zieh den Termin auf eine andere Uhrzeit oder einen anderen Tag." : step.text;
+    return at === "chip" ? "Fass den Termin an und zieh ihn auf eine andere Uhrzeit oder einen anderen Tag." : step.text;
   }
   if (step.id === "staff-hours") {
     if (at === "edit-staff") return "Klick auf das Zahnrad, um den Mitarbeiter zu bearbeiten.";
     if (at === "staff-custom") return "Haken setzen: eigene Arbeitszeiten statt der Öffnungszeiten.";
-    if (at === "staff-shifts") return "Tag anhaken. Die Uhrzeit im Balken per Doppelklick ändern. Eine Pause darunter ist gesperrt.";
+    if (at === "staff-shifts") return "Tag anhaken und Uhrzeiten wählen. Darunter kannst du eine Pause sperren.";
     if (at.startsWith("sum:")) return "Klick auf Farbe & Status. Dort schaltest du Aktiv ein.";
     if (at === "staff-active") return "Aktiv lässt die Person im Kalender und online buchen. Dann Speichern.";
     if (at === "save-staff-edit") return "Speichern übernimmt Zeiten und Status.";
@@ -325,21 +325,76 @@ function known(step: Step, boot: Bootstrap, base: Base) {
   return false;
 }
 
-function place(r: Rect, w: number, h: number) {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const gap = 14;
-  const m = document.querySelector(".modal")?.getBoundingClientRect();
-  const side = m && m.right + gap + w <= vw - 12 ? m.right + gap : m && m.left - gap - w >= 12 ? m.left - gap - w : null;
-  if (side !== null && m) return { x: side, y: Math.min(Math.max(12, r.y + r.h / 2 - h / 2), vh - h - 12) };
-  let y = r.y + r.h + gap;
-  let x = Math.min(Math.max(12, r.x), vw - w - 12);
-  if (y + h > vh - 12) y = Math.max(12, r.y - gap - h);
-  const over = y < r.y + r.h && y + h > r.y && x < r.x + r.w && x + w > r.x;
-  if (over && r.x + r.w + gap + w <= vw - 12) x = r.x + r.w + gap;
-  else if (over && r.x - gap - w >= 12) x = r.x - gap - w;
-  return { x, y };
+function clamp(n: number, lo: number, hi: number) {
+  return Math.min(Math.max(lo, n), Math.max(lo, hi));
 }
+
+function hits(a: Rect, b: Rect) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function placeCard(r: Rect, w: number, h: number, vw: number, vh: number, modal: Rect | null) {
+  const gap = 14;
+  const pad = 12;
+  if (modal) {
+    const mRight = modal.x + modal.w;
+    if (mRight + gap + w <= vw - pad) return { x: mRight + gap, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false };
+    if (modal.x - gap - w >= pad) return { x: modal.x - gap - w, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false };
+    const botY = vh - h - pad;
+    if (r.y + r.h <= botY - gap) return { x: vw - w - pad, y: botY, docked: true };
+    return { x: vw - w - pad, y: pad, docked: true };
+  }
+  const fits = (x: number, y: number) => x >= pad && y >= pad && x + w <= vw - pad && y + h <= vh - pad && !hits({ x, y, w, h }, r);
+  const cx = clamp(r.x, pad, vw - w - pad);
+  const cy = clamp(r.y, pad, vh - h - pad);
+  for (const c of [
+    { x: cx, y: r.y + r.h + gap },
+    { x: cx, y: r.y - gap - h },
+    { x: r.x + r.w + gap, y: cy },
+    { x: r.x - gap - w, y: cy },
+  ]) {
+    if (fits(c.x, c.y)) return { x: c.x, y: c.y, docked: false };
+  }
+  let y = r.y + r.h + gap;
+  if (y + h > vh - pad) y = Math.max(pad, r.y - gap - h);
+  return { x: cx, y, docked: false };
+}
+
+function place(r: Rect, w: number, h: number) {
+  const m = document.querySelector(".modal")?.getBoundingClientRect();
+  const modal = m ? { x: m.left, y: m.top, w: m.width, h: m.height } : null;
+  return placeCard(r, w, h, window.innerWidth, window.innerHeight, modal);
+}
+
+function checkTour() {
+  const firm = stepsFor("/app/zeiten").map((s) => s.id).join(",");
+  const full = stepsFor("/app/dashboard");
+  const mail = full.findIndex((s) => s.id === "mail");
+  if (firm !== "contact,hours,mail") throw new Error("page");
+  if (full[0]?.id !== "intro" || full[1]?.id !== "contact" || full[skipTo(full, mail)]?.id !== "staff") throw new Error("order");
+  if (full.some((s) => s.id.startsWith("go-")) || skipTo(full, full.length - 1) !== -1) throw new Error("skip");
+  if (stepsFor("/app/termine")[0]?.id !== "termine" || stepsFor("/app/abwesenheit")[0]?.id !== "abwesenheit") throw new Error("extra");
+  if (stepsFor("/app/datenschutz").length) throw new Error("empty");
+  const byId = (id: string) => [...STEPS, ...EXTRA].find((s) => s.id === id)!;
+  if (!note(byId("cross"), "").includes("Schritt 3")) throw new Error("cross note");
+  if (!note(byId("termine"), "") || !note(byId("abwesenheit"), "")) throw new Error("extra note");
+  if (!note(byId("drag"), "")) throw new Error("drag note");
+  if (/doppelklick/i.test(note(byId("staff-hours"), "staff-shifts"))) throw new Error("stale shifts");
+  if (countLabel(byId("dashboard"), 1, 1) !== "Dashboard") throw new Error("count single");
+  if (countLabel(byId("contact"), 1, 3) !== "Unternehmen · 1 von 3") throw new Error("count multi");
+  if (countLabel(INTRO, 1, 1) !== "Willkommen") throw new Error("count intro");
+  const wide = { x: 270, y: 120, w: 900, h: 660 };
+  const topR = { x: 320, y: 360, w: 720, h: 50 };
+  const p1 = placeCard(topR, 340, 240, 1440, 900, wide);
+  if (!p1.docked || p1.x !== 1440 - 340 - 12 || p1.y !== 900 - 240 - 12 || hits({ x: p1.x, y: p1.y, w: 340, h: 240 }, topR)) throw new Error("wide bot");
+  const botR = { x: 320, y: 700, w: 720, h: 50 };
+  const p2 = placeCard(botR, 340, 240, 1440, 900, wide);
+  if (!p2.docked || p2.y !== 12 || hits({ x: p2.x, y: p2.y, w: 340, h: 240 }, botR)) throw new Error("wide top");
+  const mailR = { x: 280, y: 520, w: 600, h: 200 };
+  const p3 = placeCard(mailR, 340, 240, 1440, 900, null);
+  if (p3.y + 240 > mailR.y || hits({ x: p3.x, y: p3.y, w: 340, h: 240 }, mailR)) throw new Error("mail clear");
+}
+checkTour();
 
 export function Tour({ onClose }: { onClose: () => void }) {
   const loc = useLocation();
@@ -383,8 +438,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const rows = list?.bookings ?? [];
   const freshNow = Boolean(step && boot && base.current && did(step, boot, rows, base.current));
   const readyNow = freshNow || Boolean(step && boot && base.current && known(step, boot, base.current));
-  const ctx = useRef({ step, boot, i, path: loc.pathname, ready: readyNow });
-  ctx.current = { step, boot, i, path: loc.pathname, ready: readyNow };
+  const ctx = useRef({ step, boot, i, path: loc.pathname, ready: readyNow, fresh: freshNow });
+  ctx.current = { step, boot, i, path: loc.pathname, ready: readyNow, fresh: freshNow };
   // New step waits at the old spot until its own target exists, then flies once.
   if (steps && stepMark.current !== i) {
     stepMark.current = i;
@@ -409,12 +464,17 @@ export function Tour({ onClose }: { onClose: () => void }) {
     setSteps(picked);
   }, [boot, list, steps, onClose]);
 
-  const sent = useRef("");
+  const sentKey = useRef("");
   useEffect(() => {
-    if (!step?.path || sent.current === step.path) return;
-    sent.current = step.path;
+    if (!step?.path) {
+      sentKey.current = "";
+      return;
+    }
+    const key = `${i}:${step.path}`;
+    if (sentKey.current === key) return;
+    sentKey.current = key;
     if (step.path !== loc.pathname) goPage(step.path);
-  }, [step?.path, goPage, loc.pathname]);
+  }, [i, step?.path, goPage, loc.pathname]);
 
   // DOM changes and typing re-render the card copy. Positions follow in the ticker below.
   useEffect(() => {
@@ -527,7 +587,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
         return rectOf(node);
       };
 
-      if (phase.current === "wait" && (t || free) && since.current && performance.now() - since.current > (quick ? 0 : 32)) {
+      const waited = since.current ? performance.now() - since.current : 0;
+      if (phase.current === "wait" && (t || free) && since.current && waited > (quick ? 0 : 32)) {
         phase.current = "idle";
         const aimed = el ? aim(el) : null;
         commit(el);
@@ -535,6 +596,14 @@ export function Tour({ onClose }: { onClose: () => void }) {
           show();
           begin(aimed, 0, 0.55);
         } else textsIn(0);
+      } else if (phase.current === "wait" && !t && !free && here && since.current && waited >= (quick ? 0 : 250)) {
+        phase.current = "idle";
+        if (vis.current) {
+          vis.current = false;
+          gsap.to(ring, { autoAlpha: 0, duration: quick ? 0 : 0.2, overwrite: "auto" });
+        }
+        commit(null);
+        textsIn(0);
       } else if (phase.current === "idle") {
         let to = t;
         if (t && el) {
@@ -549,7 +618,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
             if (cand.current.el !== el) cand.current = { el, at: performance.now() };
             // ponytail: 2s so a save refresh can advance the step before we accept the + button. Abbrechen still returns after that.
             const rewind = rewindToEntry(old, el);
-            if (rewind && (c.ready || performance.now() - cand.current.at < (quick ? 0 : 2000))) {
+            if (rewind && (c.fresh || performance.now() - cand.current.at < (quick ? 0 : 2000))) {
               to = { x: p.x, y: p.y, w: p.w, h: p.h };
             } else if (rewind || !old?.isConnected || performance.now() - cand.current.at > (quick ? 0 : 450)) {
               const aimed = aim(el) ?? t;
@@ -583,10 +652,10 @@ export function Tour({ onClose }: { onClose: () => void }) {
         ring.style.height = `${p.h}px`;
         hole.setAttribute("x", String(p.x));
         hole.setAttribute("y", String(p.y));
-        hole.setAttribute("width", String(free ? 0 : Math.max(0, p.w)));
-        hole.setAttribute("height", String(free ? 0 : Math.max(0, p.h)));
+        hole.setAttribute("width", String(free || !vis.current ? 0 : Math.max(0, p.w)));
+        hole.setAttribute("height", String(free || !vis.current ? 0 : Math.max(0, p.h)));
       }
-      const wantDim = (vis.current || (free && phase.current === "idle")) && !modal;
+      const wantDim = phase.current === "idle" && !modal;
       if (wantDim !== dimOn.current) {
         dimOn.current = wantDim;
         gsap.to(dim, { opacity: wantDim ? 1 : 0, duration: quick ? 0 : 0.3, overwrite: "auto" });
@@ -594,7 +663,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
 
       const w = card.offsetWidth;
       const h = card.offsetHeight;
-      const d = p.on && !free && vis.current ? place(p, w, h) : { x: (window.innerWidth - w) / 2, y: (window.innerHeight - h) / 2 };
+      const d = p.on && !free && vis.current ? place(p, w, h) : { x: (window.innerWidth - w) / 2, y: (window.innerHeight - h) / 2, docked: true };
       const a = cardAt.current;
       if (!a.set || quick) {
         a.x = d.x;
@@ -611,7 +680,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
         const tcx = p.x + p.w / 2;
         const tcy = p.y + p.h / 2;
         let side = "";
-        if (p.on && vis.current) {
+        if (p.on && vis.current && !d.docked) {
           if (a.y >= p.y + p.h - 2) side = "top";
           else if (a.y + h <= p.y + 2) side = "bottom";
           else if (a.x >= p.x + p.w - 2) side = "left";
@@ -661,7 +730,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
   }, [i]);
 
   const ready = readyNow;
-  if (!ready) unready.current = true;
+  if (!freshNow) unready.current = true;
 
   // Done: a short green beat, then the tour moves on by itself.
   useEffect(() => {
@@ -696,7 +765,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
   }, [hint]);
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".modal")) onClose(); };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [onClose]);
@@ -713,7 +782,9 @@ export function Tour({ onClose }: { onClose: () => void }) {
     if (last) onClose();
     else setI((n) => n + 1);
   };
-  const forward = welcome ? "Los geht's" : last ? (ready ? "Fertig" : "Überspringen") : ready ? "Weiter" : "Überspringen";
+  const modalOpen = Boolean(document.querySelector(".modal"));
+  const quietNext = modalOpen && !welcome && !last;
+  const forward = welcome ? "Los geht's" : quietNext ? "Überspringen" : last ? (ready ? "Fertig" : "Überspringen") : ready ? "Weiter" : "Überspringen";
   return createPortal(
     <>
       <svg ref={dimRef} className="tour-dim" aria-hidden="true">
@@ -741,13 +812,13 @@ export function Tour({ onClose }: { onClose: () => void }) {
             })}
           </div>
         )}
-        <p id="tour-count" className="tour-count tour-swap">{welcome ? "Willkommen" : `${CHAPTER[view.part] ?? view.title} · ${partNo} von ${inPart.length}`}</p>
+        <p id="tour-count" className="tour-count tour-swap">{countLabel(view, partNo, inPart.length)}</p>
         <p id="tour-title" className="tour-title tour-swap">{view.title}</p>
         <p className="tour-why tour-swap">{view.why}</p>
         {hint ? <p className="tour-text tour-swap">{hint}</p> : null}
         <div className="tour-actions tour-swap">
           {i > 0 ? <button type="button" className="btn outline" onClick={() => setI((n) => Math.max(0, n - 1))}>Zurück</button> : <span />}
-          <button ref={nextRef} type="button" className={"btn tour-next" + (ready ? "" : " is-skip")} onClick={goOn}>
+          <button ref={nextRef} type="button" className={"btn tour-next" + (!quietNext && ready ? "" : " is-skip")} onClick={goOn}>
             {forward}
           </button>
         </div>

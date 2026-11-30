@@ -513,6 +513,7 @@ export function StaffPage() {
   }, [who, list]);
   if (!boot) return <Skel kind="staff" />;
   const cover = edit ? otherBlocks(edit.id, boot.staff, boot.hours, boot.staffHours ?? []) : null;
+  const tourStaffId = boot.staff.find((x) => x.active)?.id ?? boot.staff[0]?.id;
   return (
     <div className="page" data-tour="staff-saved" data-saved={hoursSaved ? "1" : "0"}>
       <PageHead
@@ -520,12 +521,12 @@ export function StaffPage() {
         aside={<button className="btn" type="button" data-tour="add-staff" onClick={() => { setColor(STAFF_COLORS[boot.staff.length % STAFF_COLORS.length]); setOpen(true); }}>+ Mitarbeiter</button>}
       />
       <div className="staff-grid">
-        {boot.staff.map((s, index) => {
+        {boot.staff.map((s) => {
           const abs = nextOff(s.id, off?.timeOff ?? []);
           const sick = /krank/i.test(abs?.reason ?? "");
           return (
             <article className={"staff-card" + (sel === s.id ? " on" : "")} key={s.id}>
-              <button className="gear" type="button" aria-label="Einstellungen" data-tour={index === 0 ? "edit-staff" : undefined} onClick={() => { setErr(""); setHmDay(null); const saved = (boot.staffHours ?? []).filter((h) => h.staffId === s.id); setEdit({ id: s.id, name: s.name, active: s.active, photoUrl: s.photoUrl, color: staffColor(s), custom: saved.length > 0, rows: shiftRows(saved, boot.hours) }); }}>
+              <button className="gear" type="button" aria-label="Einstellungen" data-tour={s.id === tourStaffId ? "edit-staff" : undefined} onClick={() => { setErr(""); setHmDay(null); const saved = (boot.staffHours ?? []).filter((h) => h.staffId === s.id); setEdit({ id: s.id, name: s.name, active: s.active, photoUrl: s.photoUrl, color: staffColor(s), custom: saved.length > 0, rows: shiftRows(saved, boot.hours) }); }}>
                 ⚙
               </button>
               <button
@@ -1249,7 +1250,7 @@ export function ServicesPage() {
                 ) : null}
                 <label className="field">
                   <span>Kategorie</span>
-                  <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} required>
+                  <select data-tour="svc-cat" value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} required>
                     <option value="">Bitte wählen</option>
                     {cats.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}</option>

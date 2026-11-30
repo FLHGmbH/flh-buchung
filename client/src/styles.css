@@ -123,6 +123,25 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
 }
 .sidebar .who strong { color: #fff; font-size: 0.875rem; font-weight: 600; }
 .sidebar .who strong + span { color: #94a3b8; font-size: 0.75rem; margin-top: 0.125rem; }
+.sidebar .tour-launch {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 0.75rem 0.25rem;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  flex-shrink: 0;
+}
+.sidebar .tour-launch:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.sidebar .tour-launch:focus-visible { outline: 0.125rem solid #fff; outline-offset: 0.1875rem; }
 .sidebar .ghost {
   background: transparent;
   border: 0;
@@ -2336,6 +2355,7 @@ body:has(.book-fit) #root {
   }
   body[data-app="tenant"] .sidebar.is-open { transform: none; box-shadow: 0.5rem 0 1.5rem rgba(15, 23, 32, 0.28); }
   body[data-app="tenant"] .sidebar a,
+  body[data-app="tenant"] .sidebar .tour-launch,
   body[data-app="tenant"] .sidebar .ghost,
   body[data-app="tenant"] .sidebar a.legal-side { min-height: 2.75rem; }
   body[data-app="tenant"] .page { padding: 0.85rem 0.85rem max(1.5rem, env(safe-area-inset-bottom)); }

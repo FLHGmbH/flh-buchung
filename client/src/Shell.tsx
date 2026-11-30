@@ -140,8 +140,16 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
   }, [nav]);
   useGSAP(() => {
     if (reduced() || !side.current) return;
-    gsap.from("a, .who, .ghost", { x: -10, opacity: 0, duration: 0.4, stagger: 0.045, ease: "power3.out" });
+    gsap.from("a, .who, .tour-launch, .ghost", { x: -10, opacity: 0, duration: 0.4, stagger: 0.045, ease: "power3.out" });
   }, { scope: side });
+  const onDash = loc.pathname === "/app/dashboard";
+  const tourTitle = onDash ? "Kompletten Rundgang starten" : "Hilfe für diese Seite";
+  const startTour = () => {
+    api.bootstrap();
+    api.bookings();
+    setNav(false);
+    setTour((n) => n + 1);
+  };
   return (
     <div className={kd ? "app tenant" : "app"}>
       {kd && nav ? <button type="button" className="nav-scrim" aria-label="Menü schließen" onClick={() => setNav(false)} /> : null}
@@ -175,11 +183,8 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
               type="button"
               className="who-pic"
               aria-label="Rundgang starten"
-              onClick={() => {
-                api.bootstrap();
-                api.bookings();
-                setTour((n) => n + 1);
-              }}
+              title={tourTitle}
+              onClick={startTour}
             >
               <Avatar name={actor.name} size={40} />
             </button>
@@ -191,6 +196,16 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
             <span>{actor.tenantName || "FLH DIGITAL"}</span>
           </div>
         </div>
+        {kd ? (
+          <button type="button" className="tour-launch" onClick={startTour} title={tourTitle}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" />
+              <path d="M9.5 9.2a2.6 2.6 0 0 1 5 1c0 1.8-2.5 2.1-2.5 3.8" />
+              <path d="M12 17.3h.01" />
+            </svg>
+            <span>Rundgang</span>
+          </button>
+        ) : null}
         {kd ? <NavLink className="legal-side" to="/datenschutz">Datenschutz</NavLink> : null}
         <button className="ghost" type="button" onClick={onLogout} aria-label="Abmelden">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
