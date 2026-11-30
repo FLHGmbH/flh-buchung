@@ -2254,9 +2254,9 @@ body:has(.book-fit) #root {
 .tour-title { margin: 0.35rem 0 0; font-size: 1.05rem; font-weight: 700; line-height: 1.3; }
 .tour-why { margin: 0.35rem 0 0; color: #475569; font-size: 0.88rem; line-height: 1.5; }
 .tour-text { margin: 0.6rem 0 0; padding-top: 0.6rem; border-top: 0.0625rem solid #e2e8f0; font-size: 0.95rem; font-weight: 600; line-height: 1.5; }
-.tour-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
-.tour-actions .btn { min-height: 2.75rem; padding-inline: 0.75rem; }
-.tour-actions .btn:last-child { margin-left: auto; }
+.tour-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 1rem; }
+.tour-actions .btn { min-height: 2.75rem; padding-inline: 0.75rem; margin-left: 0; }
+.tour-actions .btn:disabled { animation: none; }
 
 .topbar, .nav-scrim { display: none; }
 

@@ -729,7 +729,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
         <div className="tour-actions tour-swap">
           <button type="button" className="btn outline" disabled={i === 0} onClick={() => setI((n) => Math.max(0, n - 1))}>Zurück</button>
           <button type="button" className="btn outline" disabled={skipAt < 0} onClick={skip}>Überspringen</button>
-          <button type="button" className="btn outline" onClick={onClose}>Beenden</button>
+          <button type="button" className="btn danger-line" onClick={onClose}>Beenden</button>
           <button ref={nextRef} type="button" className="btn" disabled={!ready} onClick={() => (last ? onClose() : goOn())}>
             {last ? "Fertig" : step.free ? "Los geht's" : "Weiter"}
           </button>
