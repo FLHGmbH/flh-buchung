@@ -2256,6 +2256,11 @@ body:has(.book-fit) #root {
 .tour-text { margin: 0.6rem 0 0; padding-top: 0.6rem; border-top: 0.0625rem solid #e2e8f0; font-size: 0.95rem; font-weight: 600; line-height: 1.5; }
 .tour-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 1rem; }
 .tour-actions .btn { min-height: 2.75rem; padding-inline: 0.75rem; margin-left: 0; }
+.tour-actions .tour-back { grid-area: 1 / 1; }
+.tour-actions .tour-skip { grid-area: 1 / 2; color: var(--petrol); border-color: #9eb8be; }
+.tour-actions .tour-skip:hover { background: #f3f8f9; }
+.tour-actions .tour-end { grid-area: 2 / 1; }
+.tour-actions .tour-next { grid-area: 2 / 2; }
 .tour-actions .btn:disabled { animation: none; }
 
 .topbar, .nav-scrim { display: none; }

@@ -118,24 +118,19 @@ function stepsFor(path: string) {
   return STEPS.filter((s) => s.path === path && !s.nav);
 }
 
-function skipTo(list: Step[], index: number, full: boolean) {
-  if (!full) return index + 1 < list.length ? index + 1 : -1;
-  const part = list[index]?.part;
-  if (!part) return -1;
-  const at = list.findIndex((s, n) => n > index && s.part !== part);
-  return at;
+function skipTo(list: Step[], index: number) {
+  return index + 1 < list.length ? index + 1 : -1;
 }
 
 function checkTour() {
   const firm = stepsFor("/app/zeiten").map((s) => s.id).join(",");
   const staff = stepsFor("/app/mitarbeiter").map((s) => s.id).join(",");
   const full = stepsFor("/app/dashboard");
-  const fromContact = skipTo(full, full.findIndex((s) => s.id === "contact"), true);
-  const fromWelcome = skipTo(full, 0, true);
+  const calendar = full.findIndex((s) => s.id === "go-calendar");
   if (firm !== "contact,hours,mail" || staff !== "staff,staff-hours") throw new Error("page");
   if (full[0]?.id !== "intro" || full[1]?.id !== "go-firm") throw new Error("order");
-  if (full[fromContact]?.part !== "staff" || full[fromWelcome]?.part !== "firm") throw new Error("skip");
-  if (skipTo(stepsFor("/app/zeiten"), 0, false) !== 1 || skipTo(stepsFor("/app"), 1, false) !== -1) throw new Error("skip page");
+  if (full[skipTo(full, calendar)]?.id !== "booking" || skipTo(full, full.length - 1) !== -1) throw new Error("skip");
+  if (skipTo(stepsFor("/app/zeiten"), 0) !== 1 || skipTo(stepsFor("/app"), 1) !== -1) throw new Error("skip page");
   if (stepsFor("/app/termine").length || stepsFor("/app/abwesenheit").length) throw new Error("empty");
 }
 checkTour();
@@ -688,8 +683,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
 
   if (!step || !view || !boot || !base.current) return null;
   const last = i === steps!.length - 1;
-  const full = steps![0]?.id === "intro";
-  const skipAt = skipTo(steps!, i, full);
+  const skipAt = skipTo(steps!, i);
   const counted = steps!.filter((s) => !s.free).length;
   const here = steps!.slice(0, shown + 1).filter((s) => !s.free).length;
   const goOn = () => {
@@ -727,10 +721,12 @@ export function Tour({ onClose }: { onClose: () => void }) {
         <p className="tour-why tour-swap">{view.why}</p>
         <p className="tour-text tour-swap">{hint}</p>
         <div className="tour-actions tour-swap">
-          <button type="button" className="btn outline" disabled={i === 0} onClick={() => setI((n) => Math.max(0, n - 1))}>Zurück</button>
-          <button type="button" className="btn outline" disabled={skipAt < 0} onClick={skip}>Überspringen</button>
-          <button type="button" className="btn danger-line" onClick={onClose}>Beenden</button>
-          <button ref={nextRef} type="button" className="btn" disabled={!ready} onClick={() => (last ? onClose() : goOn())}>
+          <button type="button" className="btn outline tour-back" disabled={i === 0} onClick={() => setI((n) => Math.max(0, n - 1))}>Zurück</button>
+          {last ? null : (
+            <button type="button" className="btn outline tour-skip" onClick={skip}>Überspringen</button>
+          )}
+          <button type="button" className="btn danger-line tour-end" onClick={onClose}>Beenden</button>
+          <button ref={nextRef} type="button" className="btn tour-next" disabled={!ready} onClick={() => (last ? onClose() : goOn())} aria-label={last ? "Rundgang schließen" : "Nächster Schritt"}>
             {last ? "Fertig" : step.free ? "Los geht's" : "Weiter"}
           </button>
         </div>
