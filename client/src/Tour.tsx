@@ -834,8 +834,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
       }
       card.style.translate = `${a.x}px ${a.y}px`;
 
-      // The user is up: the ring turns amber and asks, until the step is done.
-      const wantCue = phase.current === "idle" && showTarget && !flying.current && !c.ready && !c.fresh ? cueOf(c.step, lastEl.current) : "";
+      // The user is up: the ring turns amber and asks for every click or input the step names, until it is done (also when the data already exists).
+      const wantCue = phase.current === "idle" && showTarget && !flying.current && !c.fresh ? cueOf(c.step, lastEl.current) : "";
       if (wantCue !== cueNow.current) {
         cueNow.current = wantCue;
         ring.classList.toggle("is-act", wantCue !== "");
