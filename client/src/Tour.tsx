@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { useApi, type Booking, type Bootstrap } from "./api";
 import { gsap, reduced } from "./motion";
+import { isNarrow } from "./narrow";
 
 type Step = { id: string; part: string; path: string; title: string; why: string; text: string; free?: boolean; nav?: string };
 type Rect = { x: number; y: number; w: number; h: number };
@@ -264,8 +265,18 @@ function note(step: Step, at: string) {
   return cue(step, at);
 }
 
+const MORE_NAV = ["nav-staff", "nav-services", "nav-firm"];
+
+// Am Handy gibt es keine Seitenleiste: Kalender und Dashboard sind Tabs, der Rest liegt unter „Mehr“.
+function navText(step: Step) {
+  if (!isNarrow() || !step.nav) return step.text;
+  const name = step.text.match(/auf ([^.]+)\.?$/)?.[1];
+  if (!name) return step.text;
+  return MORE_NAV.includes(step.nav) ? `Tippe unten auf Mehr, dann auf ${name}.` : `Tippe unten auf ${name}.`;
+}
+
 function cue(step: Step, at: string) {
-  if (step.nav) return step.text;
+  if (step.nav) return navText(step);
   if (step.id === "staff") {
     if (at === "save-staff") return "Speichern legt die Person an.";
     if (at === "staff-name") return val("staff-name") ? "Passt der Name? Dann klick auf Speichern." : "Trag den Namen der Person ein.";
@@ -749,6 +760,12 @@ export function Tour({ onClose }: { onClose: () => void }) {
     jump.current = false;
     unready.current = Boolean(step?.nav && step.path !== loc.pathname);
   }, [i]);
+
+  useEffect(() => {
+    if (!isNarrow()) return;
+    window.dispatchEvent(new CustomEvent("flh-more", { detail: Boolean(step?.nav && MORE_NAV.includes(step.nav) && step.path !== loc.pathname) }));
+  }, [step?.nav, step?.path, loc.pathname]);
+  useEffect(() => () => { window.dispatchEvent(new CustomEvent("flh-more", { detail: false })); }, []);
 
   const ready = readyNow;
   if (!freshNow) unready.current = true;

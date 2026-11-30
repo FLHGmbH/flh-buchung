@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api, useApi, useFresh, type Booking, type Bootstrap, type WeekPayload } from "./api";
+import { useNarrow } from "./narrow";
 import { BookingModal, coverService, firstOpen, PageHead, Skel, staffColor, staffTone } from "./ui";
 
 const START = 8;
@@ -247,7 +248,10 @@ function warm(mon: string) {
 type CalView = "day" | "week" | "month";
 
 export function CalendarPage() {
-  const [view, setView] = useState<CalView>(() => (window.matchMedia("(max-width: 52rem)").matches ? "day" : "week"));
+  const narrow = useNarrow();
+  const [pickedView, setView] = useState<CalView>(() => (window.matchMedia("(max-width: 52rem)").matches ? "day" : "week"));
+  // Am Handy ersetzt die Wochenleiste das breite Wochenraster.
+  const view: CalView = narrow && pickedView === "week" ? "day" : pickedView;
   const [anchor, setAnchor] = useState(() => ymd(new Date()));
   const mon = mondayOf(anchor);
   const monthDays = useMemo(() => monthGrid(anchor), [anchor]);
@@ -274,6 +278,8 @@ export function CalendarPage() {
   const [draft, setDraft] = useState<{ staffId?: string; serviceId?: string; date?: string; time?: string } | null>(null);
   const [staffId, setStaffId] = useState("");
   const [focus, setFocus] = useState<{ day: string; hour: number } | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const startScrolled = useRef(false);
 
   useEffect(() => {
     warm(mon);
@@ -304,6 +310,14 @@ export function CalendarPage() {
     cell.scrollIntoView({ block: "center", inline: "nearest" });
     setFocus(null);
   }, [focus, anchor, week, view]);
+
+  useEffect(() => {
+    if (!narrow || startScrolled.current || !week || view !== "day" || anchor !== today) return;
+    startScrolled.current = true;
+    const parts = new Intl.DateTimeFormat("de-DE", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+    const h = Number(parts.find((p) => p.type === "hour")?.value);
+    if (Number.isFinite(h) && h > START) setFocus({ day: today, hour: Math.min(END - 1, h) });
+  }, [narrow, week, view, anchor, today, tz]);
 
   function showSaved(startsAt?: string) {
     setPick(null);
@@ -460,25 +474,31 @@ export function CalendarPage() {
     }
   }
 
+  function newBooking() {
+    const time = "09:00";
+    const hit = firstOpen(boot!.staff, boot!.services, today, time, books, week?.timeOff ?? [], boot!.staffHours ?? []);
+    const svc = coverService(boot!.services);
+    const who = boot!.staff.find((s) => s.active && svc?.staffIds.includes(s.id)) ?? boot!.staff.find((s) => s.active);
+    setDraft(hit ? { date: today, time, ...hit } : { date: today, time, staffId: who?.id, serviceId: svc?.id });
+  }
+
+  const strip = narrow && view === "day" ? weekDays(mon) : null;
+
   return (
     <div className="page wide">
       <PageHead
         title="Kalender"
         aside={
+          narrow ? null : (
             <button
               className="btn"
               type="button"
               data-tour="add-booking"
-              onClick={() => {
-                const time = "09:00";
-                const hit = firstOpen(boot.staff, boot.services, today, time, books, week?.timeOff ?? [], boot.staffHours ?? []);
-                const svc = coverService(boot.services);
-                const who = boot.staff.find((s) => s.active && svc?.staffIds.includes(s.id)) ?? boot.staff.find((s) => s.active);
-                setDraft(hit ? { date: today, time, ...hit } : { date: today, time, staffId: who?.id, serviceId: svc?.id });
-              }}
+              onClick={newBooking}
             >
               + Neuer Termin
             </button>
+          )
         }
       />
       {emptyStaff ? (
@@ -490,7 +510,7 @@ export function CalendarPage() {
           <div className="cal-main">
           <div className="cal-bar">
             <div className="view-switch" role="group" aria-label="Ansicht">
-              {([["day", "Tag"], ["week", "Woche"], ["month", "Monat"]] as const).map(([id, label]) => (
+              {([["day", "Tag"], ["week", "Woche"], ["month", "Monat"]] as const).filter(([id]) => !(narrow && id === "week")).map(([id, label]) => (
                 <button key={id} type="button" className={view === id ? "on" : ""} aria-pressed={view === id} onClick={() => setView(id)}>
                   {label}
                 </button>
@@ -505,13 +525,61 @@ export function CalendarPage() {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
               </button>
             </div>
+            {narrow ? (
+              boot.staff.length > 1 ? (
+                <div className="who-chips" role="group" aria-label="Mitarbeiter">
+                  <button type="button" className={whoId === "" ? "on" : ""} aria-pressed={whoId === ""} onClick={() => setStaffId("")}>Alle</button>
+                  {boot.staff.map((s) => (
+                    <button key={s.id} type="button" className={whoId === s.id ? "on" : ""} aria-pressed={whoId === s.id} onClick={() => setStaffId(s.id)}>
+                      <i style={{ background: staffTone(staffColor(s)).edge }} />
+                      {shortName(s.name)}
+                    </button>
+                  ))}
+                </div>
+              ) : null
+            ) : (
             <select className="cal-who" aria-label="Mitarbeiter" value={whoId} onChange={(e) => setStaffId(e.target.value)}>
               <option value="">Alle</option>
               {boot.staff.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
+            )}
           </div>
+          {strip ? (
+            <div
+              className="day-strip"
+              role="group"
+              aria-label="Tage der Woche"
+              onTouchStart={(e) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+              onTouchEnd={(e) => {
+                const from = swipe.current;
+                swipe.current = null;
+                if (!from) return;
+                const dx = e.changedTouches[0].clientX - from.x;
+                const dy = e.changedTouches[0].clientY - from.y;
+                if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+              }}
+            >
+              {strip.map((d) => {
+                const n = shown.filter((b) => b.status !== "cancelled" && ymdTz(b.startsAt, tz) === d).length;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    className={(d === anchor ? "on" : "") + (d === today ? " today" : "")}
+                    aria-pressed={d === anchor}
+                    aria-label={`${new Date(d + "T12:00:00").toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}${n ? `, ${n} Termin${n === 1 ? "" : "e"}` : ""}`}
+                    onClick={() => setAnchor(d)}
+                  >
+                    <small>{DAYS[weekdayIndex(d)]}</small>
+                    <strong>{Number(d.slice(8))}</strong>
+                    <i className={n ? "has" : ""} />
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
           <div className="week-cal">
             {view === "month" ? (
               <div className="month-grid">
@@ -700,6 +768,11 @@ export function CalendarPage() {
         </div>
         </>
       )}
+      {narrow && !emptyStaff ? (
+        <button type="button" className="fab" data-tour="add-booking" aria-label="Neuer Termin" onClick={newBooking}>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+      ) : null}
       {pick ? (
         <BookingModal
           staff={boot.staff}

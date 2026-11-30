@@ -75,6 +75,13 @@ const ICONS: Record<string, ReactNode> = {
       <rect x="14" y="14" width="7" height="7" rx="1" />
     </Ico>
   ),
+  Mehr: (
+    <Ico>
+      <circle cx="5" cy="12" r="1.4" />
+      <circle cx="12" cy="12" r="1.4" />
+      <circle cx="19" cy="12" r="1.4" />
+    </Ico>
+  ),
   "Neuer Mandant": (
     <Ico>
       <path d="M12 5v14M5 12h14" />
@@ -96,6 +103,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
   const [tour, setTour] = useState(0);
   const [nav, setNav] = useState(false);
   const [narrow, setNarrow] = useState(false);
+  const [more, setMore] = useState(false);
   const loc = useLocation();
   const side = useRef<HTMLAsideElement>(null);
   useEffect(() => { api.prefetch(kd ? "/app" : "/admin"); }, [kd]);
@@ -103,7 +111,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
     document.body.dataset.app = kd ? "tenant" : "admin";
     return () => { delete document.body.dataset.app; };
   }, [kd]);
-  useEffect(() => { setNav(false); }, [loc.pathname]);
+  useEffect(() => { setNav(false); setMore(false); }, [loc.pathname]);
   useEffect(() => {
     const q = window.matchMedia("(max-width: 52rem)");
     const go = () => setNarrow(q.matches);
@@ -138,22 +146,36 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [nav]);
+  useEffect(() => {
+    const on = (e: Event) => setMore(Boolean((e as CustomEvent<boolean>).detail));
+    window.addEventListener("flh-more", on);
+    return () => window.removeEventListener("flh-more", on);
+  }, []);
+  useEffect(() => {
+    if (!more) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMore(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [more]);
   useGSAP(() => {
     if (reduced() || !side.current) return;
     gsap.from("a, .who, .tour-launch, .ghost", { x: -10, opacity: 0, duration: 0.4, stagger: 0.045, ease: "power3.out" });
   }, { scope: side });
+  const mobile = kd && narrow;
+  const moreOn = ["/app/mitarbeiter", "/app/abwesenheit", "/app/leistungen", "/app/zeiten", "/datenschutz"].some((p) => loc.pathname.startsWith(p));
   const onDash = loc.pathname === "/app/dashboard";
   const tourTitle = onDash ? "Kompletten Rundgang starten" : "Hilfe für diese Seite";
   const startTour = () => {
     api.bootstrap();
     api.bookings();
     setNav(false);
+    setMore(false);
     setTour((n) => n + 1);
   };
   return (
     <div className={kd ? "app tenant" : "app"}>
       {kd && nav ? <button type="button" className="nav-scrim" aria-label="Menü schließen" onClick={() => setNav(false)} /> : null}
-      <aside className={nav ? "sidebar is-open" : "sidebar"} id="app-nav" ref={side} inert={narrow && !nav ? true : undefined}>
+      {mobile ? null : <aside className={nav ? "sidebar is-open" : "sidebar"} id="app-nav" ref={side} inert={narrow && !nav ? true : undefined}>
         <div className="brand">
           <Mark />
         </div>
@@ -215,9 +237,14 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
           </svg>
           Abmelden
         </button>
-      </aside>
+      </aside>}
       <div className="main">
-        {kd ? (
+        {mobile ? (
+          <div className="topbar">
+            <Avatar name={actor.tenantName || actor.name} size={32} />
+            <strong>{actor.tenantName || "Kalender"}</strong>
+          </div>
+        ) : kd ? (
           <div className="topbar">
             <button type="button" className="nav-toggle" aria-expanded={nav} aria-controls="app-nav" aria-label={nav ? "Menü schließen" : "Menü öffnen"} onClick={() => setNav((v) => !v)}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -229,6 +256,41 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
         ) : null}
         <PageMotion />
       </div>
+      {mobile ? (
+        <>
+          <nav className="tabbar" aria-label="Hauptnavigation">
+            <NavLink to="/app" end data-tour="nav-calendar" onFocus={() => api.prefetch("/app")}>{ICONS.Kalender}<span>Kalender</span></NavLink>
+            <NavLink to="/app/termine" onFocus={() => api.prefetch("/app/termine")}>{ICONS.Termine}<span>Termine</span></NavLink>
+            <NavLink to="/app/dashboard" data-tour="nav-dashboard" onFocus={() => api.prefetch("/app/dashboard")}>{ICONS.Dashboard}<span>Dashboard</span></NavLink>
+            <button type="button" className={moreOn || more ? "active" : ""} aria-expanded={more} aria-controls="more-sheet" onClick={() => setMore((v) => !v)}>{ICONS.Mehr}<span>Mehr</span></button>
+          </nav>
+          {more ? (
+            <>
+              <button type="button" className={"more-scrim" + (tour ? " is-tour" : "")} aria-label="Menü schließen" onClick={() => setMore(false)} />
+              <div className="more-sheet" id="more-sheet" role="dialog" aria-label="Mehr">
+                <div className="more-who">
+                  <Avatar name={actor.name} size={40} />
+                  <div>
+                    <strong>{actor.name}</strong>
+                    <span>{actor.tenantName}</span>
+                  </div>
+                </div>
+                <nav>
+                  {link("/app/mitarbeiter", "Mitarbeiter", "nav-staff")}
+                  {link("/app/abwesenheit", "Abwesenheit")}
+                  {link("/app/leistungen", "Leistungen", "nav-services")}
+                  {link("/app/zeiten", "Unternehmen", "nav-firm")}
+                </nav>
+                <div className="more-foot">
+                  <button type="button" onClick={startTour}>Rundgang</button>
+                  <NavLink to="/datenschutz">Datenschutz</NavLink>
+                  <button type="button" onClick={onLogout}>Abmelden</button>
+                </div>
+              </div>
+            </>
+          ) : null}
+        </>
+      ) : null}
       {kd ? <LiveBookings /> : null}
       {tour ? <Tour key={tour} onClose={() => setTour(0)} /> : null}
     </div>

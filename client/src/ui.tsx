@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { api, type Booking, type Service, type ServiceCategory, type Staff, type StaffShift } from "./api";
 import { busySpans, spansHit } from "../../server/slots.ts";
 import { gsap, reduced, useGSAP } from "./motion";
+import { useNarrow } from "./narrow";
 
 const AV = ["#1b5561", "#348a8a", "#8359dd", "#b45309", "#0f766e", "#be185d"];
 const EVENT = [
@@ -182,11 +183,17 @@ export function Modal({ title, onClose, wide, children }: { title: string; onClo
 }
 
 export function PageHead({ title, aside, lead }: { title: string; aside?: ReactNode; lead?: string }) {
+  const narrow = useNarrow();
   return (
     <header className="page-head">
       <div className="page-head-copy">
         <h1>{title}</h1>
-        {lead ? <p className="lead">{lead}</p> : null}
+        {lead && narrow && lead.length > 90 ? (
+          <details className="lead-fold">
+            <summary>Info zur Auswertung</summary>
+            <p>{lead}</p>
+          </details>
+        ) : lead ? <p className="lead">{lead}</p> : null}
       </div>
       {aside}
     </header>
@@ -326,6 +333,7 @@ export function BookingModal({
   onClose: () => void;
   onSaved: (startsAt?: string) => void;
 }) {
+  const narrow = useNarrow();
   const start = booking ? clock(booking.startsAt, timezone) : null;
   const gone = booking?.status === "cancelled";
   const missed = booking?.status === "noshow";
@@ -473,10 +481,16 @@ export function BookingModal({
         {!err && mineOff && who ? <p className="err">{who.name} arbeitet zu der Zeit nicht.</p> : null}
         {!err && !mineOff && mineBusy && who ? <p className="err">{who.name} ist zu der Zeit nicht frei.</p> : null}
         {!choices.length ? <p className="err">{linked.length ? "Zu der Zeit arbeitet niemand." : "Kein Mitarbeiter für diese Leistung."}</p> : null}
+        {narrow && booking?.guestPhone?.trim() && !gone ? (
+          <a className="btn outline call-btn" href={`tel:${booking.guestPhone.replace(/[^\d+]/g, "")}`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" /></svg>
+            {booking.guestPhone.trim()} anrufen
+          </a>
+        ) : null}
         {gone ? <p className="err">Dieser Termin ist storniert.</p> : null}
         {missed ? <p className="err">Dieser Kunde ist nicht erschienen.</p> : null}
         <fieldset disabled={gone || missed || pending}>
-          <div className="fields-2">
+          <div className="fields-2 fields-pair">
             <label className="field">
               <span>Datum</span>
               <input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value, staffId: pickWho(e.target.value, form.time, form.serviceId) })} />
@@ -534,7 +548,7 @@ export function BookingModal({
               </select>
             </label>
           </div>
-          <label className="field">
+          <label className="field term-gast">
             <span>Gast</span>
             <input required data-tour="guest-name" value={form.guestName} onChange={(e) => setForm({ ...form, guestName: e.target.value })} placeholder="Max Mustermann" />
           </label>

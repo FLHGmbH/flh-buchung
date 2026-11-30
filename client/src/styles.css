@@ -2288,10 +2288,10 @@ body:has(.book-fit) #root {
 .tour-title { margin: 0.35rem 0 0; font-size: 1.05rem; font-weight: 700; line-height: 1.3; }
 .tour-why { margin: 0.35rem 0 0; color: #475569; font-size: 0.88rem; line-height: 1.5; }
 .tour-text { margin: 0.6rem 0 0; padding-top: 0.6rem; border-top: 0.0625rem solid #e2e8f0; font-size: 0.95rem; font-weight: 600; line-height: 1.5; }
-.tour-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 1rem; }
-.tour-actions .btn { min-height: 2.75rem; padding-inline: 0.9rem; }
+.tour-actions { display: flex; align-items: center; gap: 0.4rem; margin-top: 1rem; }
+.tour-actions .btn { min-height: 2.75rem; padding-inline: 0.7rem; }
 .tour-actions .tour-chapter { margin-left: auto; }
-.tour-actions .tour-next { margin-left: auto; min-width: 9.5rem; }
+.tour-actions .tour-next { margin-left: auto; }
 .tour-actions .tour-chapter + .tour-next { margin-left: 0; }
 .tour-actions .tour-next.is-skip {
   background: #fff;
@@ -2563,4 +2563,258 @@ body:has(.book-fit) #root {
   .btn, .cat-fold-h .chev, .sidebar, .sidebar a, .table.click tbody tr, .staff-card, .choice, .choice-mark, .ev, .day-col .ev.is-drag, .drag-shade, .book-bar i, .days button, .tour-ring, .tour-ring::after, .tour-segs i { transition: none; animation: none; }
   .btn:hover, .staff-card:hover, .choice:active { transform: none; }
   .btn:disabled, .lead.wait, .bone { animation: none; }
+}
+
+/* ───────── Handy: Betriebs-App (nur unter 52rem, Desktop bleibt unberührt) ───────── */
+.tabbar, .more-scrim, .more-sheet, .fab, .day-strip, .who-chips, .call-btn, .lead-fold { display: none; }
+
+@media (max-width: 52rem) {
+  body[data-app="tenant"] { --tabbar-h: 3.75rem; --safe-b: env(safe-area-inset-bottom, 0px); }
+  body[data-app="tenant"] button, body[data-app="tenant"] a, body[data-app="tenant"] label, body[data-app="tenant"] select {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Kopf: nur Name des Salons */
+  body[data-app="tenant"] .topbar { min-height: 3rem; padding-bottom: 0.25rem; }
+  body[data-app="tenant"] .topbar strong { font-size: 1.05rem; }
+  body[data-app="tenant"] .page { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + 1.5rem); }
+  body[data-app="tenant"] .main { min-height: 100dvh; }
+
+  /* Untere Tab-Leiste */
+  body[data-app="tenant"] .tabbar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    padding-bottom: var(--safe-b);
+    background: #fff;
+    border-top: 0.0625rem solid #e1e8eb;
+    box-shadow: 0 -0.25rem 1rem rgba(15, 23, 32, 0.06);
+  }
+  body[data-app="tenant"] .tabbar a,
+  body[data-app="tenant"] .tabbar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    min-height: var(--tabbar-h);
+    padding: 0.4rem 0.25rem;
+    border: 0;
+    background: none;
+    color: #5c656b;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  body[data-app="tenant"] .tabbar .nav-ico { width: 1.4rem; height: 1.4rem; }
+  body[data-app="tenant"] .tabbar .active { color: var(--petrol); box-shadow: inset 0 0.1875rem 0 var(--petrol); }
+  body[data-app="tenant"]:has(input:focus, textarea:focus, select:focus) .tabbar,
+  body[data-app="tenant"]:has(input:focus, textarea:focus, select:focus) .fab { display: none; }
+
+  /* „Mehr“ als Sheet über der Leiste */
+  body[data-app="tenant"] .more-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    border: 0;
+    padding: 0;
+    background: rgba(15, 23, 32, 0.45);
+  }
+  body[data-app="tenant"] .more-scrim.is-tour { background: none; pointer-events: none; }
+  body[data-app="tenant"] .more-sheet {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--tabbar-h) + var(--safe-b));
+    z-index: 70;
+    max-height: calc(100dvh - var(--tabbar-h) - var(--safe-b) - 3rem);
+    overflow: auto;
+    padding: 1rem 1rem 0.5rem;
+    background: #fff;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 -0.5rem 1.5rem rgba(15, 23, 32, 0.2);
+  }
+  body[data-app="tenant"] .more-who { display: flex; align-items: center; gap: 0.75rem; padding-bottom: 0.75rem; border-bottom: 0.0625rem solid #edf1f3; }
+  body[data-app="tenant"] .more-who strong { display: block; color: var(--ink); }
+  body[data-app="tenant"] .more-who span { display: block; color: #6b7280; font-size: 0.85rem; }
+  body[data-app="tenant"] .more-sheet nav a {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-height: 3.25rem;
+    border-bottom: 0.0625rem solid #f1f4f5;
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  body[data-app="tenant"] .more-sheet nav a.active { color: var(--petrol); }
+  body[data-app="tenant"] .more-sheet .nav-ico { width: 1.35rem; height: 1.35rem; color: var(--petrol); }
+  body[data-app="tenant"] .more-foot { display: flex; flex-direction: column; padding: 0.35rem 0 0.25rem; }
+  body[data-app="tenant"] .more-foot button,
+  body[data-app="tenant"] .more-foot a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #475569;
+    font-size: 0.95rem;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+  }
+  body[data-app="tenant"] .more-foot button:last-child { color: var(--danger); }
+
+  /* Kalender */
+  body[data-app="tenant"] .page:has(.cal-wrap) { padding-top: 0.5rem; }
+  body[data-app="tenant"] .page:has(.cal-wrap) > .page-head { display: none; }
+  body[data-app="tenant"] .cal-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  body[data-app="tenant"] .cal-bar .week-switch { order: 1; flex: 1 1 100%; }
+  body[data-app="tenant"] .cal-bar .view-switch { order: 2; width: auto; flex: 0 0 auto; }
+  body[data-app="tenant"] .cal-bar .view-switch button { flex: 0 0 auto; min-width: 4.5rem; min-height: 2.75rem; }
+  body[data-app="tenant"] .who-chips {
+    order: 3;
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 0.4rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0.125rem 0;
+  }
+  body[data-app="tenant"] .who-chips::-webkit-scrollbar { display: none; }
+  body[data-app="tenant"] .who-chips button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex: 0 0 auto;
+    min-height: 2.75rem;
+    padding: 0 0.85rem;
+    border: 0.0625rem solid #d9e1e5;
+    border-radius: 999px;
+    background: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  body[data-app="tenant"] .who-chips button i { width: 0.6rem; height: 0.6rem; border-radius: 50%; }
+  body[data-app="tenant"] .who-chips button.on { background: var(--petrol); border-color: var(--petrol); color: #fff; }
+  body[data-app="tenant"] .day-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.25rem;
+    margin: 0 0 0.6rem;
+  }
+  body[data-app="tenant"] .day-strip button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    min-height: 3.6rem;
+    padding: 0.4rem 0;
+    border: 0.0625rem solid transparent;
+    border-radius: 0.75rem;
+    background: #fff;
+    color: var(--ink);
+  }
+  body[data-app="tenant"] .day-strip small { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; }
+  body[data-app="tenant"] .day-strip strong { font-size: 1.1rem; line-height: 1.2; }
+  body[data-app="tenant"] .day-strip i { width: 0.35rem; height: 0.35rem; border-radius: 50%; background: transparent; }
+  body[data-app="tenant"] .day-strip i.has { background: var(--petrol); }
+  body[data-app="tenant"] .day-strip .today:not(.on) { border-color: var(--petrol); }
+  body[data-app="tenant"] .day-strip .on { background: var(--petrol); }
+  body[data-app="tenant"] .day-strip .on small,
+  body[data-app="tenant"] .day-strip .on strong { color: #fff; }
+  body[data-app="tenant"] .day-strip .on i.has { background: #fff; }
+  body[data-app="tenant"] .week-cal:has(.week-grid) { max-height: calc(100dvh - 17.5rem - var(--tabbar-h)); min-height: 18rem; }
+  body[data-app="tenant"] .week-cal:has(.week-grid.is-day) { overflow-x: hidden; }
+  body[data-app="tenant"] .week-grid.is-day > .week-head { display: none; }
+  body[data-app="tenant"] .hint { display: none; }
+  body[data-app="tenant"] .fab {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    right: 1rem;
+    bottom: calc(var(--tabbar-h) + var(--safe-b) + 0.9rem);
+    z-index: 45;
+    width: 3.5rem;
+    height: 3.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--btn);
+    color: #fff;
+    box-shadow: 0 0.5rem 1.25rem rgba(15, 23, 32, 0.32);
+  }
+  body[data-app="tenant"] .fab:active { transform: scale(0.95); }
+  body[data-app="tenant"] .live-toasts { bottom: calc(var(--tabbar-h) + var(--safe-b) + 5rem); }
+
+  /* Termin-Formular */
+  body[data-app="tenant"] .modal fieldset { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 0; border: 0; }
+  body[data-app="tenant"] .term-gast { order: -1; }
+  body[data-app="tenant"] .fields-2.fields-pair { grid-template-columns: 1fr 1fr; }
+  body[data-app="tenant"] .call-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0 0 0.85rem;
+    text-decoration: none;
+  }
+  body[data-app="tenant"] .modal textarea { min-height: 5rem; }
+
+  /* Termine: kompakte Karte (Zeit + Status, Gast, Leistung + Person) */
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Wann"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "wann status" "gast gast" "leistung wer";
+    align-items: center;
+    column-gap: 0.75rem;
+    padding: 0.8rem 0.95rem;
+  }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Wann"]) td { display: block; padding: 0; border: 0; }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Wann"]) td::before { display: none; }
+  body[data-app="tenant"] .table td[data-label="Wann"] { grid-area: wann; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.6rem; }
+  body[data-app="tenant"] .table td[data-label="Wann"] .when-day { font-size: 1rem; font-weight: 700; color: var(--ink); }
+  body[data-app="tenant"] .table td[data-label="Wann"] .when-time { font-size: 0.95rem; font-weight: 600; color: var(--petrol); }
+  body[data-app="tenant"] .table td[data-label="Status"] { grid-area: status; justify-self: end; }
+  body[data-app="tenant"] .table td[data-label="Gast"] { grid-area: gast; padding: 0.65rem 0 0.5rem; }
+  body[data-app="tenant"] .table td[data-label="Leistung"] { grid-area: leistung; min-width: 0; }
+  body[data-app="tenant"] .table td[data-label="Wer"] { grid-area: wer; justify-self: end; }
+
+  /* Leistungen: Name + Status, darunter Dauer, Preis, Kategorie, Wer */
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.9rem;
+    padding: 0.85rem 0.95rem;
+  }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td { display: block; width: auto; padding: 0; border: 0; font-size: 0.9rem; }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td::before { display: none; }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td[data-label="Leistung"] { order: 1; flex: 1 1 9rem; min-width: 0; font-size: 1.05rem; font-weight: 700; color: var(--ink); }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td[data-label="Status"] { order: 2; }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td[data-label="Dauer"] { order: 3; }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td[data-label="Preis"] { order: 4; font-weight: 700; color: var(--petrol); }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td[data-label="Kategorie"] { order: 5; color: #6b7280; }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td[data-label="Wer"] { order: 6; flex-basis: 100%; color: #6b7280; font-size: 0.85rem; }
+  body[data-app="tenant"] .table tbody tr:has(td[data-label="Dauer"]) td[data-label="Puffer"] { display: none; }
+
+  /* Dashboard: Erklärtext einklappen */
+  body[data-app="tenant"] .lead-fold { display: block; margin: 0.35rem 0 0; }
+  body[data-app="tenant"] .lead-fold summary { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--petrol); font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+  body[data-app="tenant"] .lead-fold p { margin: 0 0 0.5rem; color: #6b7280; font-size: 0.85rem; line-height: 1.5; }
+
+  /* Tippflächen */
+  body[data-app="tenant"] label.check { min-height: 2.75rem; }
+  body[data-app="tenant"] input[type="checkbox"],
+  body[data-app="tenant"] input[type="radio"] { width: 1.5rem; height: 1.5rem; }
 }
