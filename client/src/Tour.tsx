@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { useApi, type Booking, type Bootstrap } from "./api";
 import { gsap, reduced } from "./motion";
@@ -376,37 +376,45 @@ function hits(a: Rect, b: Rect) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
-function placeCard(r: Rect, w: number, h: number, vw: number, vh: number, modal: Rect | null) {
+// Critically damped spring (smooth damp): follows a moving goal and keeps its speed when the goal changes.
+function damp(cur: number, goal: number, v: Record<string, number>, key: string, smooth: number, dt: number) {
+  const omega = 2 / Math.max(0.0001, smooth);
+  const x = omega * dt;
+  const k = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = cur - goal;
+  const temp = (v[key] + omega * change) * dt;
+  v[key] = (v[key] - omega * temp) * k;
+  return goal + (change + temp) * k;
+}
+
+// side = edge of the card the arrow sits on. `prefer` keeps the side of the last frame while it still fits.
+function placeCard(r: Rect, w: number, h: number, vw: number, vh: number, modal: Rect | null, prefer = "") {
   const gap = 14;
   const pad = 12;
   if (modal) {
     const mRight = modal.x + modal.w;
-    if (mRight + gap + w <= vw - pad) return { x: mRight + gap, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false };
-    if (modal.x - gap - w >= pad) return { x: modal.x - gap - w, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false };
+    if (mRight + gap + w <= vw - pad) return { x: mRight + gap, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false, side: "" };
+    if (modal.x - gap - w >= pad) return { x: modal.x - gap - w, y: clamp(r.y + r.h / 2 - h / 2, pad, vh - h - pad), docked: false, side: "" };
     const botY = vh - h - pad;
-    if (r.y + r.h <= botY - gap) return { x: vw - w - pad, y: botY, docked: true };
-    return { x: vw - w - pad, y: pad, docked: true };
+    if (r.y + r.h <= botY - gap) return { x: vw - w - pad, y: botY, docked: true, side: "" };
+    return { x: vw - w - pad, y: pad, docked: true, side: "" };
   }
   const fits = (x: number, y: number) => x >= pad && y >= pad && x + w <= vw - pad && y + h <= vh - pad && !hits({ x, y, w, h }, r);
   const cx = clamp(r.x, pad, vw - w - pad);
   const cy = clamp(r.y, pad, vh - h - pad);
-  for (const c of [
-    { x: cx, y: r.y + r.h + gap },
-    { x: cx, y: r.y - gap - h },
-    { x: r.x + r.w + gap, y: cy },
-    { x: r.x - gap - w, y: cy },
-  ]) {
-    if (fits(c.x, c.y)) return { x: c.x, y: c.y, docked: false };
+  const options = [
+    { x: cx, y: r.y + r.h + gap, side: "top" },
+    { x: cx, y: r.y - gap - h, side: "bottom" },
+    { x: r.x + r.w + gap, y: cy, side: "left" },
+    { x: r.x - gap - w, y: cy, side: "right" },
+  ];
+  const keep = options.find((c) => c.side === prefer);
+  for (const c of keep ? [keep, ...options.filter((o) => o !== keep)] : options) {
+    if (fits(c.x, c.y)) return { x: c.x, y: c.y, docked: false, side: c.side };
   }
   let y = r.y + r.h + gap;
   if (y + h > vh - pad) y = Math.max(pad, r.y - gap - h);
-  return { x: cx, y, docked: false };
-}
-
-function place(r: Rect, w: number, h: number) {
-  const m = document.querySelector(".modal")?.getBoundingClientRect();
-  const modal = m ? { x: m.left, y: m.top, w: m.width, h: m.height } : null;
-  return placeCard(r, w, h, window.innerWidth, window.innerHeight, modal);
+  return { x: cx, y, docked: false, side: "" };
 }
 
 function checkTour() {
@@ -453,13 +461,19 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const base = useRef<Base | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLDivElement>(null);
-  const holeRef = useRef<SVGRectElement>(null);
-  const dimRef = useRef<SVGSVGElement>(null);
+  const holeRef = useRef<HTMLDivElement>(null);
   const arrowRef = useRef<HTMLSpanElement>(null);
   const dotsRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const pos = useRef({ x: 0, y: 0, w: 0, h: 0, on: false });
-  const fly = useRef({ p: 1, from: { x: 0, y: 0, w: 0, h: 0 } });
+  const vel = useRef<Record<string, number>>({ x: 0, y: 0, w: 0, h: 0 });
+  const cv = useRef<Record<string, number>>({ x: 0, y: 0 });
+  const goal = useRef<Rect | null>(null);
+  const flying = useRef(false);
+  const flyAt = useRef(0);
+  const flySm = useRef(0.17);
+  const side = useRef("");
+  const still = useRef<{ r: Rect | null; n: number }>({ r: null, n: 0 });
   const phase = useRef<"wait" | "idle">("wait");
   const since = useRef(0);
   const vis = useRef(false);
@@ -489,6 +503,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
     stepMark.current = i;
     phase.current = "wait";
     since.current = 0;
+    still.current = { r: null, n: 0 };
   }
 
   useEffect(() => {
@@ -539,80 +554,103 @@ export function Tour({ onClose }: { onClose: () => void }) {
       gsap.set(texts(), { autoAlpha: 1, y: 0 });
       return;
     }
-    gsap.fromTo(texts(), { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: 0.38, stagger: 0.06, delay, ease: "power2.out", overwrite: true });
+    gsap.fromTo(texts(), { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: 0.38, stagger: 0.06, delay, ease: "power2.out", overwrite: "auto" });
   };
 
-  // One ticker moves ring, dim hole and card. No tween restarts when the target moves.
+  // One ticker moves ring, dim hole and card. Ring and card chase their goal with critically damped springs:
+  // a new target keeps the current speed (nothing restarts), so there is no snap at the start or the end.
+  // All DOM reads happen first, all writes last, so a frame costs one layout.
   useEffect(() => {
-    const ease = gsap.parseEase("expo.inOut");
     const land = () => {
       const ring = ringRef.current;
       if (!ring || reduced()) return;
-      gsap.fromTo(ring, { scale: 0.95 }, { scale: 1, duration: 0.5, ease: "back.out(2.2)", overwrite: "auto" });
-      gsap.fromTo(ring.querySelectorAll("i"), { scale: 0.4, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.35, stagger: 0.04, ease: "back.out(2)" });
-      gsap.fromTo(ring.querySelector(".tour-glint b"), { xPercent: -140, autoAlpha: 0.9 }, { xPercent: 260, autoAlpha: 0, duration: 0.8, ease: "power2.inOut" });
+      gsap.fromTo(ring.querySelectorAll("i"), { scale: 0.4, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.35, stagger: 0.04, ease: "back.out(2)", overwrite: "auto" });
+      gsap.fromTo(ring.querySelector(".tour-glint b"), { xPercent: -140, autoAlpha: 0.9 }, { xPercent: 260, autoAlpha: 0, duration: 0.8, ease: "power2.inOut", overwrite: "auto" });
       if (ctx.current.step?.id === "dashboard" && document.querySelector(".stat-row .stat")) {
         gsap.fromTo(".stat-row .stat", { y: 0 }, { y: -6, duration: 0.25, yoyo: true, repeat: 1, stagger: 0.08, delay: 0.2, ease: "power2.out", clearProps: "transform" });
       }
     };
-    const fn = (_t: number, dt: number) => {
+    const fn = (_t: number, dtMs: number) => {
       const c = ctx.current;
       const ring = ringRef.current;
       const card = cardRef.current;
       const hole = holeRef.current;
-      const dim = dimRef.current;
       const arrow = arrowRef.current;
-      if (!c.step || !c.boot || !ring || !card || !hole || !dim) return;
+      if (!c.step || !c.boot || !ring || !card || !hole) return;
+      const dt = Math.min(dtMs, 50) / 1000;
       const quick = reduced();
       const p = pos.current;
-      const f = fly.current;
+      const v = vel.current;
       const free = Boolean(c.step.free);
       const here = free || Boolean(c.step.nav) || c.path === c.step.path;
       if (!here) since.current = 0;
       else if (!since.current) since.current = performance.now();
+
+      // ── reads ──
       const el = here ? spot(c.step) : null;
       const rectOf = (e: HTMLElement | null | undefined): Rect | null => {
         const b = e?.getBoundingClientRect();
         return b && b.width ? { x: b.left - 8, y: b.top - 8, w: b.width + 16, h: b.height + 16 } : null;
       };
       const t = rectOf(el);
-      const modal = Boolean(document.querySelector(".modal"));
+      const modalEl = document.querySelector(".modal");
+      const mb = modalEl?.getBoundingClientRect();
+      const modalBox = mb ? { x: mb.left, y: mb.top, w: mb.width, h: mb.height } : null;
+      const modal = Boolean(modalEl);
+      let cw = card.offsetWidth;
+      let ch = card.offsetHeight;
+      const half = (arrow?.offsetWidth ?? 0) / 2 || 7;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
       if (modal !== lit.current) {
         lit.current = modal;
         ring.classList.toggle("is-lit", modal);
       }
 
-      const begin = (to: Rect, delay: number, dur: number) => {
-        gsap.killTweensOf(f);
-        if (!p.on || quick) {
+      const begin = (to: Rect, snap: boolean) => {
+        goal.current = to;
+        if (snap || !p.on || quick) {
           Object.assign(p, to, { on: true });
-          f.p = 1;
+          v.x = v.y = v.w = v.h = 0;
+          flying.current = false;
           land();
           return;
         }
-        f.from = { x: p.x, y: p.y, w: p.w, h: p.h };
-        f.p = 0;
-        gsap.to(f, { p: 1, delay, duration: dur, ease: "none", onComplete: land });
+        flying.current = true;
+        flyAt.current = performance.now();
+        // far flights take a little longer so the top speed stays calm
+        flySm.current = 0.15 + Math.min(0.16, Math.hypot(to.x - p.x, to.y - p.y) / 6500);
       };
+      // true when the ring was hidden before: it then appears at its target instead of flying in from the old spot
       const show = () => {
-        if (vis.current) return;
-        vis.current = true;
-        gsap.to(ring, { autoAlpha: 1, duration: quick ? 0 : 0.25, overwrite: "auto" });
+        const was = vis.current;
+        if (!was) {
+          vis.current = true;
+          gsap.to(ring, { autoAlpha: 1, duration: quick ? 0 : 0.25, overwrite: "auto" });
+        }
+        return !was;
       };
       // Text swaps in the same breath as the flight, after the target is on screen.
+      // flushSync: the card has its new height before this frame places it.
       const commit = (node: HTMLElement | null) => {
         lastEl.current = node;
         const key = spotKey(node);
         const stepI = c.i;
-        if (shownRef.current !== stepI) {
+        const swap = shownRef.current !== stepI;
+        const move = atRef.current !== key;
+        if (!swap && !move) return;
+        if (swap) {
           shownRef.current = stepI;
           swapping.current = true;
-          setShown(stepI);
         }
-        if (atRef.current !== key) {
-          atRef.current = key;
-          setAt(key);
-        }
+        if (move) atRef.current = key;
+        flushSync(() => {
+          if (swap) setShown(stepI);
+          if (move) setAt(key);
+        });
+        ch = card.offsetHeight;
+        cw = card.offsetWidth;
       };
       const aim = (node: HTMLElement) => {
         node.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -620,13 +658,21 @@ export function Tour({ onClose }: { onClose: () => void }) {
       };
 
       const waited = since.current ? performance.now() - since.current : 0;
-      if (phase.current === "wait" && (t || free) && since.current && waited > (quick ? 0 : 32)) {
+      if (phase.current === "wait") {
+        // Pages fade and fold in. Take off once the target stands still for three frames (or 350 ms at most).
+        const s = still.current;
+        if (t && s.r && Math.abs(s.r.x - t.x) < 0.6 && Math.abs(s.r.y - t.y) < 0.6 && Math.abs(s.r.w - t.w) < 0.6 && Math.abs(s.r.h - t.h) < 0.6) s.n += 1;
+        else s.n = 0;
+        s.r = t;
+      }
+      const calm = free || still.current.n >= 3 || waited > 350;
+      if (phase.current === "wait" && (t || free) && since.current && waited > (quick ? 0 : 32) && calm) {
         phase.current = "idle";
         const aimed = el ? aim(el) : null;
         commit(el);
         if (aimed) {
-          show();
-          begin(aimed, 0, 0.55);
+          const first = show();
+          begin(aimed, first);
         } else textsIn(0);
       } else if (phase.current === "wait" && !t && !free && here && since.current && waited >= (quick ? 0 : 250)) {
         phase.current = "idle";
@@ -642,7 +688,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
           if (!vis.current) {
             show();
             const aimed = aim(el) ?? t;
-            begin(aimed, 0, 0.45);
+            begin(aimed, true);
             to = aimed;
             commit(el);
           } else if (el !== lastEl.current) {
@@ -654,86 +700,87 @@ export function Tour({ onClose }: { onClose: () => void }) {
               to = { x: p.x, y: p.y, w: p.w, h: p.h };
             } else if (rewind || !old?.isConnected || performance.now() - cand.current.at > (quick ? 0 : 450)) {
               const aimed = aim(el) ?? t;
-              begin(aimed, 0, 0.5);
+              begin(aimed, false);
               to = aimed;
               commit(el);
             } else to = rectOf(old) ?? t;
           }
-          if (f.p < 1 && to) {
-            const e = ease(f.p);
-            p.x = f.from.x + (to.x - f.from.x) * e;
-            p.y = f.from.y + (to.y - f.from.y) * e;
-            p.w = f.from.w + (to.w - f.from.w) * e;
-            p.h = f.from.h + (to.h - f.from.h) * e;
-          } else if (to) {
-            const k = quick ? 1 : 1 - Math.exp(-dt / 40);
-            p.x += (to.x - p.x) * k;
-            p.y += (to.y - p.y) * k;
-            p.w += (to.w - p.w) * k;
-            p.h += (to.h - p.h) * k;
+          if (to) {
+            goal.current = to;
+            if (quick) {
+              Object.assign(p, to);
+            } else {
+              const sm = flying.current ? flySm.current : 0.09;
+              p.x = damp(p.x, to.x, v, "x", sm, dt);
+              p.y = damp(p.y, to.y, v, "y", sm, dt);
+              p.w = damp(p.w, to.w, v, "w", sm, dt);
+              p.h = damp(p.h, to.h, v, "h", sm, dt);
+            }
+            const rest = Math.abs(p.x - to.x) + Math.abs(p.y - to.y) + Math.abs(p.w - to.w) + Math.abs(p.h - to.h) < 2 && Math.abs(v.x) + Math.abs(v.y) < 40;
+            if (flying.current && (rest || quick || performance.now() - flyAt.current > 1800)) {
+              flying.current = false;
+              land();
+            }
           }
         } else if (vis.current) {
           vis.current = false;
+          flying.current = false;
           gsap.to(ring, { autoAlpha: 0, duration: quick ? 0 : 0.2, overwrite: "auto" });
         }
       }
 
-      if (p.on) {
-        ring.style.translate = `${p.x}px ${p.y}px`;
-        ring.style.width = `${p.w}px`;
-        ring.style.height = `${p.h}px`;
-        hole.setAttribute("x", String(p.x));
-        hole.setAttribute("y", String(p.y));
-        hole.setAttribute("width", String(free || !vis.current ? 0 : Math.max(0, p.w)));
-        hole.setAttribute("height", String(free || !vis.current ? 0 : Math.max(0, p.h)));
-      }
-      const wantDim = phase.current === "idle" && !modal;
-      if (wantDim !== dimOn.current) {
-        dimOn.current = wantDim;
-        gsap.to(dim, { opacity: wantDim ? 1 : 0, duration: quick ? 0 : 0.3, overwrite: "auto" });
-      }
-
-      const w = card.offsetWidth;
-      const h = card.offsetHeight;
-      const d = p.on && !free && vis.current ? place(p, w, h) : { x: (window.innerWidth - w) / 2, y: (window.innerHeight - h) / 2, docked: true };
+      // The card aims at where the ring is going, not at where it currently is. Side changes only when the old side no longer fits.
+      const showTarget = p.on && !free && vis.current;
+      const aimAt = goal.current ?? p;
+      const d = showTarget ? placeCard(aimAt, cw, ch, vw, vh, modalBox, side.current) : { x: (vw - cw) / 2, y: (vh - ch) / 2, docked: true, side: "" };
+      side.current = d.side;
       const a = cardAt.current;
       if (!a.set || quick) {
         a.x = d.x;
         a.y = d.y;
         a.set = true;
       } else {
-        const k = 1 - Math.exp(-dt / (f.p < 1 ? 45 : 110));
-        a.x += (d.x - a.x) * k;
-        a.y += (d.y - a.y) * k;
+        const sm = flying.current ? flySm.current + 0.05 : 0.14;
+        a.x = damp(a.x, d.x, cv.current, "x", sm, dt);
+        a.y = damp(a.y, d.y, cv.current, "y", sm, dt);
+      }
+
+      // ── writes ──
+      if (p.on) {
+        ring.style.translate = `${p.x}px ${p.y}px`;
+        ring.style.width = `${p.w}px`;
+        ring.style.height = `${p.h}px`;
+        hole.style.translate = `${p.x}px ${p.y}px`;
+        hole.style.width = free || !vis.current ? "0px" : `${Math.max(0, p.w)}px`;
+        hole.style.height = free || !vis.current ? "0px" : `${Math.max(0, p.h)}px`;
+      }
+      const wantDim = phase.current === "idle" && !modal;
+      if (wantDim !== dimOn.current) {
+        dimOn.current = wantDim;
+        gsap.to(hole, { opacity: wantDim ? 1 : 0, duration: quick ? 0 : 0.3, overwrite: "auto" });
       }
       card.style.translate = `${a.x}px ${a.y}px`;
 
       if (arrow) {
+        const sideName = showTarget && !d.docked ? d.side : "";
+        arrow.dataset.side = sideName;
+        arrow.style.opacity = flying.current ? "0" : "1";
         const tcx = p.x + p.w / 2;
         const tcy = p.y + p.h / 2;
-        let side = "";
-        if (p.on && vis.current && !d.docked) {
-          if (a.y >= p.y + p.h - 2) side = "top";
-          else if (a.y + h <= p.y + 2) side = "bottom";
-          else if (a.x >= p.x + p.w - 2) side = "left";
-          else if (a.x + w <= p.x + 2) side = "right";
-        }
-        arrow.dataset.side = side;
-        const half = arrow.offsetWidth / 2 || 7;
         const inset = half * (22 / 7);
-        if (side === "top" || side === "bottom") {
-          arrow.style.left = `${Math.min(Math.max(inset, tcx - a.x), w - inset) - half}px`;
-          arrow.style.top = side === "top" ? `${-half}px` : `${h - half}px`;
-        } else if (side) {
-          arrow.style.top = `${Math.min(Math.max(inset, tcy - a.y), h - inset) - half}px`;
-          arrow.style.left = side === "left" ? `${-half}px` : `${w - half}px`;
+        if (sideName === "top" || sideName === "bottom") {
+          arrow.style.left = `${Math.min(Math.max(inset, tcx - a.x), cw - inset) - half}px`;
+          arrow.style.top = sideName === "top" ? `${-half}px` : `${ch - half}px`;
+        } else if (sideName) {
+          arrow.style.top = `${Math.min(Math.max(inset, tcy - a.y), ch - inset) - half}px`;
+          arrow.style.left = sideName === "left" ? `${-half}px` : `${cw - half}px`;
         }
       }
     };
     gsap.ticker.add(fn);
     return () => {
       gsap.ticker.remove(fn);
-      gsap.killTweensOf([fly.current, ringRef.current, cardRef.current, dimRef.current]);
+      gsap.killTweensOf([ringRef.current, cardRef.current, holeRef.current]);
     };
   }, []);
 
@@ -799,7 +846,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
       return;
     }
     const el = cardRef.current?.querySelector(".tour-text");
-    if (el && !reduced()) gsap.fromTo(el, { autoAlpha: 0.2 }, { autoAlpha: 1, duration: 0.25, overwrite: "auto" });
+    if (el && !reduced() && !gsap.isTweening(el)) gsap.fromTo(el, { autoAlpha: 0.2 }, { autoAlpha: 1, duration: 0.25, overwrite: "auto" });
   }, [hint]);
 
   useEffect(() => {
@@ -830,15 +877,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const forward = welcome ? "Los geht's" : last ? "Fertig" : "Weiter";
   return createPortal(
     <>
-      <svg ref={dimRef} className="tour-dim" aria-hidden="true">
-        <defs>
-          <mask id="tour-hole">
-            <rect width="100%" height="100%" fill="#fff" />
-            <rect ref={holeRef} rx="14" fill="#000" />
-          </mask>
-        </defs>
-        <rect width="100%" height="100%" fill="rgba(13, 59, 67, 0.55)" mask="url(#tour-hole)" />
-      </svg>
+      <div ref={holeRef} className="tour-hole" aria-hidden="true" />
       <div ref={ringRef} className="tour-ring" aria-hidden="true">
         <i /><i /><i /><i />
         <span className="tour-glint"><b /></span>
