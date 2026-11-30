@@ -376,6 +376,42 @@ function hits(a: Rect, b: Rect) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+function rectOf(e: HTMLElement | null | undefined): Rect | null {
+  const b = e?.getBoundingClientRect();
+  return b && b.width ? { x: b.left - 8, y: b.top - 8, w: b.width + 16, h: b.height + 16 } : null;
+}
+
+// What does the user have to do on the lit element? "" = nothing, just read.
+function cueOf(step: Step, el: HTMLElement | null) {
+  if (!el || step.free || step.id === "dashboard" || step.id === "drag") return "";
+  if (el.matches("textarea, input:not([type=checkbox]):not([type=radio]):not([type=time]):not([type=date]):not([type=file])")) return "type";
+  return "tap";
+}
+
+// Nearest ancestor that really scrolls (modal, inner list). Otherwise the page.
+function scrollerOf(el: HTMLElement) {
+  for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY;
+    if ((o === "auto" || o === "scroll") && n.scrollHeight > n.clientHeight + 1) return n;
+  }
+  return (document.scrollingElement ?? document.documentElement) as HTMLElement;
+}
+
+// The part of the scroller that is really visible (sticky top bar and tab bar excluded).
+function viewBox(sc: HTMLElement) {
+  if (sc === document.scrollingElement || sc === document.documentElement) {
+    let top = 0;
+    let bottom = window.innerHeight;
+    const bar = document.querySelector(".topbar")?.getBoundingClientRect();
+    if (bar && bar.height) top = Math.max(top, bar.bottom);
+    const tabs = document.querySelector(".tabbar")?.getBoundingClientRect();
+    if (tabs && tabs.height) bottom = Math.min(bottom, tabs.top);
+    return { top, bottom };
+  }
+  const b = sc.getBoundingClientRect();
+  return { top: Math.max(0, b.top), bottom: Math.min(window.innerHeight, b.bottom) };
+}
+
 // Critically damped spring (smooth damp): follows a moving goal and keeps its speed when the goal changes.
 function damp(cur: number, goal: number, v: Record<string, number>, key: string, smooth: number, dt: number) {
   const omega = 2 / Math.max(0.0001, smooth);
@@ -472,6 +508,10 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const flying = useRef(false);
   const flyAt = useRef(0);
   const flySm = useRef(0.17);
+  const cueRef = useRef<HTMLSpanElement>(null);
+  const cueNow = useRef("");
+  const hold = useRef<{ rect: Rect; until: number } | null>(null);
+  const scrollTw = useRef<gsap.core.Tween | null>(null);
   const side = useRef("");
   const still = useRef<{ r: Rect | null; n: number }>({ r: null, n: 0 });
   const phase = useRef<"wait" | "idle">("wait");
@@ -570,6 +610,44 @@ export function Tour({ onClose }: { onClose: () => void }) {
         gsap.fromTo(".stat-row .stat", { y: 0 }, { y: -6, duration: 0.25, yoyo: true, repeat: 1, stagger: 0.08, delay: 0.2, ease: "power2.out", clearProps: "transform" });
       }
     };
+    // Scrolls the target to eye level (smooth). Returns where it will stand in the viewport afterwards,
+    // so ring and card can fly there at the same time the page moves.
+    const bring = (node: HTMLElement, quick: boolean): Rect | null => {
+      const now = rectOf(node);
+      if (!now) return null;
+      const sc = scrollerOf(node);
+      const box = viewBox(sc);
+      const bh = box.bottom - box.top;
+      const raw = node.getBoundingClientRect();
+      const tall = raw.height > bh * 0.6;
+      const inside = tall
+        ? raw.top >= box.top + bh * 0.02 && raw.top <= box.top + bh * 0.3
+        : raw.top >= box.top + bh * 0.08 && raw.bottom <= box.top + bh * 0.78;
+      if (inside) return now;
+      const want = tall ? box.top + Math.max(72, bh * 0.1) : box.top + bh * 0.4 - raw.height / 2;
+      const from = sc.scrollTop;
+      const max = Math.max(0, sc.scrollHeight - sc.clientHeight);
+      const to = Math.min(Math.max(0, from + (raw.top - want)), max);
+      const moved = to - from;
+      if (Math.abs(moved) < 4) return now;
+      scrollTw.current?.kill();
+      if (quick) {
+        sc.scrollTop = to;
+        return rectOf(node) ?? now;
+      }
+      const final = { x: now.x, y: now.y - moved, w: now.w, h: now.h };
+      const dur = Math.min(0.95, 0.5 + Math.abs(moved) / 2200);
+      const proxy = { y: from };
+      scrollTw.current = gsap.to(proxy, {
+        y: to,
+        duration: dur,
+        ease: "power2.inOut",
+        onUpdate: () => { sc.scrollTop = proxy.y; },
+        onComplete: () => { hold.current = null; },
+      });
+      hold.current = { rect: final, until: performance.now() + dur * 1000 + 80 };
+      return final;
+    };
     const fn = (_t: number, dtMs: number) => {
       const c = ctx.current;
       const ring = ringRef.current;
@@ -588,10 +666,6 @@ export function Tour({ onClose }: { onClose: () => void }) {
 
       // ── reads ──
       const el = here ? spot(c.step) : null;
-      const rectOf = (e: HTMLElement | null | undefined): Rect | null => {
-        const b = e?.getBoundingClientRect();
-        return b && b.width ? { x: b.left - 8, y: b.top - 8, w: b.width + 16, h: b.height + 16 } : null;
-      };
       const t = rectOf(el);
       const modalEl = document.querySelector(".modal");
       const mb = modalEl?.getBoundingClientRect();
@@ -652,10 +726,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
         ch = card.offsetHeight;
         cw = card.offsetWidth;
       };
-      const aim = (node: HTMLElement) => {
-        node.scrollIntoView({ block: "nearest", inline: "nearest" });
-        return rectOf(node);
-      };
+      const aim = (node: HTMLElement) => bring(node, quick);
 
       const waited = since.current ? performance.now() - since.current : 0;
       if (phase.current === "wait") {
@@ -684,6 +755,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
         textsIn(0);
       } else if (phase.current === "idle") {
         let to = t;
+        const held = hold.current;
+        if (held && t && performance.now() < held.until) to = held.rect;
         if (t && el) {
           if (!vis.current) {
             show();
@@ -761,6 +834,16 @@ export function Tour({ onClose }: { onClose: () => void }) {
       }
       card.style.translate = `${a.x}px ${a.y}px`;
 
+      // The user is up: the ring turns amber and asks, until the step is done.
+      const wantCue = phase.current === "idle" && showTarget && !flying.current && !c.ready && !c.fresh ? cueOf(c.step, lastEl.current) : "";
+      if (wantCue !== cueNow.current) {
+        cueNow.current = wantCue;
+        ring.classList.toggle("is-act", wantCue !== "");
+        card.classList.toggle("is-act", wantCue !== "");
+        if (wantCue && cueRef.current) cueRef.current.textContent = wantCue === "type" ? "Schreib hier" : isNarrow() ? "Tippe hier" : "Klick hier";
+      }
+      cueRef.current?.classList.toggle("is-low", d.side === "bottom");
+
       if (arrow) {
         const sideName = showTarget && !d.docked ? d.side : "";
         arrow.dataset.side = sideName;
@@ -781,6 +864,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
     return () => {
       gsap.ticker.remove(fn);
       gsap.killTweensOf([ringRef.current, cardRef.current, holeRef.current]);
+      scrollTw.current?.kill();
     };
   }, []);
 
@@ -881,6 +965,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
       <div ref={ringRef} className="tour-ring" aria-hidden="true">
         <i /><i /><i /><i />
         <span className="tour-glint"><b /></span>
+        <span ref={cueRef} className="tour-cue" />
       </div>
       <div ref={cardRef} className="tour-card" role="dialog" aria-modal="false" aria-labelledby="tour-title">
         <span ref={arrowRef} className="tour-arrow" />
