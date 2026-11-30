@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useLocation } from "react-router-dom";
-import { useApi, type Booking, type Bootstrap } from "./api";
+import { busy, useApi, type Booking, type Bootstrap } from "./api";
 import { gsap, reduced } from "./motion";
 import { isNarrow } from "./narrow";
 
 type Step = { id: string; part: string; path: string; title: string; why: string; text: string; free?: boolean; nav?: string };
 type Rect = { x: number; y: number; w: number; h: number };
-type Base = { staff: number; cats: number; svcs: number; hours: number; ids: Set<string> };
+type Base = { staff: number; cats: number; svcs: number; hours: number; off: number; ids: Set<string> };
 
 const CHAPTER: Record<string, string> = {
   firm: "Unternehmen",
@@ -103,10 +103,28 @@ const EXTRA: Step[] = [
     text: "Einen Termin öffnest du mit einem Klick auf die Zeile.",
   },
   {
-    id: "abwesenheit", part: "off", path: "/app/abwesenheit", free: true,
-    title: "Abwesenheit",
-    why: "Urlaub und freie Tage sperren eine Person für neue Termine.",
-    text: "Mit + Abwesenheit trägst du den Zeitraum ein.",
+    id: "off-add", part: "off", path: "/app/abwesenheit",
+    title: "Abwesenheit anlegen",
+    why: "Urlaub, Krankheit und freie Tage sperren eine Person für neue Termine.",
+    text: "Klick auf + Abwesenheit.",
+  },
+  {
+    id: "off-who", part: "off", path: "/app/abwesenheit",
+    title: "Wer fehlt?",
+    why: "Nur diese Person ist in der Zeit nicht buchbar. Alle anderen bleiben frei.",
+    text: "Wähl die Person aus.",
+  },
+  {
+    id: "off-range", part: "off", path: "/app/abwesenheit",
+    title: "Zeitraum",
+    why: "Von und Bis zählen beide mit. Der Grund steht später in der Liste.",
+    text: "Wähl Von und Bis und klick auf Speichern.",
+  },
+  {
+    id: "off-confirm", part: "off", path: "/app/abwesenheit",
+    title: "Termine prüfen",
+    why: "Liegen in der Zeit schon Termine, legst du hier fest, wer sie übernimmt oder wohin sie verschoben werden. Erst dann gilt die Abwesenheit.",
+    text: "Prüf die Liste und klick auf Speichern.",
   },
 ];
 
@@ -231,6 +249,19 @@ function spot(step: Step) {
     if (slideOf() !== null) return qs("save-service");
     return qs("add-service");
   }
+  if (step.id === "off-add") return qs("add-timeoff");
+  if (step.id === "off-who") return qs("off-staff") ?? qs("add-timeoff");
+  if (step.id === "off-range") {
+    if (!qs("off-form")) return qs("off-save") ?? qs("add-timeoff");
+    if (!val("off-from")) return qs("off-from");
+    if (!val("off-to")) return qs("off-to");
+    return qs("off-look");
+  }
+  if (step.id === "off-confirm") {
+    const save = qs("off-save") as HTMLButtonElement | null;
+    if (save && !save.disabled && !save.classList.contains("is-hold")) return save;
+    return qs("off-moves") ?? save ?? qs("add-timeoff");
+  }
   if (step.id === "drag") return firstChip();
   if (step.id === "staff-hours") {
     if (!qs("staff-set")) return qs("edit-staff");
@@ -257,7 +288,7 @@ function spot(step: Step) {
   return qs("add-staff");
 }
 
-const ENTRY = new Set(["add-staff", "add-category", "add-service", "add-booking"]);
+const ENTRY = new Set(["add-staff", "add-category", "add-service", "add-booking", "add-timeoff"]);
 
 function spotKey(el: HTMLElement | null) {
   if (!el) return "";
@@ -314,6 +345,18 @@ function cue(step: Step, at: string) {
     if (at === "save-service") return "Im Formular auf Weiter bis Schritt 3: Zusammen buchbar.";
     return step.text;
   }
+  if (step.id === "off-who") return at === "off-staff" ? "Wähl die Person aus der Liste." : step.text;
+  if (step.id === "off-range") {
+    if (at === "off-from") return "Wähl den ersten Tag der Abwesenheit.";
+    if (at === "off-to") return "Wähl den letzten Tag der Abwesenheit.";
+    if (at === "off-look") return "Speichern zeigt, ob in der Zeit schon Termine liegen.";
+    return step.text;
+  }
+  if (step.id === "off-confirm") {
+    if (at === "off-moves") return "Wähl für jeden Termin, wer ihn übernimmt oder wann er stattfindet.";
+    if (at === "off-save") return "Speichern setzt die Abwesenheit.";
+    return step.text;
+  }
   if (step.id === "drag") {
     return at === "chip" ? "Fass den Termin an und zieh ihn auf eine andere Uhrzeit oder einen anderen Tag." : step.text;
   }
@@ -354,9 +397,13 @@ function saved(name: string) {
   return qs(name)?.getAttribute("data-saved") === "1";
 }
 
-function did(step: Step, boot: Bootstrap, rows: Booking[], base: Base, path: string) {
+function did(step: Step, boot: Bootstrap, rows: Booking[], base: Base, path: string, offCount = 0) {
   if (step.nav) return path === step.path;
   if (step.free || step.id === "dashboard" || step.id === "drag" || step.id === "cross") return false;
+  if (step.id === "off-add") return Boolean(qs("off-form") || qs("off-hits"));
+  if (step.id === "off-who") return val("off-staff") !== "";
+  if (step.id === "off-range") return Boolean(qs("off-hits"));
+  if (step.id === "off-confirm") return offCount > base.off;
   if (step.id === "staff") return boot.staff.length > base.staff;
   if (step.id === "staff-hours") return saved("staff-saved");
   if (step.id === "category") return boot.categories.length > base.cats;
@@ -500,11 +547,11 @@ function checkTour() {
   if (!["go-firm", "go-staff", "go-services", "go-calendar", "go-dashboard"].every((id) => full.some((s) => s.id === id))) throw new Error("nav");
   if (chapterAt(full, full.findIndex((s) => s.id === "contact")) !== full.findIndex((s) => s.id === "go-staff")) throw new Error("chapter");
   if (chapterAt(full, full.length - 1) !== -1 || stepsFor("/app/zeiten").some((s) => s.nav)) throw new Error("chapter end");
-  if (stepsFor("/app/termine")[0]?.id !== "termine" || stepsFor("/app/abwesenheit")[0]?.id !== "abwesenheit") throw new Error("extra");
+  if (stepsFor("/app/termine")[0]?.id !== "termine" || stepsFor("/app/abwesenheit")[0]?.id !== "off-add" || stepsFor("/app/abwesenheit").length < 4) throw new Error("extra");
   if (stepsFor("/app/datenschutz").length) throw new Error("empty");
   const byId = (id: string) => [...STEPS, ...EXTRA].find((s) => s.id === id)!;
   if (!note(byId("cross"), "").includes("Schritt 3")) throw new Error("cross note");
-  if (!note(byId("termine"), "") || !note(byId("abwesenheit"), "")) throw new Error("extra note");
+  if (!note(byId("termine"), "") || !note(byId("off-add"), "")) throw new Error("extra note");
   if (!note(byId("drag"), "")) throw new Error("drag note");
   if (/doppelklick/i.test(note(byId("staff-hours"), "staff-shifts"))) throw new Error("stale shifts");
   if (countLabel(byId("dashboard"), 1, 1) !== "Dashboard") throw new Error("count single");
@@ -527,6 +574,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const loc = useLocation();
   const boot = useApi<Bootstrap>("/api/app/bootstrap");
   const list = useApi<{ bookings: Booking[] }>("/api/app/bookings");
+  const off = useApi<{ timeOff: unknown[] }>("/api/app/time-off");
+  const offCount = off?.timeOff.length ?? 0;
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(0);
@@ -577,7 +626,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const step = steps?.[i];
   const view = steps?.[shown];
   const rows = list?.bookings ?? [];
-  const freshNow = Boolean(step && boot && base.current && did(step, boot, rows, base.current, loc.pathname));
+  const freshNow = Boolean(step && boot && base.current && did(step, boot, rows, base.current, loc.pathname, offCount));
   const readyNow = freshNow || Boolean(step && boot && base.current && known(step, boot, base.current, loc.pathname));
   const ctx = useRef({ step, boot, i, path: loc.pathname, ready: readyNow, fresh: freshNow });
   ctx.current = { step, boot, i, path: loc.pathname, ready: readyNow, fresh: freshNow };
@@ -591,6 +640,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (steps || !boot || !list) return;
+    if (openedOn.current === "/app/abwesenheit" && !off) return;
     const picked = stepsFor(openedOn.current);
     if (!picked.length) {
       onClose();
@@ -601,10 +651,11 @@ export function Tour({ onClose }: { onClose: () => void }) {
       cats: boot.categories.length,
       svcs: boot.services.length,
       hours: boot.staffHours.length,
+      off: off?.timeOff.length ?? 0,
       ids: new Set(list.bookings.filter((b) => b.status !== "cancelled").map((b) => b.id)),
     };
     setSteps(picked);
-  }, [boot, list, steps, onClose]);
+  }, [boot, list, off, steps, onClose]);
 
   // DOM changes and typing re-render the card copy. Positions follow in the ticker below.
   useEffect(() => {
@@ -841,7 +892,8 @@ export function Tour({ onClose }: { onClose: () => void }) {
             // The old target only counts while it is still on screen. If the page scrolled it away, the ring must not follow it out of view.
             const oldRect = old?.isConnected ? rectOf(old) : null;
             const oldUsable = Boolean(oldRect && oldRect.y + oldRect.h / 2 > 0 && oldRect.y + oldRect.h / 2 < vh && oldRect.x + oldRect.w / 2 > 0 && oldRect.x + oldRect.w / 2 < vw);
-            if (rewind && (c.fresh || age < (quick ? 0 : 2000))) {
+            // After a save the form closes before the new data is there. The ring waits for it (up to 12 s) instead of flying back to the + button.
+            if (rewind && (c.fresh || age < (quick ? 0 : 2000) || (busy() && age < 12000))) {
               to = { x: p.x, y: p.y, w: p.w, h: p.h };
               held = true;
             } else if (rewind || (!oldUsable && age > (quick ? 0 : 120)) || age > (quick ? 0 : 450)) {

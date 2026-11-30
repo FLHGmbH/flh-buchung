@@ -84,6 +84,12 @@ function inflight<T>(path: string): Promise<T> {
   return p;
 }
 
+// True while an /api/app request (first load or the refresh after a save) is still running.
+export function busy() {
+  for (const k of wait.keys()) if (k.startsWith("/api/app")) return true;
+  return false;
+}
+
 function refresh(path: string) {
   const n = (gen.get(path) ?? 0) + 1;
   gen.set(path, n);

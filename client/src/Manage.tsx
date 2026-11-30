@@ -1883,7 +1883,7 @@ export function TimeOffPage() {
     <div className="page">
       <PageHead
         title="Abwesenheit"
-        aside={<button className="btn" type="button" onClick={() => { setErr(""); setHits(null); setOpen(true); }}>+ Abwesenheit</button>}
+        aside={<button className="btn" type="button" data-tour="add-timeoff" onClick={() => { setErr(""); setHits(null); setOpen(true); }}>+ Abwesenheit</button>}
       />
       <div className="card-table">
         <table className="table quiet">
@@ -1910,10 +1910,10 @@ export function TimeOffPage() {
       {open ? (
         <Modal title={hits ? "Termine übernehmen" : "Neue Abwesenheit"} wide={Boolean(hits?.length)} onClose={close}>
           {hits ? (
-            <form onSubmit={save}>
+            <form onSubmit={save} data-tour="off-hits">
               <p className="lead">{form.from.split("-").reverse().join(".")} – {form.to.split("-").reverse().join(".")}. {hits.length ? "Verschieb den Termin oder wähle, wer ihn übernimmt." : "Keine Termine in diesem Zeitraum."}</p>
               {hits.length ? (
-                <table className="table quiet">
+                <table className="table quiet" data-tour="off-moves">
                   <thead>
                     <tr>
                       <th>Gast</th>
@@ -1979,14 +1979,14 @@ export function TimeOffPage() {
               {err ? <p className="err" role="alert">{err}</p> : null}
               <div className="modal-foot">
                 <button type="button" className="btn outline" onClick={() => { setHits(null); setMore([]); setErr(""); }}>Zurück</button>
-                <button className={ready ? "btn" : "btn is-hold"} type="submit" disabled={pending || !ready}>Speichern</button>
+                <button className={ready ? "btn" : "btn is-hold"} type="submit" data-tour="off-save" disabled={pending || !ready}>Speichern</button>
               </div>
             </form>
           ) : (
-            <form onSubmit={look}>
+            <form onSubmit={look} data-tour="off-form">
               <label className="field">
                 <span>Mitarbeiter</span>
-                <select value={form.staffId} onChange={(e) => setForm({ ...form, staffId: e.target.value })} required>
+                <select data-tour="off-staff" value={form.staffId} onChange={(e) => setForm({ ...form, staffId: e.target.value })} required>
                   <option value="">Bitte wählen</option>
                   {boot.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
@@ -1994,11 +1994,11 @@ export function TimeOffPage() {
               <div className="fields-2">
                 <label className="field">
                   <span>Von</span>
-                  <input type="date" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} required />
+                  <input data-tour="off-from" type="date" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} required />
                 </label>
                 <label className="field">
                   <span>Bis</span>
-                  <input type="date" value={form.to} min={form.from || undefined} onChange={(e) => setForm({ ...form, to: e.target.value })} required />
+                  <input data-tour="off-to" type="date" value={form.to} min={form.from || undefined} onChange={(e) => setForm({ ...form, to: e.target.value })} required />
                 </label>
               </div>
               <label className="field">
@@ -2010,7 +2010,7 @@ export function TimeOffPage() {
               {err ? <p className="err" role="alert">{err}</p> : null}
               <div className="modal-foot">
                 <button type="button" className="btn outline" onClick={close}>Abbrechen</button>
-                <button className="btn" type="submit" disabled={pending}>{pending ? "Lädt…" : "Speichern"}</button>
+                <button className="btn" type="submit" data-tour="off-look" disabled={pending}>{pending ? "Lädt…" : "Speichern"}</button>
               </div>
             </form>
           )}
