@@ -175,6 +175,22 @@ function daySpan(startIso: string, endIso: string, day: string, tz: string): Spa
   return { start, end };
 }
 
+function closedSpans(day: string, hours: { weekday: number; startHm: string; endHm: string }[], from: number, to: number) {
+  if (!hours.length || to <= from) return [];
+  const wd = weekdayIndex(day) + 1;
+  const open = mergeSpans(hours.filter((h) => h.weekday === wd).map((h) => ({ start: hmMin(h.startHm), end: hmMin(h.endHm) })));
+  const out: Span[] = [];
+  let cursor = from;
+  for (const w of open) {
+    const start = Math.max(w.start, from);
+    const end = Math.min(w.end, to);
+    if (start > cursor) out.push({ start: cursor, end: Math.min(start, to) });
+    if (end > cursor) cursor = end;
+  }
+  if (cursor < to) out.push({ start: cursor, end: to });
+  return out;
+}
+
 function fits(mins: number, dur: number, buf: number, open: Span[], busy: Span[], apply = 0, process = 0) {
   const end = mins + dur;
   if (!open.some((w) => mins >= w.start && end <= w.end)) return false;
@@ -209,6 +225,9 @@ function checkLanes() {
   const closed = shadeBlocks(480, 1200, (t) => !fits(t, 45, 0, [{ start: 540, end: 1080 }], []));
   const hit = shadeBlocks(600, 780, (t) => !fits(t, 45, 0, [{ start: 0, end: 1440 }], [{ start: 660, end: 705 }]));
   if (closed.length !== 2 || closed[0].end !== 540 || closed[1].start !== 1050 || hit.length !== 1 || hit[0].start !== 630 || hit[0].end !== 705) throw new Error("shade");
+  const shut = closedSpans("2026-10-05", [{ weekday: 1, startHm: "09:00", endHm: "18:00" }], 480, 1200);
+  const off = closedSpans("2026-10-05", [{ weekday: 2, startHm: "09:00", endHm: "18:00" }], 480, 1200);
+  if (shut.length !== 2 || shut[0].end !== 540 || shut[1].start !== 1080 || off.length !== 1 || off[0].start !== 480 || closedSpans("2026-10-05", [], 480, 1200).length) throw new Error("closed");
   const cut = daySpan("2026-10-07T09:00:00.000Z", "2026-10-07T09:45:00.000Z", "2026-10-07", "Europe/Berlin");
   const midn = daySpan("2026-10-07T21:00:00.000Z", "2026-10-07T22:00:00.000Z", "2026-10-07", "Europe/Berlin");
   if (!cut || cut.start !== 660 || cut.end !== 705 || !midn || midn.start !== 1380 || midn.end !== 1440) throw new Error("span");
@@ -585,6 +604,9 @@ export function CalendarPage() {
                 const shades = moving ? shadeBlocks(first * 60, (first + rows.length) * 60, blocked(moving, d)) : [];
                 return (
                   <div className="day-col" data-day={d} key={d}>
+                    {closedSpans(d, boot.hours, first * 60, (first + rows.length) * 60).map((s) => (
+                      <div key={`zu-${s.start}`} className="closed-shade" style={{ top: ((s.start - first * 60) / 60) * row, height: ((s.end - s.start) / 60) * row }} />
+                    ))}
                     {shades.map((s) => (
                       <div key={s.start} className="drag-shade" style={{ top: ((s.start - first * 60) / 60) * row, height: ((s.end - s.start) / 60) * row }} />
                     ))}

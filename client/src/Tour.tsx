@@ -4,114 +4,141 @@ import { useLocation } from "react-router-dom";
 import { useApi, type Booking, type Bootstrap } from "./api";
 import { gsap, reduced } from "./motion";
 
-type Step = { id: string; path: string; title: string; why: string; text: string; free?: boolean; nav?: string };
+type Step = { id: string; part: string; path: string; title: string; why: string; text: string; free?: boolean; nav?: string };
 type Rect = { x: number; y: number; w: number; h: number };
 type Base = { staff: number; cats: number; svcs: number; ids: Set<string> };
 
 const STEPS: Step[] = [
   {
-    id: "intro", path: "", free: true,
+    id: "intro", part: "start", path: "", free: true,
     title: "Hallo und herzlich willkommen!",
-    why: "Wir richten jetzt gemeinsam alles ein, damit Gäste bei dir buchen können: Mitarbeiter, Kategorie, Leistung, dein erster Termin und dein Unternehmen. Die Seiten wechselst du selbst.",
+    why: "Wir fangen beim Unternehmen an: Kontakt, Öffnungszeiten und der Text deiner Mails. Danach Mitarbeiter, Leistungen und dein erster Termin. Die Seiten wechselst du selbst.",
     text: "Du legst alles selbst an und klickst die Seiten in der Leiste selbst an. Klick auf Los geht's.",
   },
   {
-    id: "go-staff", path: "/app/mitarbeiter", nav: "nav-staff",
-    title: "Zu den Mitarbeitern",
-    why: "Zuerst brauchst du eine Person, der Termine gehören.",
-    text: "Klick in der Seitenleiste auf Mitarbeiter.",
-  },
-  {
-    id: "staff", path: "/app/mitarbeiter",
-    title: "Mitarbeiter anlegen",
-    why: "Jeder Termin gehört einer Person. Ohne Mitarbeiter kann niemand gebucht werden.",
-    text: "Klick auf + Mitarbeiter und lege dich oder dein Team an.",
-  },
-  {
-    id: "staff-hours", path: "/app/mitarbeiter",
-    title: "Arbeitszeiten",
-    why: "Eigene Arbeitszeiten legen fest, wann diese Person gebucht werden kann. Aktiv schaltet sie im Kalender und in der Online-Buchung frei.",
-    text: "Klick auf das Zahnrad, leg die Zeiten an und speichere.",
-  },
-  {
-    id: "go-services", path: "/app/leistungen", nav: "nav-services",
-    title: "Zu den Leistungen",
-    why: "Kategorien und Leistungen liegen auf einer eigenen Seite.",
-    text: "Klick in der Seitenleiste auf Leistungen.",
-  },
-  {
-    id: "category", path: "/app/leistungen",
-    title: "Kategorie anlegen",
-    why: "Kategorien wie Haarschnitt oder Farbe sortieren deine Leistungen. Gäste wählen auf der Buchungsseite zuerst die Kategorie.",
-    text: "Klick auf + Kategorie und lege deine erste an.",
-  },
-  {
-    id: "service", path: "/app/leistungen",
-    title: "Leistung anlegen",
-    why: "Eine Leistung bestimmt Dauer, Preis und wer sie machen darf. Daraus berechnet das System die freien Zeiten.",
-    text: "Klick auf + Leistung und lege deine erste an.",
-  },
-  {
-    id: "cross", path: "/app/leistungen",
-    title: "Zusammen buchbar",
-    why: "Das ist Cross-Selling. Sobald mehrere Leistungen da sind, wählst du hier welche dazu passen.",
-    text: "Im letzten Schritt der Leistung. Der Gast kann sie im Buchungsfenster dazubuchen.",
-  },
-  {
-    id: "go-calendar", path: "/app", nav: "nav-calendar",
-    title: "Zum Kalender",
-    why: "Den ersten Termin legst du im Kalender an.",
-    text: "Klick in der Seitenleiste auf Kalender.",
-  },
-  {
-    id: "booking", path: "/app",
-    title: "Ersten Termin anlegen",
-    why: "So siehst du, wie ein Termin im Kalender landet. Gäste buchen später genauso über deine Buchungsseite.",
-    text: "Klick auf + Neuer Termin und lege einen Termin an.",
-  },
-  {
-    id: "drag", path: "/app",
-    title: "Termin verschieben",
-    why: "Einen bestehenden Termin ziehst du mit der Maus auf eine andere Uhrzeit oder einen anderen Tag.",
-    text: "In der Wochen- oder Tagesansicht fasst du den Termin an und ziehst ihn an die neue Stelle. Danach Weiter.",
-  },
-  {
-    id: "go-firm", path: "/app/zeiten", nav: "nav-firm",
+    id: "go-firm", part: "firm", path: "/app/zeiten", nav: "nav-firm",
     title: "Zum Unternehmen",
     why: "Kontaktdaten, Öffnungszeiten und der Text deiner Mails liegen hier.",
     text: "Klick in der Seitenleiste auf Unternehmen.",
   },
   {
-    id: "contact", path: "/app/zeiten",
+    id: "contact", part: "firm", path: "/app/zeiten",
     title: "Kontakt",
     why: "Adresse, Telefon, E-Mail und Homepage sieht der Gast im Buchungsfenster und auf der Absagen-Seite.",
     text: "Trag deine Daten ein und speichere.",
   },
   {
-    id: "hours", path: "/app/zeiten",
+    id: "hours", part: "firm", path: "/app/zeiten",
     title: "Öffnungszeiten",
     why: "Gäste können nur buchen, solange der Salon offen ist. Ein Tag ohne Haken ist geschlossen.",
     text: "Prüf die Tage und Uhrzeiten und speichere.",
   },
   {
-    id: "mail", path: "/app/zeiten",
+    id: "mail", part: "firm", path: "/app/zeiten",
     title: "E-Mail",
     why: "Dieser Text steht am Ende jeder Mail an deine Gäste.",
     text: "Klapp E-Mail auf, schreib den Text und speichere.",
   },
   {
-    id: "go-dashboard", path: "/app/dashboard", nav: "nav-dashboard",
+    id: "go-staff", part: "staff", path: "/app/mitarbeiter", nav: "nav-staff",
+    title: "Zu den Mitarbeitern",
+    why: "Danach brauchst du eine Person, der Termine gehören.",
+    text: "Klick in der Seitenleiste auf Mitarbeiter.",
+  },
+  {
+    id: "staff", part: "staff", path: "/app/mitarbeiter",
+    title: "Mitarbeiter anlegen",
+    why: "Jeder Termin gehört einer Person. Ohne Mitarbeiter kann niemand gebucht werden.",
+    text: "Klick auf + Mitarbeiter und lege dich oder dein Team an.",
+  },
+  {
+    id: "staff-hours", part: "staff", path: "/app/mitarbeiter",
+    title: "Arbeitszeiten",
+    why: "Eigene Arbeitszeiten legen fest, wann diese Person gebucht werden kann. Aktiv schaltet sie im Kalender und in der Online-Buchung frei.",
+    text: "Klick auf das Zahnrad, leg die Zeiten an und speichere.",
+  },
+  {
+    id: "go-services", part: "services", path: "/app/leistungen", nav: "nav-services",
+    title: "Zu den Leistungen",
+    why: "Kategorien und Leistungen liegen auf einer eigenen Seite.",
+    text: "Klick in der Seitenleiste auf Leistungen.",
+  },
+  {
+    id: "category", part: "services", path: "/app/leistungen",
+    title: "Kategorie anlegen",
+    why: "Kategorien wie Haarschnitt oder Farbe sortieren deine Leistungen. Gäste wählen auf der Buchungsseite zuerst die Kategorie.",
+    text: "Klick auf + Kategorie und lege deine erste an.",
+  },
+  {
+    id: "service", part: "services", path: "/app/leistungen",
+    title: "Leistung anlegen",
+    why: "Eine Leistung bestimmt Dauer, Preis und wer sie machen darf. Daraus berechnet das System die freien Zeiten.",
+    text: "Klick auf + Leistung und lege deine erste an.",
+  },
+  {
+    id: "cross", part: "services", path: "/app/leistungen",
+    title: "Zusammen buchbar",
+    why: "Das ist Cross-Selling. Sobald mehrere Leistungen da sind, wählst du hier welche dazu passen.",
+    text: "Im letzten Schritt der Leistung. Der Gast kann sie im Buchungsfenster dazubuchen.",
+  },
+  {
+    id: "go-calendar", part: "calendar", path: "/app", nav: "nav-calendar",
+    title: "Zum Kalender",
+    why: "Den ersten Termin legst du im Kalender an.",
+    text: "Klick in der Seitenleiste auf Kalender.",
+  },
+  {
+    id: "booking", part: "calendar", path: "/app",
+    title: "Ersten Termin anlegen",
+    why: "So siehst du, wie ein Termin im Kalender landet. Gäste buchen später genauso über deine Buchungsseite.",
+    text: "Klick auf + Neuer Termin und lege einen Termin an.",
+  },
+  {
+    id: "drag", part: "calendar", path: "/app",
+    title: "Termin verschieben",
+    why: "Einen bestehenden Termin ziehst du mit der Maus auf eine andere Uhrzeit oder einen anderen Tag.",
+    text: "In der Wochen- oder Tagesansicht fasst du den Termin an und ziehst ihn an die neue Stelle. Danach Weiter.",
+  },
+  {
+    id: "go-dashboard", part: "dash", path: "/app/dashboard", nav: "nav-dashboard",
     title: "Zum Dashboard",
     why: "Zum Schluss siehst du die Übersicht deines Salons.",
     text: "Klick in der Seitenleiste auf Dashboard.",
   },
   {
-    id: "dashboard", path: "/app/dashboard",
+    id: "dashboard", part: "dash", path: "/app/dashboard",
     title: "Dashboard",
     why: "Hier siehst du auf einen Blick, wie dein Salon läuft.",
     text: "Umgesetzt, daneben der mögliche Buchungswert, Termine, Kunden und woher die Buchungen kommen. Mit Fertig schließt du den Rundgang.",
   },
 ];
+
+function stepsFor(path: string) {
+  if (path === "/app/dashboard") return STEPS;
+  return STEPS.filter((s) => s.path === path && !s.nav);
+}
+
+function skipTo(list: Step[], index: number, full: boolean) {
+  if (!full) return index + 1 < list.length ? index + 1 : -1;
+  const part = list[index]?.part;
+  if (!part) return -1;
+  const at = list.findIndex((s, n) => n > index && s.part !== part);
+  return at;
+}
+
+function checkTour() {
+  const firm = stepsFor("/app/zeiten").map((s) => s.id).join(",");
+  const staff = stepsFor("/app/mitarbeiter").map((s) => s.id).join(",");
+  const full = stepsFor("/app/dashboard");
+  const fromContact = skipTo(full, full.findIndex((s) => s.id === "contact"), true);
+  const fromWelcome = skipTo(full, 0, true);
+  if (firm !== "contact,hours,mail" || staff !== "staff,staff-hours") throw new Error("page");
+  if (full[0]?.id !== "intro" || full[1]?.id !== "go-firm") throw new Error("order");
+  if (full[fromContact]?.part !== "staff" || full[fromWelcome]?.part !== "firm") throw new Error("skip");
+  if (skipTo(stepsFor("/app/zeiten"), 0, false) !== 1 || skipTo(stepsFor("/app"), 1, false) !== -1) throw new Error("skip page");
+  if (stepsFor("/app/termine").length || stepsFor("/app/abwesenheit").length) throw new Error("empty");
+}
+checkTour();
 
 function qs(name: string) {
   return document.querySelector<HTMLElement>(`[data-tour="${name}"]`);
@@ -337,6 +364,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
   const unready = useRef(false);
   const jump = useRef(false);
   const entered = useRef(false);
+  const openedOn = useRef(loc.pathname);
 
   const step = steps?.[i];
   const view = steps?.[shown];
@@ -353,14 +381,19 @@ export function Tour({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     if (steps || !boot || !list) return;
+    const picked = stepsFor(openedOn.current);
+    if (!picked.length) {
+      onClose();
+      return;
+    }
     base.current = {
       staff: boot.staff.length,
       cats: boot.categories.length,
       svcs: boot.services.length,
       ids: new Set(list.bookings.map((b) => b.id)),
     };
-    setSteps(STEPS);
-  }, [boot, list, steps]);
+    setSteps(picked);
+  }, [boot, list, steps, onClose]);
 
   // DOM changes and typing re-render the card copy. Positions follow in the ticker below.
   useEffect(() => {
@@ -611,7 +644,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
 
   // Done: a short green beat, then the tour moves on by itself.
   useEffect(() => {
-    if (!ready || !step || step.id === "dashboard" || step.id === "drag" || step.free || !unready.current || jump.current) return;
+    if (!ready || !step || !steps || i >= steps.length - 1 || step.id === "drag" || step.free || !unready.current || jump.current) return;
     const ring = ringRef.current;
     jump.current = true;
     ring?.classList.add("is-ok");
@@ -623,7 +656,7 @@ export function Tour({ onClose }: { onClose: () => void }) {
       call.kill();
       ring?.classList.remove("is-ok");
     };
-  }, [ready, step]);
+  }, [ready, step, i, steps]);
 
   useEffect(() => {
     if (ready && nextRef.current && !reduced() && step?.id !== "dashboard") {
@@ -655,10 +688,19 @@ export function Tour({ onClose }: { onClose: () => void }) {
 
   if (!step || !view || !boot || !base.current) return null;
   const last = i === steps!.length - 1;
+  const full = steps![0]?.id === "intro";
+  const skipAt = skipTo(steps!, i, full);
+  const counted = steps!.filter((s) => !s.free).length;
+  const here = steps!.slice(0, shown + 1).filter((s) => !s.free).length;
   const goOn = () => {
     if (jump.current) return;
     jump.current = true;
     setI((n) => n + 1);
+  };
+  const skip = () => {
+    if (jump.current || skipAt < 0) return;
+    jump.current = true;
+    setI(skipAt);
   };
   return createPortal(
     <>
@@ -680,15 +722,16 @@ export function Tour({ onClose }: { onClose: () => void }) {
         <div ref={dotsRef} className="tour-dots" aria-hidden="true">
           {steps!.map((x, n) => <span key={x.id} className={n < i ? "is-done" : n === i ? "is-on" : ""} />)}
         </div>
-        <p id="tour-count" className="tour-count tour-swap">{shown === 0 ? "Willkommen" : `Schritt ${shown} von ${steps!.length - 1}`}</p>
+        <p id="tour-count" className="tour-count tour-swap">{view.free ? "Willkommen" : `Schritt ${here} von ${counted}`}</p>
         <p className="tour-title tour-swap">{view.title}</p>
         <p className="tour-why tour-swap">{view.why}</p>
         <p className="tour-text tour-swap">{hint}</p>
         <div className="tour-actions tour-swap">
           <button type="button" className="btn outline" disabled={i === 0} onClick={() => setI((n) => Math.max(0, n - 1))}>Zurück</button>
-          <button type="button" className="btn outline" onClick={onClose}>Überspringen</button>
+          <button type="button" className="btn outline" disabled={skipAt < 0} onClick={skip}>Überspringen</button>
+          <button type="button" className="btn outline" onClick={onClose}>Beenden</button>
           <button ref={nextRef} type="button" className="btn" disabled={!ready} onClick={() => (last ? onClose() : goOn())}>
-            {last ? "Fertig" : i === 0 ? "Los geht's" : "Weiter"}
+            {last ? "Fertig" : step.free ? "Los geht's" : "Weiter"}
           </button>
         </div>
       </div>
