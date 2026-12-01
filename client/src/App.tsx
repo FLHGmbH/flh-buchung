@@ -7,7 +7,7 @@ import { CalendarPage } from "./Calendar";
 import { DashboardPage } from "./Dashboard";
 import { BookingsPage, HoursPage, ServicesPage, StaffPage, TimeOffPage } from "./Manage";
 import { LegalPage, LoginPage, ResetPage } from "./Login";
-import { GuestPrivacyPage } from "./privacy";
+import { GuestPrivacyPage, PublicPrivacyPage } from "./privacy";
 import { Shell } from "./Shell";
 
 export function App() {
@@ -45,7 +45,8 @@ export function App() {
     <Routes>
       <Route path="/reset" element={<ResetPage />} />
       <Route path="/agb" element={<LegalPage kind="agb" />} />
-      <Route path="/datenschutz" element={<LegalPage kind="privacy" />} />
+      <Route path="/datenschutz" element={<PublicPrivacyPage />} />
+      <Route path="/datenschutz-betriebe" element={<LegalPage kind="privacy" />} />
       <Route path="/login" element={!known ? null : actor ? <Home actor={actor} /> : <LoginPage onLogin={(a) => { setActor(a); api.prefetch(a.role === "tenant_admin" ? "/app" : "/admin"); }} />} />
       <Route
         element={

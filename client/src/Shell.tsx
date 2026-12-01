@@ -162,7 +162,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
     gsap.from("a, .who, .tour-launch, .ghost", { x: -10, opacity: 0, duration: 0.4, stagger: 0.045, ease: "power3.out" });
   }, { scope: side });
   const mobile = kd && narrow;
-  const moreOn = ["/app/mitarbeiter", "/app/abwesenheit", "/app/leistungen", "/app/zeiten", "/datenschutz"].some((p) => loc.pathname.startsWith(p));
+  const moreOn = ["/app/mitarbeiter", "/app/abwesenheit", "/app/leistungen", "/app/zeiten", "/datenschutz-betriebe"].some((p) => loc.pathname.startsWith(p));
   const onDash = loc.pathname === "/app/dashboard";
   const tourTitle = onDash ? "Kompletten Rundgang starten" : "Hilfe für diese Seite";
   const startTour = () => {
@@ -228,7 +228,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
             <span>Rundgang</span>
           </button>
         ) : null}
-        {kd ? <NavLink className="legal-side" to="/datenschutz">Datenschutz</NavLink> : null}
+        {kd ? <NavLink className="legal-side" to="/datenschutz-betriebe">Datenschutz</NavLink> : null}
         <button className="ghost" type="button" onClick={onLogout} aria-label="Abmelden">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -283,7 +283,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
                 </nav>
                 <div className="more-foot">
                   <button type="button" onClick={startTour}>Rundgang</button>
-                  <NavLink to="/datenschutz">Datenschutz</NavLink>
+                  <NavLink to="/datenschutz-betriebe">Datenschutz</NavLink>
                   <button type="button" onClick={onLogout}>Abmelden</button>
                 </div>
               </div>

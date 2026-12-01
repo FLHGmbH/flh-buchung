@@ -119,25 +119,30 @@ function Ph({ children }: { children: ReactNode }) {
   return <mark className="ph">[Platzhalter: {children}]</mark>;
 }
 
-export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
-  const name = tenant.name;
-  const address = tenant.address?.trim().replace(/\s*\n+\s*/g, ", ") ?? "";
-  const email = tenant.email?.trim() ?? "";
-  const phone = tenant.phone?.trim() ?? "";
-  const site = tenant.website?.trim() ?? "";
+export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
+  const general = !tenant;
+  const name = tenant?.name ?? "";
+  const address = tenant?.address?.trim().replace(/\s*\n+\s*/g, ", ") ?? "";
+  const email = tenant?.email?.trim() ?? "";
+  const phone = tenant?.phone?.trim() ?? "";
+  const site = tenant?.website?.trim() ?? "";
   const siteHref = site && /^https?:\/\//i.test(site) ? site : site ? `https://${site}` : "";
   return (
     <>
       <p>
-        Diese Hinweise gelten für Sie als Gast, wenn Sie bei {name} in diesem Fenster einen Termin buchen, verschieben oder absagen.
-        Die Erklärung des Software-Kontos des Betriebs ist eine andere Seite und betrifft Sie nicht.
+        {general
+          ? "Diese Hinweise gelten für Sie als Gast, wenn Sie bei einem Betrieb in dessen Buchungsfenster einen Termin buchen, verschieben oder absagen. Das ist die allgemeine Fassung. In Ihrem Buchungsfenster finden Sie über „Datenschutz“ dieselbe Erklärung mit Name und Kontaktdaten Ihres Betriebs."
+          : `Diese Hinweise gelten für Sie als Gast, wenn Sie bei ${name} in diesem Fenster einen Termin buchen, verschieben oder absagen.`}
+        {" "}Die Erklärung des Software-Kontos des Betriebs ist eine andere Seite und betrifft Sie nicht.
         Was die Website des Betriebs außerhalb dieses Fensters verarbeitet, etwa eigene Statistik, steht in deren eigener Datenschutzerklärung.
       </p>
 
       <h2>1. Verantwortlicher</h2>
       <p>
-        Verantwortlich für Ihre Termindaten ist {name} (im Folgenden „der Betrieb“).
-        {address || email || phone ? (
+        {general
+          ? "Verantwortlich für Ihre Termindaten ist der Betrieb, bei dem Sie den Termin buchen (im Folgenden „der Betrieb“). Name und Kontaktdaten des Betriebs stehen in der Erklärung in Ihrem Buchungsfenster (Link „Datenschutz“) und im Impressum seiner Website. Sie erreichen den Betrieb außerdem über die FLH GmbH (nächster Absatz)."
+          : `Verantwortlich für Ihre Termindaten ist ${name} (im Folgenden „der Betrieb“).`}
+        {general ? null : address || email || phone ? (
           <>
             {" "}Kontakt:{" "}
             {[address, email ? `E-Mail ${email}` : "", phone ? `Telefon ${phone}` : ""].filter(Boolean).join(", ")}.
@@ -363,6 +368,24 @@ export function GuestPrivacyPage() {
           </div>
         )}
         <p><Link to={`/b/${slug}`}>Zurück zur Buchung</Link></p>
+      </article>
+    </div>
+  );
+}
+
+// /datenschutz: die allgemeine Fassung für Gäste. Die Fassung mit den Daten eines Betriebs liegt unter /b/{slug}/datenschutz.
+export function PublicPrivacyPage() {
+  useEffect(() => {
+    const prev = document.title;
+    document.title = "Datenschutzerklärung für Gäste";
+    return () => { document.title = prev; };
+  }, []);
+  return (
+    <div className="book-page">
+      <article className="book legal-doc">
+        <h1>Datenschutzerklärung</h1>
+        <GuestPrivacy tenant={null} />
+        <p><Link to="/datenschutz-betriebe">Datenschutzerklärung für Betriebe (Mandantenkonto)</Link></p>
       </article>
     </div>
   );

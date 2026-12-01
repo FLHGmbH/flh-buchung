@@ -101,7 +101,7 @@ export function LoginPage({ onLogin }: { onLogin: (a: Actor) => void }) {
         >
           {forgot ? "Zurück zur Anmeldung" : "Passwort vergessen"}
         </button>
-        <p className="fine"><Link to="/datenschutz">Datenschutzerklärung</Link></p>
+        <p className="fine"><Link to="/datenschutz-betriebe">Datenschutzerklärung</Link></p>
       </form>
     </div>
   );
@@ -214,7 +214,7 @@ export function ResetPage() {
           </span>
         </label>
         <p className="fine">
-          Hinweise zu deinen Kontodaten stehen in der <Link to="/datenschutz">Datenschutzerklärung</Link>.
+          Hinweise zu deinen Kontodaten stehen in der <Link to="/datenschutz-betriebe">Datenschutzerklärung</Link>.
         </p>
         <button className={agree ? "btn" : "btn is-hold"} disabled={pending || !agree}>{pending ? "Speichern…" : "Passwort speichern"}</button>
       </form>
@@ -243,7 +243,7 @@ export function LegalPage({ kind }: { kind: "agb" | "privacy" }) {
           <MandantPrivacy />
         )}
         <p>
-          <Link to={agb ? "/datenschutz" : "/agb"}>{agb ? "Zur Datenschutzerklärung" : "Zu den AGB"}</Link>
+          <Link to={agb ? "/datenschutz-betriebe" : "/agb"}>{agb ? "Zur Datenschutzerklärung" : "Zu den AGB"}</Link>
         </p>
         {storedToken() ? (
           <p>

@@ -7,7 +7,7 @@ import { seedIfEmpty } from "./seed.ts";
 export const app = new Hono();
 
 const devUi = [...process.argv, ...process.execArgv].some((a) => a.includes("tsx")) || (process.env.npm_lifecycle_event ?? "").startsWith("dev");
-const devPage = /^\/(?:app(?:\/(?:dashboard|termine|mitarbeiter|abwesenheit|sperren|leistungen|zeiten))?|admin(?:\/(?:dashboard|neu|[0-9a-f-]{36}))?|login|reset|agb|datenschutz|b\/[^/]+(?:\/datenschutz)?)\/?$/;
+const devPage = /^\/(?:app(?:\/(?:dashboard|termine|mitarbeiter|abwesenheit|sperren|leistungen|zeiten))?|admin(?:\/(?:dashboard|neu|[0-9a-f-]{36}))?|login|reset|agb|datenschutz|datenschutz-betriebe|b\/[^/]+(?:\/datenschutz)?)\/?$/;
 
 let boot: Promise<void> | null = null;
 function ready() {
