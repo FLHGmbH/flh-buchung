@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { api, useApi, useFresh, type Booking, type Bootstrap, type WeekPayload } from "./api";
 import { useNarrow } from "./narrow";
-import { BookingModal, coverService, firstOpen, PageHead, Skel, staffColor, staffTone } from "./ui";
+import { BookingModal, ContactNotice, coverService, firstOpen, PageHead, Skel, staffColor, staffTone } from "./ui";
 
 const START = 8;
 const END = 20;
@@ -528,6 +528,7 @@ export function CalendarPage() {
           )
         }
       />
+      <ContactNotice />
       {emptyStaff ? (
         <div className="empty">Noch keine Mitarbeiter. Lege unter Mitarbeiter Personen an, sonst bleibt das Raster leer.</div>
       ) : (

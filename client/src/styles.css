@@ -2873,3 +2873,12 @@ body:has(.book-fit) #root {
 @media (min-width: 52.01rem) {
   .page.wide:has(.cal-wrap) { padding-bottom: 1.25rem; }
 }
+
+/* Stelle in einem Rechtstext, die noch eine Tatsache braucht */
+.ph { background: #fff3a8; color: #5a4400; padding: 0 0.25em; border-radius: 0.2em; font-weight: 600; }
+
+/* Löschen von Gästedaten und Hinweis auf fehlende Kontaktangaben */
+.erase-link { display: block; margin: 0.9rem 0 0; font-size: 0.85rem; color: var(--danger); }
+.contact-notice { margin: 0 0 1rem; }
+.contact-notice p { margin: 0; }
+.contact-notice a { font-weight: 700; }

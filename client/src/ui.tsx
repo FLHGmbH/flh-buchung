@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { api, type Booking, type Service, type ServiceCategory, type Staff, type StaffShift } from "./api";
+import { Link } from "react-router-dom";
+import { api, useApi, type Bootstrap, type Booking, type Service, type ServiceCategory, type Staff, type StaffShift } from "./api";
 import { busySpans, spansHit } from "../../server/slots.ts";
 import { gsap, reduced, useGSAP } from "./motion";
 import { useNarrow } from "./narrow";
@@ -310,6 +311,26 @@ function clock(iso: string, tz: string) {
   return { date, time: `${hh}:${mm}` };
 }
 
+export function isErasedGuest(b: { guestName: string; guestEmail: string; guestPhone: string; note: string }) {
+  return b.guestName === "Gelöscht" && !b.guestEmail && !b.guestPhone && !b.note;
+}
+
+// Die Datenschutzerklärung für Gäste nennt den Betrieb als Verantwortlichen. Ohne Anschrift und E-Mail fehlt diese Angabe (Art. 13 Abs. 1 lit. a DSGVO).
+export function ContactNotice() {
+  const boot = useApi<Bootstrap>("/api/app/bootstrap");
+  if (!boot) return null;
+  const { address, contactEmail } = boot.tenant;
+  if ((address ?? "").trim() && (contactEmail ?? "").trim()) return null;
+  return (
+    <div className="hint contact-notice" role="note">
+      <p>
+        Für die Datenschutzerklärung deiner Gäste fehlen Anschrift und E-Mail-Adresse. Ohne sie steht dort nicht, wer verantwortlich ist.
+        Trag sie unter <Link to="/app/zeiten">Unternehmen › Kontakt</Link> ein.
+      </p>
+    </div>
+  );
+}
+
 export function BookingModal({
   staff,
   services,
@@ -351,6 +372,7 @@ export function BookingModal({
   const [pending, setPending] = useState(false);
   const [askMiss, setAskMiss] = useState(false);
   const [askDrop, setAskDrop] = useState(false);
+  const [askErase, setAskErase] = useState(false);
   const [extras, setExtras] = useState<{ key: number; serviceId: string; staffId: string }[]>([]);
   const svc = services.find((s) => s.id === form.serviceId);
   const linked = staff.filter((s) => s.active && svc?.staffIds.includes(s.id));
@@ -453,6 +475,21 @@ export function BookingModal({
     } catch (ex) {
       setAskDrop(false);
       setErr(ex instanceof Error ? ex.message : "Termin konnte nicht storniert werden.");
+      setPending(false);
+    }
+  }
+
+  async function eraseGuestData() {
+    if (!booking) return;
+    setErr("");
+    setPending(true);
+    try {
+      await api.eraseGuest(booking.id);
+      setAskErase(false);
+      onSaved();
+    } catch (ex) {
+      setAskErase(false);
+      setErr(ex instanceof Error ? ex.message : "Daten konnten nicht gelöscht werden.");
       setPending(false);
     }
   }
@@ -629,6 +666,9 @@ export function BookingModal({
             </>
           ) : null}
         </fieldset>
+        {booking && !isErasedGuest(booking) ? (
+          <button type="button" className="linkish erase-link" disabled={pending} onClick={() => setAskErase(true)}>Daten dieses Gastes löschen …</button>
+        ) : null}
         <div className={"modal-foot term-foot" + (gone ? "" : " is-split") + (booking && !gone && !missed ? " is-trio" : "")}>
           {booking && missed ? (
             <button type="button" className="btn outline" disabled={pending} onClick={() => markMissed(false)}>Doch gekommen</button>
@@ -654,6 +694,19 @@ export function BookingModal({
         <div className="modal-foot is-split">
           <button type="button" className="btn outline" disabled={pending} onClick={() => setAskMiss(false)}>Abbrechen</button>
           <button type="button" className="btn amber" disabled={pending} onClick={() => markMissed(true)}>{pending ? "Speichern…" : "Nicht erschienen"}</button>
+        </div>
+      </Modal>
+    ) : null}
+    {askErase && booking ? (
+      <Modal title="Daten des Gastes löschen" onClose={() => { if (!pending) setAskErase(false); }}>
+        <p className="ask-copy">Alle Daten von {guest} bei diesem Betrieb löschen?</p>
+        <p className="ask-note">
+          Name, E-Mail, Telefonnummer und Notiz aller Termine dieses Gastes (gleiche E-Mail-Adresse oder Telefonnummer) werden unwiderruflich entfernt.
+          Die Termine bleiben ohne Namen in der Auswertung. Kommende Termine müssen vorher storniert sein.
+        </p>
+        <div className="modal-foot is-split">
+          <button type="button" className="btn outline" disabled={pending} onClick={() => setAskErase(false)}>Abbrechen</button>
+          <button type="button" className="btn danger" disabled={pending} onClick={eraseGuestData}>{pending ? "Löschen…" : "Endgültig löschen"}</button>
         </div>
       </Modal>
     ) : null}

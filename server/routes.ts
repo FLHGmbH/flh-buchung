@@ -5,8 +5,9 @@ import { and, desc, eq, gt, gte, inArray, lt, lte, ne, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { DateTime } from "luxon";
 import { altchaOk, altchaReady, newChallenge } from "./altcha.ts";
-import { actorFrom, actorFromEmail, actorFromUserId, createSession, destroySession, dropUserSessions, ensurePlatformAdmin, hashPassword, sbEnsureUser, sbPassword, sbRecoveryLink, sbSetPassword, sbUser, verifyLogin, verifyPassword, type Actor } from "./auth.ts";
+import { actorFrom, actorFromEmail, actorFromUserId, createSession, destroySession, dropUserSessions, ensurePlatformAdmin, hashPassword, sbDeleteUser, sbEnsureUser, sbPassword, sbRecoveryLink, sbSetPassword, sbUser, verifyLogin, verifyPassword, type Actor } from "./auth.ts";
 import { db } from "./db.ts";
+import { cutoffs, eraseGuest, runRetention } from "./retention.ts";
 import { brandHex } from "./brand.ts";
 import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hoursWithin, inIntRange, limited, logoKind, passwordOk, priceQuote, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking } from "./google.ts";
@@ -502,6 +503,60 @@ api.get("/admin/tenants/:id", async (c) => {
     console.error(e);
     return c.json({ error: "Mandant konnte nicht geladen werden." }, 500);
   }
+});
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Vertragsende, Schritt 1: alle Daten des Betriebs als Datei für den Betrieb (Art. 20 DSGVO, Art. 28 Abs. 3 lit. g).
+api.get("/admin/tenants/:id/export", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ error: "Nicht gefunden." }, 404);
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, id)).limit(1);
+  if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
+  const of = <T extends { tenantId: unknown }>(t: T) => db.select().from(t as never).where(eq((t as unknown as { tenantId: never }).tenantId, id as never)) as unknown as Promise<unknown[]>;
+  const [staffRows, cats, svcs, hours, sHours, off, books] = await Promise.all([
+    of(staff), of(serviceCategories), of(services), of(openingHours), of(staffHours), of(timeOff), of(bookings),
+  ]);
+  const out = {
+    erstelltAm: new Date().toISOString(),
+    betrieb: { name: tenant.name, slug: tenant.slug, zeitzone: tenant.timezone, anschrift: tenant.address, telefon: tenant.phone, email: tenant.contactEmail, website: tenant.website },
+    mitarbeiter: staffRows,
+    kategorien: cats,
+    leistungen: svcs,
+    oeffnungszeiten: hours,
+    arbeitszeiten: sHours,
+    abwesenheiten: off,
+    termine: (books as Record<string, unknown>[]).map(({ pinHash: _p, cancelToken: _t, googleEventId: _g, googleDirty: _d, ...rest }) => rest),
+  };
+  return new Response(JSON.stringify(out, null, 2), {
+    headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="export-${tenant.slug}.json"`, "cache-control": "no-store" },
+  });
+});
+
+// Vertragsende, Schritt 2: endgültig löschen. Termine, Mitarbeiter, Leistungen, Bilder, Google-Verknüpfung, Logins.
+api.delete("/admin/tenants/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ error: "Nicht gefunden." }, 404);
+  const body = await readJson<{ confirm?: string }>(c);
+  const [tenant] = await db.select({ id: tenants.id, slug: tenants.slug }).from(tenants).where(eq(tenants.id, id)).limit(1);
+  if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
+  if (!body || body.confirm !== tenant.slug) return c.json({ error: "Zur Bestätigung den Slug des Betriebs eintippen." }, 400);
+  const mems = await db.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.tenantId, id));
+  const people = mems.length ? await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, mems.map((m) => m.userId))) : [];
+  const crew = await db.select({ id: staff.id }).from(staff).where(eq(staff.tenantId, id));
+  await disconnectGoogle(id).catch(() => {});
+  await wipeStored(id, `${id}/logo`);
+  await wipeStored(`mail-${id}`, `${id}/mail`);
+  for (const p of crew) await wipeStored(`staff-${p.id}`, `${id}/staff/${p.id}`);
+  await db.delete(tenants).where(eq(tenants.id, id));
+  let logins = 0;
+  for (const u of people) {
+    const [other] = await db.select({ id: memberships.id }).from(memberships).where(eq(memberships.userId, u.id)).limit(1);
+    if (other) continue;
+    await db.delete(users).where(eq(users.id, u.id));
+    if (await sbDeleteUser(u.email).catch(() => false)) logins++;
+  }
+  return c.json({ ok: true, logins });
 });
 
 api.patch("/admin/tenants/:id", async (c) => {
@@ -1466,6 +1521,12 @@ api.post("/app/bookings/:id/cancel", async (c) => {
   return c.json({ booking: row ?? cur });
 });
 
+api.post("/app/bookings/:id/erase", async (c) => {
+  const r = await eraseGuest(tenantId(c), c.req.param("id"));
+  if (!r.ok) return c.json({ error: r.error }, r.status as 404 | 409);
+  return c.json({ erased: r.erased });
+});
+
 api.post("/app/bookings/:id/noshow", async (c) => {
   const tid = tenantId(c);
   const body = await readJson<{ missed?: boolean }>(c);
@@ -1535,7 +1596,7 @@ api.get("/public/:slug", async (c) => {
     .where(eq(serviceCategories.tenantId, tenant.id))
     .orderBy(serviceCategories.sort);
   return c.json({
-    tenant: { name: tenant.name, slug: tenant.slug, timezone: tenant.timezone, logoUrl: tenant.logoUrl, phone: tenant.phone, brand: tenant.brand || "" },
+    tenant: { name: tenant.name, slug: tenant.slug, timezone: tenant.timezone, logoUrl: tenant.logoUrl, phone: tenant.phone, brand: tenant.brand || "", address: tenant.address, contactEmail: tenant.contactEmail, website: tenant.website },
     staff: staffRows.map((s) => ({ id: s.id, name: s.name, photoUrl: s.photoUrl })),
     categories,
     services: serviceRows.map((s) => ({
@@ -1635,7 +1696,7 @@ async function guestBlocked(tid: string, email: string, phone: string) {
   const rows = await db
     .select({ guestEmail: bookings.guestEmail, guestPhone: bookings.guestPhone })
     .from(bookings)
-    .where(and(eq(bookings.tenantId, tid), eq(bookings.status, "noshow")));
+    .where(and(eq(bookings.tenantId, tid), eq(bookings.status, "noshow"), gt(bookings.endsAt, cutoffs(new Date()).noshow)));
   return blockedGuest(rows, email, phone);
 }
 
@@ -2055,6 +2116,13 @@ api.post("/public/:slug/storno/:token", async (c) => {
   if (hit.cur.status !== "confirmed") return c.json(hit.view);
   const row = await dropBooking(c.req.url, hit.tenant.id, hit.cur.id);
   return c.json(row ? { ...hit.view, state: "gone" } : hit.view);
+});
+
+api.get("/cron/retention", async (c) => {
+  const secret = process.env.CRON_SECRET?.trim();
+  const auth = c.req.header("authorization") ?? "";
+  if (!secret || auth !== `Bearer ${secret}`) return c.json({ error: "Nicht erlaubt." }, 401);
+  return c.json({ ok: true, ...(await runRetention()) });
 });
 
 api.get("/cron/remind", async (c) => {

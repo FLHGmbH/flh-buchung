@@ -179,6 +179,8 @@ export function AdminDetail() {
   const [copied, setCopied] = useState<"iframe" | "url" | null>(null);
   const [frameOn, setFrameOn] = useState(false);
   const [pw, setPw] = useState({ userId: "", err: "", ok: false, pending: false });
+  const [del, setDel] = useState({ confirm: "", err: "", pending: false });
+  const leave = useNavigate();
   useEffect(() => {
     if (!id) return;
     let on = true;
@@ -334,6 +336,36 @@ export function AdminDetail() {
               onLoad={() => setFrameOn(true)}
             />
           </div>
+        </div>
+      </article>
+      <article className="hours-card">
+        <div className="card-head">Daten und Vertragsende</div>
+        <div className="card-body">
+          <p className="hint-line">
+            Endet der Vertrag, bekommt der Betrieb zuerst eine Datei mit all seinen Daten (Art. 20 DSGVO). Danach werden Termine, Mitarbeiter, Leistungen, Bilder, die Google-Verbindung und die Logins endgültig gelöscht.
+            Sicherungskopien des Datenbankanbieters laufen nach dessen Frist aus.
+          </p>
+          <div className="head-tools card-actions">
+            <a className="btn outline" href={`/api/admin/tenants/${encodeURIComponent(data.tenant.id)}/export`} download>Daten als Datei laden</a>
+          </div>
+          <label className="field follow">
+            <span>Zum Löschen den Slug <code>{data.tenant.slug}</code> eintippen</span>
+            <input value={del.confirm} onChange={(e) => setDel((s) => ({ ...s, confirm: e.target.value, err: "" }))} autoComplete="off" />
+          </label>
+          {del.err ? <p className="err" role="alert">{del.err}</p> : null}
+          <button
+            className="btn danger"
+            type="button"
+            disabled={del.pending || del.confirm !== data.tenant.slug}
+            onClick={() => {
+              setDel((s) => ({ ...s, pending: true, err: "" }));
+              api.deleteTenant(data.tenant.id, del.confirm)
+                .then(() => leave("/admin"))
+                .catch((ex) => setDel((s) => ({ ...s, pending: false, err: ex instanceof Error ? ex.message : "Löschen fehlgeschlagen." })));
+            }}
+          >
+            {del.pending ? "Löschen…" : "Betrieb endgültig löschen"}
+          </button>
         </div>
       </article>
     </div>

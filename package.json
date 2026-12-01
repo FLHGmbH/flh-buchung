@@ -15,7 +15,8 @@
     "check:remind": "tsx server/remind.check.ts",
     "check:guard": "tsx server/guard.check.ts",
     "check:google": "tsx server/google.check.ts",
-    "check:altcha": "tsx server/altcha.check.ts"
+    "check:altcha": "tsx server/altcha.check.ts",
+    "check:retention": "tsx server/retention.check.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",

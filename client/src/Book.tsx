@@ -550,12 +550,12 @@ export function BookPage() {
             />
             {guest.guestEmail.trim() !== "" && !mailOk ? <small className="err">Bitte eine gültige E-Mail, zum Beispiel max@mustermann.de.</small> : null}
           </label>
-          <label className="field"><span>Notiz</span><textarea value={guest.note} onChange={(e) => setGuest({ ...guest, note: e.target.value })} /></label>
+          <label className="field"><span>Notiz (freiwillig, bitte keine Gesundheitsangaben)</span><textarea value={guest.note} onChange={(e) => setGuest({ ...guest, note: e.target.value })} /></label>
           <p className="legal-note">Unverbindlicher Termin. Genannte Preise können abweichen und dienen nur zur Orientierung.</p>
           <label className={"check agree" + (asked && !privacy ? " is-miss" : "")}>
             <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
             <span>
-              Ich habe die <a href={`/b/${slug}/datenschutz`} target="_blank" rel="noreferrer">Datenschutzerklärung</a> gelesen. {pub.tenant.name} darf die Angaben aus diesem Formular für den Termin speichern.
+              Ich habe die <a href={`/b/${slug}/datenschutz`} target="_blank" rel="noreferrer">Datenschutzerklärung</a> zur Kenntnis genommen.
             </span>
           </label>
           {asked && !privacy ? <small className="err">Bitte die Datenschutzerklärung bestätigen.</small> : null}

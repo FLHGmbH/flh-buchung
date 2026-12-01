@@ -1,5 +1,5 @@
 import { useApi, type Dashboard } from "./api";
-import { euro, PageHead, Skel } from "./ui";
+import { ContactNotice, euro, PageHead, Skel } from "./ui";
 
 const SLICE = ["#006478", "#408b9a", "#ff9600", "#253239", "#80b1bb", "#ffb040"];
 
@@ -85,6 +85,7 @@ export function DashboardPage() {
   return (
     <div className="page wide">
       <PageHead title="Dashboard" lead={`${data.monthLabel}. Umgesetzt ist der Listenpreis bestätigter Termine, die schon begonnen haben. Möglich sind bestätigte Termine, die noch kommen. Stornierte und nicht erschienene zählen nicht.`} />
+      <ContactNotice />
       <div className="stat-row four" data-tour="dashboard">
         <div className="stat">
           <strong>

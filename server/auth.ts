@@ -118,6 +118,26 @@ function sbAdmin() {
   return { base, headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" } };
 }
 
+// Vertragsende: auch der Login beim Anmeldedienst wird gelöscht (Art. 17, Art. 28 Abs. 3 lit. g DSGVO).
+export async function sbDeleteUser(email: string) {
+  const cfg = sbAdmin();
+  if (!cfg) return true;
+  const want = email.trim().toLowerCase();
+  for (let page = 1; page <= 25; page++) {
+    const list = await fetch(`${cfg.base}/auth/v1/admin/users?page=${page}&per_page=200`, { headers: cfg.headers });
+    if (!list.ok) return false;
+    const data = (await list.json()) as { users?: { id: string; email?: string }[] };
+    const users = data.users ?? [];
+    const row = users.find((u) => u.email?.toLowerCase() === want);
+    if (row) {
+      const del = await fetch(`${cfg.base}/auth/v1/admin/users/${row.id}`, { method: "DELETE", headers: cfg.headers });
+      return del.ok;
+    }
+    if (users.length < 200) return true;
+  }
+  return false;
+}
+
 export async function sbEnsureUser(email: string, password: string, name: string) {
   const created = await sbCreateUser(email, password, name);
   if (created.ok || created.status !== 409) return created;

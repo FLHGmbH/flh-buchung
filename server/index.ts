@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
 import { securityHeaders } from "./guard.ts";
+import { scheduleRetention } from "./retention.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientDir = join(here, "../dist");
@@ -46,3 +47,5 @@ const port = Number(process.env.PORT) || 3000;
 serve({ fetch: app.fetch, port, hostname: "0.0.0.0" }, () => {
   console.log(devUi ? `flh-buchung API :${port}  UI http://localhost:5173` : `flh-buchung http://0.0.0.0:${port}`);
 });
+
+scheduleRetention();

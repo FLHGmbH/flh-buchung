@@ -276,6 +276,9 @@ export const api = {
   timeOff: () => inflight<{ timeOff: TimeOff[] }>("/api/app/time-off"),
   previewTimeOff: (body: object) => req<{ bookings: { id: string; serviceId: string | null; startsAt: string; endsAt: string; guestName: string; guestEmail: string; guestPhone: string; note: string }[] }>("/api/app/time-off", { method: "POST", body: JSON.stringify({ ...body, preview: true }) }),
   addTimeOff: (body: object) => mutate("/api/app/time-off", { method: "POST", body: JSON.stringify(body) }),
+  eraseGuest: (id: string) => mutate<{ erased: number }>(`/api/app/bookings/${id}/erase`, { method: "POST", body: "{}" }),
+  deleteTenant: (id: string, confirm: string) =>
+    mutate(`/api/admin/tenants/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }, "/api/admin"),
   delTimeOff: (id: string) => mutate(`/api/app/time-off/${id}`, { method: "DELETE" }),
   bookings: () => inflight<{ bookings: Booking[] }>("/api/app/bookings"),
   addBooking: async (body: object) => {
@@ -427,7 +430,7 @@ export type WeekPayload = {
   timeOff: TimeOff[];
 };
 export type Pub = {
-  tenant: { name: string; slug: string; timezone: string; logoUrl?: string | null; phone?: string; brand?: string };
+  tenant: { name: string; slug: string; timezone: string; logoUrl?: string | null; phone?: string; brand?: string; address?: string; contactEmail?: string; website?: string };
   staff: { id: string; name: string; photoUrl?: string | null }[];
   categories: ServiceCategory[];
   services: { id: string; name: string; durationMin: number; bufferMin?: number; categoryId?: string | null; priceCents?: number | null; priceMaxCents?: number | null; priceFrom?: boolean; info?: string; staffIds: string[]; crossIds?: string[] }[];

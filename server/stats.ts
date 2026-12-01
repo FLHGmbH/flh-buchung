@@ -192,5 +192,6 @@ function guestKey(b: DashBooking) {
   const email = b.guestEmail.trim().toLowerCase();
   if (email.includes("@")) return `e:${email}`;
   const name = b.guestName.trim().toLowerCase();
+  if (name === "gelöscht" && !email) return "";
   return name ? `n:${name}` : "";
 }
