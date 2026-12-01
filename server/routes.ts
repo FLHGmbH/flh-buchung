@@ -423,6 +423,22 @@ api.get("/admin/tenants", async (c) => {
   });
 });
 
+type ContactIn = { address?: string; phone?: string; email?: string; website?: string };
+
+// Anschrift und E-Mail des Betriebs gehören in die Datenschutzerklärung für Gäste (Art. 13 Abs. 1 lit. a DSGVO). `need` macht sie zur Pflicht.
+function contactOf(body: ContactIn, need = false) {
+  const address = clip(body.address ?? "", LEN.address);
+  const phone = clip(body.phone ?? "", LEN.phone);
+  const email = clip((body.email ?? "").toLowerCase(), LEN.email);
+  const website = websiteOf(clip(body.website ?? "", LEN.website));
+  if (need && !address) return { error: "Bitte die Anschrift des Betriebs angeben." };
+  if (need && !email) return { error: "Bitte die Kontakt-E-Mail des Betriebs angeben." };
+  if (phone && !guestPhone(phone)) return { error: "Bitte eine gültige Telefonnummer angeben." };
+  if (email && !guestMail(email)) return { error: "Bitte eine gültige E-Mail angeben." };
+  if (website == null) return { error: "Bitte eine gültige Homepage angeben, zum Beispiel https://salon.de" };
+  return { address, phone, email, website };
+}
+
 api.post("/admin/tenants", async (c) => {
   const body = await readJson<{
     name?: string;
@@ -430,8 +446,14 @@ api.post("/admin/tenants", async (c) => {
     adminName?: string;
     adminEmail?: string;
     adminPassword?: string;
+    address?: string;
+    contactEmail?: string;
+    phone?: string;
+    website?: string;
   }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
+  const contact = contactOf({ address: body.address, email: body.contactEmail, phone: body.phone, website: body.website }, true);
+  if ("error" in contact) return c.json({ error: contact.error }, 400);
   const origin = siteOrigin(c.req.url);
   if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
   const name = clip(body.name ?? "", LEN.name);
@@ -451,7 +473,7 @@ api.post("/admin/tenants", async (c) => {
     if (!created.ok) return c.json({ error: created.error }, created.status);
   }
 
-  const [tenant] = await db.insert(tenants).values({ name, slug }).returning();
+  const [tenant] = await db.insert(tenants).values({ name, slug, address: contact.address, contactEmail: contact.email, phone: contact.phone, website: contact.website }).returning();
   const [user] = await db
     .insert(users)
     .values({
@@ -482,7 +504,7 @@ api.get("/admin/tenants/:id", async (c) => {
   }
   try {
     const [tenant] = await db
-      .select({ id: tenants.id, name: tenants.name, slug: tenants.slug, active: tenants.active })
+      .select({ id: tenants.id, name: tenants.name, slug: tenants.slug, active: tenants.active, address: tenants.address, phone: tenants.phone, contactEmail: tenants.contactEmail, website: tenants.website })
       .from(tenants)
       .where(eq(tenants.id, id))
       .limit(1);
@@ -561,11 +583,16 @@ api.delete("/admin/tenants/:id", async (c) => {
 
 api.patch("/admin/tenants/:id", async (c) => {
   const id = c.req.param("id");
-  const body = await readJson<{ name?: string; active?: boolean }>(c);
+  const body = await readJson<{ name?: string; active?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
-  const patch: { name?: string; active?: boolean } = {};
+  const patch: { name?: string; active?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string } = {};
   if (typeof body.name === "string") patch.name = clip(body.name, LEN.name);
   if (typeof body.active === "boolean") patch.active = body.active;
+  if (body.address !== undefined || body.contactEmail !== undefined || body.phone !== undefined || body.website !== undefined) {
+    const contact = contactOf({ address: body.address, email: body.contactEmail, phone: body.phone, website: body.website }, true);
+    if ("error" in contact) return c.json({ error: contact.error }, 400);
+    Object.assign(patch, { address: contact.address, contactEmail: contact.email, phone: contact.phone, website: contact.website });
+  }
   const [tenant] = await db.update(tenants).set(patch).where(eq(tenants.id, id)).returning();
   if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
   return c.json({ tenant });
@@ -1167,13 +1194,9 @@ api.put("/app/contact", async (c) => {
   const tid = tenantId(c);
   const body = await readJson<{ address?: string; phone?: string; email?: string; website?: string }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
-  const address = clip(body.address ?? "", LEN.address);
-  const phone = clip(body.phone ?? "", LEN.phone);
-  const email = clip((body.email ?? "").toLowerCase(), LEN.email);
-  const website = websiteOf(clip(body.website ?? "", LEN.website));
-  if (phone && !guestPhone(phone)) return c.json({ error: "Bitte eine gültige Telefonnummer angeben." }, 400);
-  if (email && !guestMail(email)) return c.json({ error: "Bitte eine gültige E-Mail angeben." }, 400);
-  if (website == null) return c.json({ error: "Bitte eine gültige Homepage angeben, zum Beispiel https://salon.de" }, 400);
+  const contact = contactOf(body);
+  if ("error" in contact) return c.json({ error: contact.error }, 400);
+  const { address, phone, email, website } = contact;
   await db.update(tenants).set({ address, phone, contactEmail: email, website }).where(eq(tenants.id, tid));
   return c.json({ address, phone, email, website });
 });

@@ -593,6 +593,8 @@ export function BookPage() {
       <footer className="book-foot">
         Buchung von FLH DIGITAL
         {" · "}
+        <a href="https://www.flh-digital.de/impressum" target="_blank" rel="noreferrer">Impressum</a>
+        {" · "}
         <a href={`/b/${slug}/datenschutz`}>Datenschutz</a>
       </footer>
     </BookShell>

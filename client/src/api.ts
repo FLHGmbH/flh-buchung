@@ -357,6 +357,10 @@ export type TenantRow = {
   name: string;
   slug: string;
   active: boolean;
+  address?: string;
+  phone?: string;
+  contactEmail?: string;
+  website?: string;
   bookUrl?: string;
   iframe?: string;
 };

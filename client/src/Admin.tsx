@@ -103,7 +103,7 @@ export function AdminList() {
 
 export function AdminNew() {
   const nav = useNavigate();
-  const [form, setForm] = useState({ name: "", slug: "", adminName: "", adminEmail: "", adminPassword: "" });
+  const [form, setForm] = useState({ name: "", slug: "", adminName: "", adminEmail: "", adminPassword: "", address: "", contactEmail: "", phone: "", website: "" });
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
   function submit(e: FormEvent) {
@@ -145,6 +145,28 @@ export function AdminNew() {
           </div>
           <p className="hint-line">Slug leer lassen, dann wird er aus dem Namen gebaut — z. B. muster-salon.</p>
         </div>
+        <div className="card-head">Kontakt des Betriebs</div>
+        <div className="card-body">
+          <p className="hint-line">Diese Angaben stehen in der Datenschutzerklärung für Gäste. Der Betrieb ist dort der Verantwortliche (Art. 13 DSGVO). Anschrift und E-Mail sind Pflicht.</p>
+          <label className="field">
+            <span>Anschrift</span>
+            <textarea name="tenant-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} required rows={2} autoComplete="off" placeholder={"Musterstraße 1\n12345 Berlin"} />
+          </label>
+          <div className="fields-2">
+            <label className="field">
+              <span>Kontakt-E-Mail</span>
+              <input type="email" name="tenant-contact-email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} required autoComplete="off" placeholder="salon@musterbetrieb.de" />
+            </label>
+            <label className="field">
+              <span>Telefon (optional)</span>
+              <input type="tel" name="tenant-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} autoComplete="off" placeholder="030 12345678" />
+            </label>
+          </div>
+          <label className="field">
+            <span>Homepage (optional)</span>
+            <input name="tenant-website" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} autoComplete="off" inputMode="url" placeholder="https://musterbetrieb.de" />
+          </label>
+        </div>
         <div className="card-head">KD-Login</div>
         <div className="card-body">
           <label className="field">
@@ -169,6 +191,53 @@ export function AdminNew() {
         </div>
       </form>
     </div>
+  );
+}
+
+function ContactCard({ tenant, onSaved }: { tenant: TenantRow; onSaved: (c: { address: string; contactEmail: string; phone: string; website: string }) => void }) {
+  const [f, setF] = useState({ address: tenant.address ?? "", contactEmail: tenant.contactEmail ?? "", phone: tenant.phone ?? "", website: tenant.website ?? "" });
+  const [state, setState] = useState<{ err: string; ok: boolean; pending: boolean }>({ err: "", ok: false, pending: false });
+  const missing = !f.address.trim() || !f.contactEmail.trim();
+  return (
+    <article className="hours-card">
+      <div className="card-head">Kontakt des Betriebs</div>
+      <form
+        className="card-body"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setState({ err: "", ok: false, pending: true });
+          api.patchTenant(tenant.id, f)
+            .then(() => { setState({ err: "", ok: true, pending: false }); onSaved(f); })
+            .catch((ex) => setState({ err: ex instanceof Error ? ex.message : "Speichern fehlgeschlagen.", ok: false, pending: false }));
+        }}
+      >
+        <p className="hint-line">
+          Steht in der Datenschutzerklärung für Gäste. Anschrift und E-Mail sind Pflicht, sonst fehlt dort der Verantwortliche.
+          {missing ? " Hier fehlen noch Angaben." : ""}
+        </p>
+        <label className="field">
+          <span>Anschrift</span>
+          <textarea value={f.address} onChange={(e) => { setF({ ...f, address: e.target.value }); setState((s) => ({ ...s, ok: false })); }} rows={2} required />
+        </label>
+        <div className="fields-2">
+          <label className="field">
+            <span>Kontakt-E-Mail</span>
+            <input type="email" value={f.contactEmail} onChange={(e) => { setF({ ...f, contactEmail: e.target.value }); setState((s) => ({ ...s, ok: false })); }} required />
+          </label>
+          <label className="field">
+            <span>Telefon (optional)</span>
+            <input type="tel" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); setState((s) => ({ ...s, ok: false })); }} />
+          </label>
+        </div>
+        <label className="field">
+          <span>Homepage (optional)</span>
+          <input value={f.website} inputMode="url" onChange={(e) => { setF({ ...f, website: e.target.value }); setState((s) => ({ ...s, ok: false })); }} />
+        </label>
+        {state.err ? <p className="err" role="alert">{state.err}</p> : null}
+        {state.ok ? <p className="ok" role="status">Gespeichert.</p> : null}
+        <button className="btn" type="submit" disabled={state.pending}>{state.pending ? "Speichern…" : "Speichern"}</button>
+      </form>
+    </article>
   );
 }
 
@@ -309,6 +378,11 @@ export function AdminDetail() {
           </div>
         </article>
       </div>
+      <ContactCard
+        key={data.tenant.id}
+        tenant={data.tenant}
+        onSaved={(c) => setData((d) => (d ? { ...d, tenant: { ...d.tenant, ...c } } : d))}
+      />
       <article className="hours-card">
         <div className="card-head">iframe für die Homepage</div>
         <div className="card-body">

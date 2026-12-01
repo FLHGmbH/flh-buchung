@@ -86,7 +86,7 @@ export function MandantPrivacy() {
         Dabei werden Name, E-Mail, Telefonnummer, Notiz und die Schlüssel zum Verschieben und Bestätigen entfernt. Leistung, Zeit, Person und Status bleiben ohne Namen in Ihrer Auswertung. Auf Verlangen eines Gastes können Sie seine Daten im Kalender sofort löschen.
         Abwesenheiten Ihrer Mitarbeiter mit dem Grund „Krankheit“ werden nach ihrem Ende auf „Abwesend“ gesetzt, alle Abwesenheiten 12 Monate nach ihrem Ende gelöscht.
         Neue Buchungen brauchen keinen Code. Ein älterer offener Code verfällt nach 15 Minuten, der Termin wird dann storniert.
-        Endet der Vertrag, stellen wir Ihnen alle Daten Ihres Betriebs als Datei bereit. Danach löschen wir Termine, Mitarbeiter, Leistungen, Bilder, die Google-Verbindung und die Logins, auch beim Anmeldedienst. Sicherungskopien des Datenbankanbieters laufen nach dessen Frist aus.
+        Endet der Vertrag, stellen wir Ihnen alle Daten Ihres Betriebs als Datei bereit. Danach löschen wir Termine, Mitarbeiter, Leistungen, Bilder, die Google-Verbindung und die Logins, auch beim Anmeldedienst. Sicherungskopien des Datenbankanbieters laufen nach 7 Tagen aus.
       </p>
 
       <h2>Rechte</h2>
@@ -136,15 +136,15 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
 
       <h2>1. Verantwortlicher</h2>
       <p>
-        Verantwortlich für Ihre Termindaten ist {name} (im Folgenden „der Betrieb“)
-        {address && email ? (
+        Verantwortlich für Ihre Termindaten ist {name} (im Folgenden „der Betrieb“).
+        {address || email || phone ? (
           <>
-            , {address}, E-Mail {email}
-            {phone ? `, Telefon ${phone}` : ""}.
+            {" "}Kontakt:{" "}
+            {[address, email ? `E-Mail ${email}` : "", phone ? `Telefon ${phone}` : ""].filter(Boolean).join(", ")}.
           </>
         ) : (
           <>
-            . <Ph>Anschrift und E-Mail-Adresse des Betriebs. Der Betrieb trägt sie im Kalender unter Unternehmen › Kontakt ein, dann erscheinen sie hier automatisch</Ph>
+            {" "}Die Kontaktdaten des Betriebs stehen im Impressum seiner Website{siteHref ? " (Link unten)" : ""}. Sie erreichen den Betrieb außerdem über die FLH GmbH (nächster Absatz).
           </>
         )}
         {siteHref ? (
@@ -156,7 +156,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
       <p>
         Die FLH GmbH, Carl-Zeiss-Ring 17, 85737 Ismaning, Telefon +49 89 4111 901 10, E-Mail mail@flh-mediadigital.de (Geschäftsführer Frough Hamid und Leon Hamid),
         betreibt nur die Technik dieses Fensters und verarbeitet Ihre Daten im Auftrag des Betriebs nach Art. 28 DSGVO.
-        Impressum der FLH GmbH: <Ph>Link zum Impressum der FLH GmbH, sobald die Seite besteht</Ph>.
+        Impressum der FLH GmbH: <a href="https://www.flh-digital.de/impressum" target="_blank" rel="noreferrer">www.flh-digital.de/impressum</a>.
         Ein Datenschutzbeauftragter ist weder beim Betrieb noch bei der FLH GmbH benannt.
       </p>
       <p>
@@ -174,10 +174,13 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
         <li>Ihre E-Mail-Adresse, wenn Sie sie eintragen. Sie ist freiwillig. Ohne sie bekommen Sie Bestätigung, Erinnerung und Änderungen nur per SMS.</li>
         <li>
           eine Notiz, wenn Sie sie eintragen (freiwillig). <strong>Bitte tragen Sie dort keine Gesundheitsangaben ein</strong>, zum Beispiel Allergien oder Erkrankungen.
-          Tun Sie es dennoch, ist die Angabe freiwillig, und der Betrieb darf sie nur für diesen Termin verwenden. Sie können sie jederzeit löschen lassen.
+          Tun Sie es dennoch, willigen Sie ausdrücklich ein, dass der Betrieb die Angabe für diesen Termin verwendet (Art. 9 Abs. 2 lit. a DSGVO). Die Einwilligung ist freiwillig. Sie können sie jederzeit mit Wirkung für die Zukunft widerrufen, indem Sie den Betrieb bitten, die Notiz zu löschen (Art. 7 Abs. 3 DSGVO). Die Rechtmäßigkeit der Verwendung bis dahin bleibt unberührt.
         </li>
         <li>die gewählte Leistung, die gewünschte Person, Beginn und Ende, eine Buchungsnummer, einen zufälligen Link zum Verschieben oder Absagen und den Status (bestätigt, storniert, nicht erschienen)</li>
       </ul>
+      <p>
+        Buchen Sie für eine andere Person, zum Beispiel für ein Kind, tragen Sie deren Namen und Ihre eigene Telefonnummer ein. Informieren Sie diese Person bitte über diese Erklärung.
+      </p>
       <p>
         Namen und Fotos der auswählbaren Personen und das Logo legt der Betrieb an. Das sind Angaben zu seinen Mitarbeitern und zu ihm selbst, nicht zu Ihnen.
         Sie liegen in einem öffentlich abrufbaren Speicher, weil dieses Fenster sie anzeigt.
@@ -209,8 +212,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
       <p>
         Den Versand übernimmt die seven communications GmbH &amp; Co. KG, Willestraße 4–6, 24103 Kiel (seven.io), als Unterauftragsverarbeiter der FLH GmbH.
         seven verarbeitet Ihre Rufnummer und den Inhalt der SMS innerhalb der Europäischen Union beziehungsweise des Europäischen Wirtschaftsraums.
-        Zur Zustellung, Abrechnung und Klärung von Reklamationen führt seven ein Protokoll mit Rufnummer, Zeitpunkt, Zustellstatus, Mobilfunkanbieter und Kosten. Es wird standardmäßig nach 90 Tagen gelöscht.
-        <Ph>Im seven-Konto eingestellte Dauer des Protokolls prüfen und möglichst verkürzen. Außerdem prüfen, ob der Nachrichtentext im Protokoll mitgespeichert wird, und den Satz entsprechend anpassen</Ph>
+        Zur Zustellung, Abrechnung und Klärung von Reklamationen führt seven ein Protokoll mit Rufnummer, Zeitpunkt, Zustellstatus, Mobilfunkanbieter und Kosten. Es enthält auch den Text der SMS, also Leistung, Zeit und den Link zum Verschieben oder Absagen. Es wird nach 60 Tagen automatisch gelöscht.
       </p>
       <p>
         Haben Sie eine Rufnummer außerhalb des EWR angegeben, geht die SMS zur Zustellung an den Mobilfunkanbieter im Empfängerland. Grundlage ist Art. 49 Abs. 1 lit. b DSGVO: Die Übermittlung ist nötig, damit Sie die Nachricht zu Ihrem Termin erhalten.
@@ -225,7 +227,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
       <h2>6. Kalender des Betriebs</h2>
       <p>
         Hat der Betrieb seinen Kalender mit Google verbunden, übernimmt er den Termin dorthin: Ihren Namen, Ihre Telefonnummer, E-Mail, Notiz, die Leistung, die Person und die Uhrzeit.
-        Verantwortlich für diese Übernahme ist der Betrieb. Empfänger ist Google Ireland Limited, Irland. Google kann die Daten auch in den USA verarbeiten, auf Grundlage der Standardvertragsklauseln nach Art. 46 DSGVO oder des EU-US-Datenschutzrahmens.
+        Verantwortlich für diese Übernahme ist der Betrieb. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, soweit der Betrieb den Termin in seinem eigenen Kalender führt. Empfänger ist Google Ireland Limited, Irland. Google kann die Daten auch in den USA verarbeiten, auf Grundlage der Standardvertragsklauseln nach Art. 46 DSGVO oder des EU-US-Datenschutzrahmens.
         Ohne diese Verbindung bleibt der Termin im Kalender des Betriebs.
       </p>
 
@@ -260,7 +262,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
       <p>
         Der Hoster verarbeitet beim Aufruf Verbindungsdaten (IP-Adresse, Zeitpunkt, aufgerufene Adresse) in technischen Protokollen. Das ist nötig, um die Seite auszuliefern und den Betrieb zu sichern (Art. 6 Abs. 1 lit. f DSGVO).
         Die Buchungsanwendung speichert diese Protokolle nicht.
-        <Ph>Speicherdauer der Protokolle beim Hoster Vercel laut aktuellem Tarif nachsehen und hier nennen</Ph>
+        Vercel speichert diese Protokolle höchstens 14 Tage.
       </p>
       <p>
         Ein Hinweis am unteren Rand erklärt, dass keine Werbe-Cookies gesetzt werden. Wenn Sie ihn schließen, merkt sich der Browser das lokal unter dem Schlüssel <code>flh-book-ok</code>, damit er nicht bei jedem Aufruf wieder erscheint.
@@ -278,10 +280,9 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
         <li>Google Ireland Limited, Irland: nur wenn der Betrieb seinen Google-Kalender verbunden hat</li>
       </ul>
       <p>
-        Die Datenbank liegt in <Ph>Region des Supabase-Projekts im Dashboard prüfen (Project Settings › Infrastructure), zum Beispiel „Frankfurt am Main (EU)“</Ph>.
-        Die Anwendung läuft in <Ph>Funktionsregion bei Vercel prüfen, zum Beispiel „Frankfurt am Main (EU)“</Ph>.
-        Supabase Inc. und Vercel Inc. haben ihren Sitz in den USA. Ein Zugriff durch die Unternehmen aus den USA, zum Beispiel für Support oder Betrieb, ist daher nicht ausgeschlossen.
-        Er ist abgesichert durch <Ph>Übermittlungsgrundlage je Anbieter prüfen: Zertifizierung nach dem EU-US-Datenschutzrahmen (Art. 45 DSGVO) oder Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO). Eine Kopie bekommen Sie auf Anfrage bei der FLH GmbH</Ph>.
+        Die Datenbank samt Sicherungskopien liegt in Irland (Europäische Union). Die Anwendung läuft bei Vercel in Frankfurt am Main (Deutschland).
+        Supabase Inc. und Vercel Inc. haben ihren Sitz in den USA. Beide können Verwaltungs-, Verbindungs- und Protokolldaten sowie Daten für Support und Betrieb auch in den USA verarbeiten, und ein Zugriff aus den USA ist nicht ausgeschlossen.
+        Das ist durch die Standardvertragsklauseln der EU-Kommission (Durchführungsbeschluss (EU) 2021/914, Art. 46 Abs. 2 lit. c DSGVO) abgesichert, die Teil der Auftragsverarbeitungsverträge mit Supabase und Vercel sind. Eine Kopie erhalten Sie auf Anfrage bei der FLH GmbH.
         Mittwald verarbeitet in Deutschland, seven innerhalb der EU beziehungsweise des EWR, die FLH GmbH in Deutschland. Eine Weitergabe zu Werbezwecken findet nicht statt.
       </p>
 
@@ -292,13 +293,13 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
         <li>Stornierte Termine: <strong>30 Tage nach dem Ende des ursprünglich gebuchten Termins</strong>.</li>
         <li>Als „nicht erschienen“ markierte Termine: <strong>12 Monate nach dem Termin</strong>. Damit endet auch die Sperre aus Abschnitt 7.</li>
         <li>Auf Ihr Verlangen löscht der Betrieb Ihre Daten sofort. Das gilt für alle Termine bei diesem Betrieb mit Ihrer E-Mail-Adresse oder Telefonnummer. Hat der Betrieb noch einen kommenden Termin für Sie vorgemerkt, wird dieser zuerst storniert.</li>
-        <li>Das Protokoll von seven (Abschnitt 4) wird standardmäßig nach 90 Tagen gelöscht.</li>
+        <li>Das Protokoll von seven (Abschnitt 4) wird nach 60 Tagen automatisch gelöscht.</li>
       </ul>
       <p>
         Die Frist von 12 Monaten ist nötig, damit der Betrieb Rückfragen und Beanstandungen zum Termin klären und Ansprüche abwehren kann (Art. 6 Abs. 1 lit. f DSGVO).
         Endet der Vertrag des Betriebs mit der FLH GmbH, werden alle Daten des Betriebs, einschließlich Ihrer Termindaten, nach Rückgabe an den Betrieb gelöscht.
-        Aus Sicherungskopien des Datenbankanbieters verschwinden die Daten mit dem Ablauf von dessen Sicherungsfrist.
-        <Ph>Dauer der Sicherungskopien beim Datenbankanbieter Supabase nachsehen und hier nennen</Ph>
+        Der Datenbankanbieter legt täglich eine Sicherungskopie der Datenbank an und hält sie 7 Tage vor. Gelöschte Daten verschwinden deshalb spätestens 7 Tage nach der Löschung auch aus den Sicherungskopien.
+        Bilder (Logo, Mitarbeiterfotos) liegen nicht in diesen Sicherungskopien und sind mit dem Löschen sofort entfernt.
       </p>
       <p>
         In diesem Fenster entstehen keine Rechnungen. Für Rechnungen des Betriebs gelten dessen eigene Aufbewahrungsfristen.
@@ -313,6 +314,15 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb }) {
       <p>
         Sie können sich bei einer Aufsichtsbehörde beschweren (Art. 77 DSGVO), insbesondere in dem Mitgliedstaat Ihres gewöhnlichen Aufenthaltsorts, Ihres Arbeitsplatzes oder des mutmaßlichen Verstoßes.
         Für die FLH GmbH ist das Bayerische Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach, zuständig. Für den Betrieb ist es die Datenschutzbehörde seines Bundeslandes.
+      </p>
+      <h2>13. Hinweis auf Ihr Widerspruchsrecht</h2>
+      <p>
+        <strong>
+          Sie haben das Recht, aus Gründen, die sich aus Ihrer besonderen Situation ergeben, jederzeit gegen die Verarbeitung Sie betreffender personenbezogener Daten, die aufgrund von Art. 6 Abs. 1 lit. f DSGVO erfolgt, Widerspruch einzulegen (Art. 21 DSGVO).
+        </strong>{" "}
+        Das betrifft die Sperre nach einem nicht wahrgenommenen Termin (Abschnitt 7), den Schutz vor Missbrauch (Abschnitt 8), die Protokolle des Hosters (Abschnitt 9) und die Aufbewahrung nach dem Termin (Abschnitt 11).
+        Legen Sie Widerspruch ein, verarbeiten wir die Daten nicht mehr, es sei denn, wir können zwingende schutzwürdige Gründe nachweisen, die Ihre Interessen, Rechte und Freiheiten überwiegen, oder die Verarbeitung dient der Geltendmachung, Ausübung oder Verteidigung von Rechtsansprüchen.
+        Den Widerspruch richten Sie an den Betrieb oder an die FLH GmbH (Abschnitt 1). Er ist formfrei.
       </p>
       <p className="note">Stand: {STAND_GAST}</p>
     </>
