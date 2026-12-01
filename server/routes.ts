@@ -1864,6 +1864,11 @@ api.post("/public/:slug/book", async (c) => {
   if (guestEmail && !guestMail(guestEmail)) return c.json({ error: "Bitte eine gültige E-Mail angeben." }, 400);
   const phone = clip(body.guestPhone ?? "", LEN.phone);
   if (!phone || !guestPhone(phone)) return c.json({ error: "Bitte eine gültige Telefonnummer angeben." }, 400);
+  // Erst die Sicherheitsprüfung, dann die Sperre: Sonst ließe sich ohne Rechenaufgabe abfragen, ob eine fremde E-Mail oder Nummer als „nicht erschienen“ markiert ist.
+  if (!altchaReady()) return c.json({ error: "Sicherheitsprüfung nicht konfiguriert." }, 503);
+  if (!(await altchaOk(body.altcha))) {
+    return c.json({ error: "Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut versuchen." }, 403);
+  }
   if (await guestBlocked(tenant.id, guestEmail, phone)) {
     return c.json(noshowBlock(tenant.phone), 403);
   }
@@ -1935,10 +1940,6 @@ api.post("/public/:slug/book", async (c) => {
     if (!fit) return c.json({ error: "Die weiteren Leistungen passen zeitlich nicht." }, 409);
     const names = new Map(chain.map((s) => [s.id, s.name]));
     planned = fit.map((s) => ({ ...s, name: names.get(s.serviceId) ?? "Termin" }));
-  }
-  if (!altchaReady()) return c.json({ error: "Sicherheitsprüfung nicht konfiguriert." }, 503);
-  if (!(await altchaOk(body.altcha))) {
-    return c.json({ error: "Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut versuchen." }, 403);
   }
   const note = clip(body.note ?? "", LEN.note);
   const made: SealRow[] = [];

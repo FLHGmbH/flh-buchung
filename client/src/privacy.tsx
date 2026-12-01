@@ -177,7 +177,10 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
           Ohne diese Angaben kann der Termin nicht gebucht werden.
         </li>
         <li>Ihre E-Mail-Adresse, wenn Sie sie eintragen. Sie ist freiwillig. Ohne sie bekommen Sie Bestätigung, Erinnerung und Änderungen nur per SMS.</li>
-        <li>eine Notiz, wenn Sie sie eintragen (freiwillig)</li>
+        <li>
+          eine Notiz, wenn Sie sie eintragen (freiwillig). <strong>Bitte tragen Sie dort keine Gesundheitsangaben ein</strong>, zum Beispiel Allergien oder Erkrankungen.
+          Tun Sie es dennoch, ist die Angabe freiwillig, der Betrieb darf sie nur für diesen Termin verwenden, und Sie können sie jederzeit löschen lassen.
+        </li>
         <li>die gewählte Leistung, die gewünschte Person, Beginn und Ende, eine Buchungsnummer, einen zufälligen Link zum Verschieben oder Absagen und den Status (bestätigt, storniert, nicht erschienen)</li>
       </ul>
       <p>
