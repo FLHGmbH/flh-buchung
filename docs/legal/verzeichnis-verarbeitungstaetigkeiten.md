@@ -52,4 +52,4 @@ Der Betrieb führt dieses Verzeichnis für seine Gäste selbst. Die folgende Zei
 
 ## D. Was dieses Verzeichnis nicht abdeckt
 
-Auftragsvertrag nach Art. 28, AGB, Datenschutz-Folgenabschätzung, Benennung eines Datenschutzbeauftragten, und der Nachweis, dass Region und Löschfristen von Supabase, Vercel und seven zum abgeschlossenen Vertrag passen.
+Auftragsvertrag nach Art. 28 und die Nutzungsbedingungen liegen außerhalb des Programms. Datenschutz-Folgenabschätzung, Benennung eines Datenschutzbeauftragten, und der Nachweis, dass Region und Löschfristen von Supabase, Vercel und seven zum abgeschlossenen Vertrag passen, ebenfalls.

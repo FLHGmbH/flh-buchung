@@ -44,9 +44,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/reset" element={<ResetPage />} />
-      <Route path="/agb" element={<LegalPage kind="agb" />} />
       <Route path="/datenschutz" element={<PublicPrivacyPage />} />
-      <Route path="/datenschutz-betriebe" element={<LegalPage kind="privacy" />} />
+      <Route path="/datenschutz-betriebe" element={<LegalPage />} />
       <Route path="/login" element={!known ? null : actor ? <Home actor={actor} /> : <LoginPage onLogin={(a) => { setActor(a); api.prefetch(a.role === "tenant_admin" ? "/app" : "/admin"); }} />} />
       <Route
         element={

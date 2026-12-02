@@ -113,7 +113,6 @@ export function ResetPage() {
   const [who, setWho] = useState<{ name: string; company: string } | null>(null);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
-  const [agree, setAgree] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState(false);
   const [pending, setPending] = useState(false);
@@ -143,10 +142,6 @@ export function ResetPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setErr("");
-    if (!agree) {
-      setErr("Bitte die AGB und die Datenschutzerklärung bestätigen.");
-      return;
-    }
     if (password !== again) {
       setErr("Passwörter stimmen nicht überein.");
       return;
@@ -207,44 +202,22 @@ export function ResetPage() {
           <span>Passwort wiederholen</span>
           <input type="password" autoComplete="new-password" minLength={8} required value={again} onChange={(e) => setAgain(e.target.value)} />
         </label>
-        <label className="check agree">
-          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} required />
-          <span>
-            Ich habe die <Link to="/agb">AGB</Link> gelesen und bin einverstanden.
-          </span>
-        </label>
         <p className="fine">
           Hinweise zu deinen Kontodaten stehen in der <Link to="/datenschutz-betriebe">Datenschutzerklärung</Link>.
         </p>
-        <button className={agree ? "btn" : "btn is-hold"} disabled={pending || !agree}>{pending ? "Speichern…" : "Passwort speichern"}</button>
+        <button className="btn" disabled={pending}>{pending ? "Speichern…" : "Passwort speichern"}</button>
       </form>
     </div>
   );
 }
 
-export function LegalPage({ kind }: { kind: "agb" | "privacy" }) {
-  const agb = kind === "agb";
+export function LegalPage() {
   return (
     <div className="login">
       <article className="panel legal">
         <Mark />
-        <h1>{agb ? "Allgemeine Geschäftsbedingungen" : "Datenschutzerklärung"}</h1>
-        {agb ? <p className="note">Platzhalter. Der endgültige Text folgt und ersetzt diese Seite.</p> : null}
-        {agb ? (
-          <>
-            <h2>Geltung</h2>
-            <p>Diese Bedingungen gelten für die Nutzung von Kalendaa zwischen dem Betreiber und dem Mandanten. Sie sind noch kein Vertragstext.</p>
-            <h2>Leistung</h2>
-            <p>Kalendaa stellt eine Online-Buchung und einen Kalender für Termine bereit. Umfang, Preise und Laufzeit stehen im jeweiligen Auftrag.</p>
-            <h2>Konto</h2>
-            <p>Zugangsdaten sind geheim zu halten. Das Passwort wird beim ersten Aufruf des Links aus der Mail selbst festgelegt.</p>
-          </>
-        ) : (
-          <MandantPrivacy />
-        )}
-        <p>
-          <Link to={agb ? "/datenschutz-betriebe" : "/agb"}>{agb ? "Zur Datenschutzerklärung" : "Zu den AGB"}</Link>
-        </p>
+        <h1>Datenschutzerklärung</h1>
+        <MandantPrivacy />
         {storedToken() ? (
           <p>
             <Link to="/reset">Zurück zum Passwort</Link>

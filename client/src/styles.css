@@ -158,15 +158,6 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
   font-size: 0.8125rem;
   border-radius: 0;
 }
-.sidebar a.legal-side {
-  background: transparent;
-  color: #94a3b8;
-  flex-shrink: 0;
-  font-size: 0.75rem;
-  min-height: 2.25rem;
-  padding: 0.35rem 0.85rem;
-}
-.sidebar a.legal-side:hover { background: transparent; color: #fff; }
 .sidebar .ghost:hover { background: transparent; color: #fff; }
 .sidebar .pw { padding: 0.35rem 0.75rem 0.75rem; }
 .sidebar .pw summary { cursor: pointer; font-size: 0.85rem; margin-bottom: 0.5rem; }
@@ -1500,7 +1491,6 @@ button.week-head.today {
   text-transform: uppercase;
   color: var(--petrol);
 }
-.login .agree,
 .book .agree {
   align-items: flex-start;
   gap: 0.65rem;
@@ -1510,7 +1500,6 @@ button.week-head.today {
   font-size: 0.875rem;
   line-height: 1.45;
 }
-.login .agree a,
 .book .agree a { font-weight: 700; }
 .login .panel.legal { width: min(40rem, 100%); }
 .login .legal h2 { margin: 1.1rem 0 0.25rem; font-size: 1rem; color: var(--ink); }
@@ -2404,8 +2393,7 @@ body:has(.book-fit) #root {
   body[data-app="tenant"] .sidebar.is-open { transform: none; box-shadow: 0.5rem 0 1.5rem rgba(15, 23, 32, 0.28); }
   body[data-app="tenant"] .sidebar a,
   body[data-app="tenant"] .sidebar .tour-launch,
-  body[data-app="tenant"] .sidebar .ghost,
-  body[data-app="tenant"] .sidebar a.legal-side { min-height: 2.75rem; }
+  body[data-app="tenant"] .sidebar .ghost { min-height: 2.75rem; }
   body[data-app="tenant"] .page { padding: 0.85rem 0.85rem max(1.5rem, env(safe-area-inset-bottom)); }
   body[data-app="tenant"] .page-head { gap: 0.75rem; margin-bottom: 1rem; }
   body[data-app="tenant"] .head-tools, body[data-app="tenant"] .toolbar { width: 100%; }
@@ -2578,7 +2566,6 @@ body:has(.book-fit) #root {
   body[data-app="tenant"] .modal .btn { min-height: 2.75rem; }
   body[data-app="tenant"] .modal select,
   body[data-app="tenant"] .modal input:not([type="checkbox"]):not([type="radio"]):not([type="color"]) { min-height: 2.75rem; }
-  body[data-app="tenant"] .sidebar a.legal-side { padding-left: 1.5rem; }
 }
 
 /* Tablet quer (nur Touch): schmalere Sidebar, Kalender-Hinweis unter den Kalender */
