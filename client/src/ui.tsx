@@ -479,6 +479,19 @@ export function BookingModal({
     }
   }
 
+  async function exportGuestData() {
+    if (!booking) return;
+    setErr("");
+    setPending(true);
+    try {
+      await api.exportGuest(booking.id);
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : "Die Datei konnte nicht erstellt werden.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function eraseGuestData() {
     if (!booking) return;
     setErr("");
@@ -601,7 +614,8 @@ export function BookingModal({
           </div>
           <label className="field">
             <span>Notizen</span>
-            <textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Optionale Notizen…" />
+            <textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Zum Beispiel: kommt zehn Minuten später" />
+            <small>Bitte keine Gesundheitsangaben, zum Beispiel Allergie, Schwangerschaft oder Haut.</small>
           </label>
           {!booking ? (
             <>
@@ -667,7 +681,10 @@ export function BookingModal({
           ) : null}
         </fieldset>
         {booking && !isErasedGuest(booking) ? (
-          <button type="button" className="linkish erase-link" disabled={pending} onClick={() => setAskErase(true)}>Daten dieses Gastes löschen …</button>
+          <p className="guest-actions">
+            <button type="button" className="linkish export-link" disabled={pending} onClick={exportGuestData}>Daten dieses Gastes exportieren</button>
+            <button type="button" className="linkish erase-link" disabled={pending} onClick={() => setAskErase(true)}>Daten dieses Gastes löschen …</button>
+          </p>
         ) : null}
         <div className={"modal-foot term-foot" + (gone ? "" : " is-split") + (booking && !gone && !missed ? " is-trio" : "")}>
           {booking && missed ? (

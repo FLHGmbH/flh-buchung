@@ -1279,7 +1279,7 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
 .week-arrow:hover { color: var(--petrol); }
 .cal-who {
   flex: none;
-  width: 11rem;
+  width: 12.5rem;
   max-width: 40%;
   height: 2.75rem;
   padding: 0 0.6rem;
@@ -2878,7 +2878,9 @@ body:has(.book-fit) #root {
 .ph { background: #fff3a8; color: #5a4400; padding: 0 0.25em; border-radius: 0.2em; font-weight: 600; }
 
 /* Löschen von Gästedaten und Hinweis auf fehlende Kontaktangaben */
-.erase-link { display: block; margin: 0.9rem 0 0; font-size: 0.85rem; color: var(--danger); }
+.guest-actions { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin: 0.9rem 0 0; }
+.export-link { font-size: 0.85rem; }
+.erase-link { display: inline; margin: 0; font-size: 0.85rem; color: var(--danger); }
 .contact-notice { margin: 0 0 1rem; }
 .contact-notice p { margin: 0; }
 .contact-notice a { font-weight: 700; }

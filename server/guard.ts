@@ -119,6 +119,30 @@ export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+const CANCEL_HASH = /^[a-f0-9]{64}$/;
+
+// Der Link in Mail und SMS bleibt der Schlüssel. In der Datenbank liegt nur sein Prüfwert, bei einer Erinnerung zusätzlich der neue. Der erste Prüfwert bleibt, damit der erste Link weiter gilt.
+export function normalizeCancel(stored: string) {
+  const parts = stored.split(".").filter(Boolean);
+  if (parts.length && parts.every((p) => CANCEL_HASH.test(p))) return parts.join(".");
+  if (!stored) return "";
+  return hashToken(stored);
+}
+
+export function addCancelHash(stored: string, raw: string) {
+  const parts = normalizeCancel(stored).split(".").filter(Boolean);
+  const next = hashToken(raw);
+  if (!parts.includes(next)) parts.push(next);
+  if (parts.length <= 4) return parts.join(".");
+  return [parts[0], ...parts.slice(-3)].join(".");
+}
+
+export function cancelMatches(stored: string, raw: string) {
+  if (!stored || !raw) return false;
+  if (stored === raw) return true;
+  return normalizeCancel(stored).split(".").includes(hashToken(raw));
+}
+
 export async function readJson<T>(c: { req: { json: () => Promise<unknown> } }) {
   try {
     return (await c.req.json()) as T;

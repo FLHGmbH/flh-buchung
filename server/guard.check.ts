@@ -1,4 +1,4 @@
-import { bookWindow, clientIp, clip, dbSsl, hashToken, hoursWithin, inIntRange, limited, logoKind, mailFromAddr, passwordOk, platformAdminEmail, priceCents, priceQuote, resetLimits, sbConfigured, securityHeaders, seedAllowed, serviceMins, siteOrigin, withinBytes, LOGO_MAX } from "./guard.ts";
+import { addCancelHash, bookWindow, cancelMatches, clientIp, clip, dbSsl, hashToken, hoursWithin, inIntRange, limited, logoKind, mailFromAddr, normalizeCancel, passwordOk, platformAdminEmail, priceCents, priceQuote, resetLimits, sbConfigured, securityHeaders, seedAllowed, serviceMins, siteOrigin, withinBytes, LOGO_MAX } from "./guard.ts";
 
 function assert(cond: unknown, msg: string) {
   if (!cond) throw new Error(msg);
@@ -95,5 +95,14 @@ assert(!sbConfigured({}), "sb off");
 assert(sbConfigured({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "k" }), "sb on");
 assert(platformAdminEmail({}) === "mail@flh-mediadigital.de", "admin default");
 assert(platformAdminEmail({ AUTH_ADMIN_EMAIL: "A@B.de" }) === "a@b.de", "admin env");
+
+const raw = "storno-link-secret-1";
+const second = "storno-link-secret-2";
+const stored = addCancelHash("", raw);
+assert(stored === hashToken(raw) && stored !== raw, "cancel hash only");
+assert(cancelMatches(stored, raw) && !cancelMatches(stored, second), "cancel match");
+assert(cancelMatches(raw, raw) && normalizeCancel(raw) === hashToken(raw), "legacy cancel");
+const both = addCancelHash(stored, second);
+assert(cancelMatches(both, raw) && cancelMatches(both, second), "both cancel links");
 
 console.log("guard.check ok");

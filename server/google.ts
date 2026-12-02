@@ -261,18 +261,31 @@ export async function chooseCalendar(tid: string, calendarId: string) {
 }
 
 async function forgetEvents(tid: string, calendarId: string, refresh: string) {
-  // ponytail: at most 25 deletes on a calendar switch. Further old events stay in the previous Google calendar.
   const { db } = await database();
   const rows = await db
     .select({ googleEventId: bookings.googleEventId })
     .from(bookings)
-    .where(and(eq(bookings.tenantId, tid), isNotNull(bookings.googleEventId)))
-    .limit(25);
+    .where(and(eq(bookings.tenantId, tid), isNotNull(bookings.googleEventId)));
   const token = await accessToken(tid, openToken(refresh, cfg().secret));
-  for (const row of rows) {
-    if (!row.googleEventId) continue;
-    await gapi(token, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(row.googleEventId)}`, { method: "DELETE" }).catch(() => {});
+  const ids = rows.map((row) => row.googleEventId).filter((id): id is string => Boolean(id));
+  for (let i = 0; i < ids.length; i += 8) {
+    await Promise.all(ids.slice(i, i + 8).map((id) =>
+      gapi(token, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {}),
+    ));
   }
+}
+
+// ponytail: 20s ceiling so the Vercel function (30s) still returns. Leftover rows stay googleDirty and the next retention run continues.
+export async function syncIds(ids: string[]) {
+  if (!googleConfigured() || !ids.length) return 0;
+  const deadline = Date.now() + 20_000;
+  let n = 0;
+  for (const id of ids) {
+    if (Date.now() >= deadline) break;
+    await syncBooking(id);
+    n++;
+  }
+  return n;
 }
 
 async function backlog(tid: string, limit: number) {

@@ -277,6 +277,16 @@ export const api = {
   previewTimeOff: (body: object) => req<{ bookings: { id: string; serviceId: string | null; startsAt: string; endsAt: string; guestName: string; guestEmail: string; guestPhone: string; note: string }[] }>("/api/app/time-off", { method: "POST", body: JSON.stringify({ ...body, preview: true }) }),
   addTimeOff: (body: object) => mutate("/api/app/time-off", { method: "POST", body: JSON.stringify(body) }),
   eraseGuest: (id: string) => mutate<{ erased: number }>(`/api/app/bookings/${id}/erase`, { method: "POST", body: "{}" }),
+  exportGuest: async (id: string) => {
+    const data = await req<unknown>(`/api/app/bookings/${id}/export`);
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "auskunft.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  },
   deleteTenant: (id: string, confirm: string) =>
     mutate(`/api/admin/tenants/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }, "/api/admin"),
   delTimeOff: (id: string) => mutate(`/api/app/time-off/${id}`, { method: "DELETE" }),

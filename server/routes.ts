@@ -1,16 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { and, desc, eq, gt, gte, inArray, lt, lte, ne, or } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { DateTime } from "luxon";
 import { altchaOk, altchaReady, newChallenge } from "./altcha.ts";
 import { actorFrom, actorFromEmail, actorFromUserId, createSession, destroySession, dropUserSessions, ensurePlatformAdmin, hashPassword, sbDeleteUser, sbEnsureUser, sbPassword, sbRecoveryLink, sbSetPassword, sbUser, verifyLogin, verifyPassword, type Actor } from "./auth.ts";
 import { db } from "./db.ts";
-import { cutoffs, eraseGuest, runRetention } from "./retention.ts";
+import { cutoffs, eraseGuest, guestMatches, runRetention } from "./retention.ts";
 import { brandHex } from "./brand.ts";
-import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hoursWithin, inIntRange, limited, logoKind, passwordOk, priceQuote, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
-import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking } from "./google.ts";
+import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, limited, logoKind, normalizeCancel, passwordOk, priceQuote, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
+import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { blockedGuest, guestMail, guestPhone, phoneKey } from "./guest.ts";
 import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendWelcomeMail } from "./mail.ts";
 import { runReminders } from "./remind.ts";
@@ -1547,7 +1547,51 @@ api.post("/app/bookings/:id/cancel", async (c) => {
 api.post("/app/bookings/:id/erase", async (c) => {
   const r = await eraseGuest(tenantId(c), c.req.param("id"));
   if (!r.ok) return c.json({ error: r.error }, r.status as 404 | 409);
+  await syncIds(r.ids);
   return c.json({ erased: r.erased });
+});
+
+const STATUS_DE: Record<string, string> = { confirmed: "bestätigt", cancelled: "storniert", noshow: "nicht erschienen", pending: "offen" };
+
+api.get("/app/bookings/:id/export", async (c) => {
+  const tid = tenantId(c);
+  const id = c.req.param("id");
+  const same = await guestMatches(tid, id);
+  if (!same) return c.json({ error: "Termin nicht gefunden." }, 404);
+  const own = same.find((r) => r.id === id) ?? same[0];
+  const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tid)).limit(1);
+  const svcIds = [...new Set(same.map((r) => r.serviceId).filter((x): x is string => Boolean(x)))];
+  const whoIds = [...new Set(same.map((r) => r.staffId).filter((x): x is string => Boolean(x)))];
+  const svcRows = svcIds.length ? await db.select({ id: services.id, name: services.name }).from(services).where(inArray(services.id, svcIds)) : [];
+  const whoRows = whoIds.length ? await db.select({ id: staff.id, name: staff.name }).from(staff).where(inArray(staff.id, whoIds)) : [];
+  const svcName = new Map(svcRows.map((s) => [s.id, s.name]));
+  const whoName = new Map(whoRows.map((s) => [s.id, s.name]));
+  const out = {
+    erstelltAm: new Date().toISOString(),
+    zweck: "Auskunft und Datenübertragbarkeit (Art. 15, Art. 20 DSGVO)",
+    betrieb: tenant?.name ?? "",
+    gast: { name: own.guestName, email: own.guestEmail, telefon: own.guestPhone },
+    termine: same
+      .slice()
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+      .map((r) => ({
+        name: r.guestName,
+        leistung: (r.serviceId && svcName.get(r.serviceId)) || "",
+        person: (r.staffId && whoName.get(r.staffId)) || "",
+        beginn: r.startsAt.toISOString(),
+        ende: r.endsAt.toISOString(),
+        status: STATUS_DE[r.status] ?? r.status,
+        notiz: r.note,
+        gebuchtAm: r.createdAt.toISOString(),
+      })),
+  };
+  return new Response(JSON.stringify(out, null, 2), {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "content-disposition": "attachment; filename=\"auskunft.json\"",
+      "cache-control": "no-store",
+    },
+  });
 });
 
 api.post("/app/bookings/:id/noshow", async (c) => {
@@ -1796,7 +1840,7 @@ async function sealBookings(reqUrl: string, tenant: { id: string; name: string; 
   for (let i = 0; i < ordered.length; i++) {
     const [saved] = await db
       .update(bookings)
-      .set({ status: "confirmed", pinHash: "", pinExpiresAt: null, cancelToken: tokens[i] })
+      .set({ status: "confirmed", pinHash: "", pinExpiresAt: null, cancelToken: hashToken(tokens[i]) })
       .where(and(eq(bookings.id, ordered[i].id), eq(bookings.tenantId, tenant.id), eq(bookings.status, "pending")))
       .returning();
     if (saved) updated.push(saved);
@@ -2025,12 +2069,19 @@ async function stornoHit(slug: string, token: string) {
   if (!CANCEL_TOKEN.test(token)) return null;
   const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, slug)).limit(1);
   if (!tenant || !tenant.active) return null;
+  const hash = hashToken(token);
   const [cur] = await db
     .select()
     .from(bookings)
-    .where(and(eq(bookings.tenantId, tenant.id), eq(bookings.cancelToken, token)))
+    .where(and(
+      eq(bookings.tenantId, tenant.id),
+      or(eq(bookings.cancelToken, hash), eq(bookings.cancelToken, token), sql`strpos(${bookings.cancelToken}, ${hash}) > 0`),
+    ))
     .limit(1);
   if (!cur) return null;
+  if (cur.cancelToken === token) {
+    await db.update(bookings).set({ cancelToken: normalizeCancel(token) }).where(eq(bookings.id, cur.id));
+  }
   const [svc] = cur.serviceId
     ? await db.select({ name: services.name }).from(services).where(eq(services.id, cur.serviceId)).limit(1)
     : [];

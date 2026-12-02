@@ -556,7 +556,7 @@ export function CalendarPage() {
             {narrow ? (
               boot.staff.length > 1 ? (
                 <div className="who-chips" role="group" aria-label="Mitarbeiter">
-                  <button type="button" className={whoId === "" ? "on" : ""} aria-pressed={whoId === ""} onClick={() => setStaffId("")}>Alle</button>
+                  <button type="button" className={whoId === "" ? "on" : ""} aria-pressed={whoId === ""} onClick={() => setStaffId("")}>Alle Mitarbeiter</button>
                   {boot.staff.map((s) => (
                     <button key={s.id} type="button" className={whoId === s.id ? "on" : ""} aria-pressed={whoId === s.id} onClick={() => setStaffId(s.id)}>
                       <i style={{ background: staffTone(staffColor(s)).edge }} />
@@ -567,7 +567,7 @@ export function CalendarPage() {
               ) : null
             ) : (
             <select className="cal-who" aria-label="Mitarbeiter" value={whoId} onChange={(e) => setStaffId(e.target.value)}>
-              <option value="">Alle</option>
+              <option value="">Alle Mitarbeiter</option>
               {boot.staff.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}

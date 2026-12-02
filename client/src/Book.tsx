@@ -552,8 +552,8 @@ export function BookPage() {
           </label>
           <label className="field">
             <span>Notiz (freiwillig)</span>
-            <textarea value={guest.note} maxLength={500} aria-describedby="note-hint" onChange={(e) => setGuest({ ...guest, note: e.target.value })} />
-            <small id="note-hint">Bitte keine Gesundheitsangaben eintragen, zum Beispiel Allergien oder Erkrankungen.</small>
+            <textarea value={guest.note} maxLength={500} aria-describedby="note-hint" onChange={(e) => setGuest({ ...guest, note: e.target.value })} placeholder="Zum Beispiel: ich komme zehn Minuten später" />
+            <small id="note-hint">Bitte keine Gesundheitsangaben, zum Beispiel Allergie, Schwangerschaft oder Haut.</small>
           </label>
           <p className="legal-note">Unverbindlicher Termin. Genannte Preise können abweichen und dienen nur zur Orientierung.</p>
           <label className={"check agree" + (asked && !privacy ? " is-miss" : "")}>

@@ -2,8 +2,8 @@ import { and, eq, gt, isNull, lte } from "drizzle-orm";
 import { DateTime } from "luxon";
 import { db } from "./db.ts";
 import { guestMail } from "./guest.ts";
-import { siteOrigin } from "./guard.ts";
-import { sendRemindMail } from "./mail.ts";
+import { addCancelHash, siteOrigin } from "./guard.ts";
+import { newCancelToken, sendRemindMail } from "./mail.ts";
 import { bookings, services, staff, tenants } from "./schema.ts";
 import { REMIND_MS, remindSms, sendConfirmSms, shouldRemind, smsTo } from "./sms.ts";
 
@@ -65,7 +65,9 @@ export async function runReminders(reqUrl: string, now = new Date()) {
     const when = whenLabel(row.startsAt, row.endsAt, row.timezone || "Europe/Berlin");
     const serviceName = row.serviceName || "Termin";
     const staffName = row.staffName || "";
-    const cancelUrl = origin && row.cancelToken ? `${origin}/b/${row.slug}/storno/${row.cancelToken}` : "";
+    const raw = origin ? newCancelToken() : "";
+    if (raw) await db.update(bookings).set({ cancelToken: addCancelHash(row.cancelToken, raw) }).where(eq(bookings.id, row.id));
+    const cancelUrl = origin && raw ? `${origin}/b/${row.slug}/storno/${raw}` : "";
     const text = remindSms({ tenantName: row.tenantName, serviceName, staffName, when, cancelUrl });
     if (smsTo(row.guestPhone)) {
       const ok = await sendConfirmSms({ to: row.guestPhone, fromName: row.tenantName, text });

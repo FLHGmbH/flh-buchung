@@ -4,7 +4,7 @@ import { guestVars } from "../../server/brand.ts";
 import { api } from "./api";
 
 const STAND = "21. Oktober 2026";
-const STAND_GAST = "1. Dezember 2026";
+const STAND_GAST = "2. Dezember 2026";
 
 export function MandantPrivacy() {
   return (
@@ -83,7 +83,8 @@ export function MandantPrivacy() {
         Kontodaten speichern wir für die Dauer des Vertrags über das Werkzeug. Sitzungen enden nach sieben Tagen oder mit der Abmeldung, abgelaufene Sitzungen werden täglich gelöscht.
         Der Zähler zur Anmeldebegrenzung liegt 15 Minuten im Arbeitsspeicher. Mitarbeiter, Leistungen und Bilder bleiben gespeichert, bis Sie sie ändern oder löschen oder das Mandantenkonto endet.
         Die Angaben von Gästen löschen wir automatisch einmal täglich: bei gebuchten Terminen 12 Monate nach dem Ende des Termins, bei stornierten Terminen 30 Tage nach dem Ende des ursprünglich gebuchten Termins, bei als „nicht erschienen“ markierten Terminen 12 Monate nach dem Termin.
-        Dabei werden Name, E-Mail, Telefonnummer, Notiz und die Schlüssel zum Verschieben und Bestätigen entfernt. Leistung, Zeit, Person und Status bleiben ohne Namen in Ihrer Auswertung. Auf Verlangen eines Gastes können Sie seine Daten im Kalender sofort löschen.
+        Dabei werden Name, E-Mail, Telefonnummer, Notiz und die Schlüssel zum Verschieben und Bestätigen entfernt. Leistung, Zeit, Person und Status bleiben ohne Namen in Ihrer Auswertung. Auf Verlangen eines Gastes können Sie seine Daten im Kalender sofort löschen oder als JSON-Datei ausgeben.
+        Die Notiz im Buchungsfenster ist freiwillig. Gesundheitsangaben gehören nicht hinein.
         Abwesenheiten Ihrer Mitarbeiter mit dem Grund „Krankheit“ werden nach ihrem Ende auf „Abwesend“ gesetzt, alle Abwesenheiten 12 Monate nach ihrem Ende gelöscht.
         Neue Buchungen brauchen keinen Code. Ein älterer offener Code verfällt nach 15 Minuten, der Termin wird dann storniert.
         Endet der Vertrag, stellen wir Ihnen alle Daten Ihres Betriebs als Datei bereit. Danach löschen wir Termine, Mitarbeiter, Leistungen, Bilder, die Google-Verbindung und die Logins, auch beim Anmeldedienst. Sicherungskopien des Datenbankanbieters laufen nach 7 Tagen aus.
@@ -178,8 +179,8 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
         </li>
         <li>Ihre E-Mail-Adresse, wenn Sie sie eintragen. Sie ist freiwillig. Ohne sie bekommen Sie Bestätigung, Erinnerung und Änderungen nur per SMS.</li>
         <li>
-          eine Notiz, wenn Sie sie eintragen (freiwillig). <strong>Bitte tragen Sie dort keine Gesundheitsangaben ein</strong>, zum Beispiel Allergien oder Erkrankungen.
-          Tun Sie es dennoch, ist die Angabe freiwillig, der Betrieb darf sie nur für diesen Termin verwenden, und Sie können sie jederzeit löschen lassen.
+          eine Notiz, wenn Sie sie eintragen (freiwillig), zum Beispiel dass Sie später kommen.
+          Bitte keine Gesundheitsangaben, zum Beispiel Allergie, Schwangerschaft oder Haut. Solche Angaben werden nicht abgefragt.
         </li>
         <li>die gewählte Leistung, die gewünschte Person, Beginn und Ende, eine Buchungsnummer, einen zufälligen Link zum Verschieben oder Absagen und den Status (bestätigt, storniert, nicht erschienen)</li>
       </ul>
@@ -226,14 +227,18 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       <h2>5. Verschieben und Absagen</h2>
       <p>
         Der Link in E-Mail und SMS öffnet eine Seite nur für diesen Termin. Der Schlüssel in der Adresse ist zufällig.
-        Wer den Link hat, kann den Termin verschieben oder absagen. Geben Sie ihn deshalb nicht weiter. Die Seite zeigt die Kontaktdaten, die der Betrieb hinterlegt hat.
+        In der Datenbank liegt nur ein Prüfwert dieses Schlüssels. Daraus lässt sich der Link nicht zurückrechnen.
+        In der Nachricht steht der Link, weil Sie ihn sonst nicht öffnen können. Wer ihn hat, kann den Termin verschieben oder absagen. Geben Sie ihn deshalb nicht weiter. Die Seite zeigt die Kontaktdaten, die der Betrieb hinterlegt hat.
       </p>
 
       <h2>6. Kalender des Betriebs</h2>
       <p>
-        Hat der Betrieb seinen Kalender mit Google verbunden, übernimmt er den Termin dorthin: Ihren Namen, Ihre Telefonnummer, E-Mail, Notiz, die Leistung, die Person und die Uhrzeit.
+        Hat der Betrieb seinen Kalender mit Google verbunden, übernimmt er den Termin dorthin: Ihren Namen, Ihre Telefonnummer, E-Mail, die Notiz, falls eine eingetragen ist, die Leistung, die Person und die Uhrzeit.
         Verantwortlich für diese Übernahme ist der Betrieb. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, soweit der Betrieb den Termin in seinem eigenen Kalender führt. Empfänger ist Google Ireland Limited, Irland. Google kann die Daten auch in den USA verarbeiten, auf Grundlage der Standardvertragsklauseln nach Art. 46 DSGVO oder des EU-US-Datenschutzrahmens.
         Ohne diese Verbindung bleibt der Termin im Kalender des Betriebs.
+        Werden Angaben gelöscht oder läuft eine Frist aus Abschnitt 11 ab, schreibt derselbe Löschlauf den Eintrag im Google-Kalender fort oder entfernt ihn.
+        Was dieser Lauf in der verfügbaren Zeit nicht schafft, bleibt markiert und wird im nächsten Lauf nachgezogen.
+        Wechselt der Betrieb den Kalender, werden die bisherigen Einträge im alten Kalender gelöscht.
       </p>
 
       <h2>7. Sperre der Online-Buchung nach nicht wahrgenommenem Termin</h2>
@@ -297,7 +302,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
         <li>Gebuchte Termine: Name, E-Mail, Telefonnummer und Notiz werden <strong>12 Monate nach dem Ende des Termins</strong> gelöscht. Danach bleiben nur Leistung, Zeit und Preis ohne Namen in der Auswertung des Betriebs.</li>
         <li>Stornierte Termine: <strong>30 Tage nach dem Ende des ursprünglich gebuchten Termins</strong>.</li>
         <li>Als „nicht erschienen“ markierte Termine: <strong>12 Monate nach dem Termin</strong>. Damit endet auch die Sperre aus Abschnitt 7.</li>
-        <li>Auf Ihr Verlangen löscht der Betrieb Ihre Daten sofort. Das gilt für alle Termine bei diesem Betrieb mit Ihrer E-Mail-Adresse oder Telefonnummer. Hat der Betrieb noch einen kommenden Termin für Sie vorgemerkt, wird dieser zuerst storniert.</li>
+        <li>Auf Ihr Verlangen löscht der Betrieb Ihre Daten sofort. Das gilt für alle Termine bei diesem Betrieb mit Ihrer E-Mail-Adresse oder Telefonnummer. Hat der Betrieb noch einen kommenden Termin für Sie vorgemerkt, wird dieser zuerst storniert. Dieselbe Stelle gibt Ihnen auf Verlangen eine JSON-Datei mit Name, E-Mail, Telefon, Notiz, Leistung, Person, Zeit und Status (Auskunft und Datenübertragbarkeit). Schlüssel und interne Kennungen stehen nicht darin.</li>
         <li>Das Protokoll von seven (Abschnitt 4) wird nach 60 Tagen automatisch gelöscht.</li>
       </ul>
       <p>
