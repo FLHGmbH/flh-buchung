@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { guestVars } from "../../server/brand.ts";
 import { api, useApi, type Bootstrap } from "./api";
@@ -374,44 +374,59 @@ function StudioPrivacy({ tenant }: { tenant: { name: string; address?: string; e
   return <p>Dieser Betrieb hat noch keine Datenschutzerklärung hinterlegt.</p>;
 }
 
+const PRIVACY_CHOICES = [
+  { id: "template", title: "Vorlage verwenden", badge: "Empfohlen", text: "Fertige Erklärung mit dem Namen und den Kontaktdaten deines Betriebs." },
+  { id: "custom", title: "Eigene erstellen", badge: "", text: "Du fügst deinen eigenen Text ein. Er ersetzt die Vorlage." },
+] as const;
+
 export function PrivacyPrompt() {
   const boot = useApi<Bootstrap>("/api/app/bootstrap");
   const mode = boot?.tenant.privacyMode;
-  const [own, setOwn] = useState(false);
+  const [choice, setChoice] = useState<"template" | "custom" | null>(null);
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
   if (!boot || mode === "template" || mode === "custom") return null;
-  function save(next: "template" | "custom") {
+  const ready = choice === "template" || (choice === "custom" && Boolean(text.trim()));
+  function confirm(e: FormEvent) {
+    e.preventDefault();
+    if (!choice || !ready) return;
     setErr("");
     setPending(true);
-    api.putPrivacy(next, text)
+    api.putPrivacy(choice, text)
       .catch((ex) => setErr(ex instanceof Error ? ex.message : "Speichern fehlgeschlagen."))
       .finally(() => setPending(false));
   }
   return (
     <Modal title="Datenschutzerklärung" locked onClose={() => {}}>
-      <p className="ask-copy">Du bist für die Erklärung deiner Gäste verantwortlich. Die Vorlage ist ein Angebot und gilt erst, wenn du sie übernimmst.</p>
-      {err ? <p className="err" role="alert">{err}</p> : null}
-      {own ? (
-        <label className="field">
-          <span>Eigener Text</span>
-          <textarea className="privacy-text" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
-        </label>
-      ) : null}
-      <div className="modal-foot">
-        {own ? (
-          <>
-            <button className="btn" type="button" disabled={pending || !text.trim()} onClick={() => save("custom")}>Speichern</button>
-            <button className="linkish" type="button" disabled={pending} onClick={() => setOwn(false)}>Zurück</button>
-          </>
-        ) : (
-          <>
-            <button className="btn" type="button" disabled={pending} autoFocus onClick={() => save("template")}>Vorlage verwenden (empfohlen)</button>
-            <button className="btn" type="button" disabled={pending} onClick={() => setOwn(true)}>Eigene erstellen</button>
-          </>
-        )}
-      </div>
+      <form onSubmit={confirm}>
+        <p className="ask-copy">Du bist für die Erklärung deiner Gäste verantwortlich. Die Vorlage ist ein Angebot und gilt erst, wenn du sie übernimmst.</p>
+        <fieldset className="pick-list" disabled={pending}>
+          <legend>Welche Erklärung sollen deine Gäste sehen?</legend>
+          {PRIVACY_CHOICES.map((c) => (
+            <label key={c.id} className={"pick" + (choice === c.id ? " on" : "")}>
+              <input type="radio" name="privacy-choice" value={c.id} checked={choice === c.id} onChange={() => setChoice(c.id)} />
+              <span className="pick-body">
+                <span className="pick-title">
+                  {c.title}
+                  {c.badge ? <em className="pick-badge">{c.badge}</em> : null}
+                </span>
+                <span className="pick-text">{c.text}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {choice === "custom" ? (
+          <label className="field pick-own">
+            <span>Eigener Text</span>
+            <textarea className="privacy-text" value={text} onChange={(e) => setText(e.target.value)} />
+          </label>
+        ) : null}
+        {err ? <p className="err" role="alert">{err}</p> : null}
+        <div className="modal-foot">
+          <button className="btn" type="submit" disabled={pending || !ready}>Bestätigen</button>
+        </div>
+      </form>
     </Modal>
   );
 }
