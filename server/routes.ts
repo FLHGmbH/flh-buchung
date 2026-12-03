@@ -1891,6 +1891,7 @@ api.post("/public/:slug/book", async (c) => {
     guestEmail?: string;
     guestPhone?: string;
     note?: string;
+    noteConsent?: boolean;
     extraIds?: string[];
     altcha?: string;
   } | null = await readJson(c);
@@ -1986,6 +1987,7 @@ api.post("/public/:slug/book", async (c) => {
     planned = fit.map((s) => ({ ...s, name: names.get(s.serviceId) ?? "Termin" }));
   }
   const note = clip(body.note ?? "", LEN.note);
+  if (note && body.noteConsent !== true) return c.json({ error: "Bitte die Einwilligung für die Notiz bestätigen." }, 400);
   const made: SealRow[] = [];
   try {
     for (const step of planned) {

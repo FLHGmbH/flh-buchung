@@ -98,6 +98,7 @@ export function BookPage() {
   const [pending, setPending] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const box = useRef<(HTMLElement & { reset?: () => void; verify?: () => void }) | null>(null);
+  const noteOn = guest.note.trim() !== "";
   const nameOk = guest.guestName.trim() !== "";
   const mailOk = guest.guestEmail.trim() === "" || guestMail(guest.guestEmail);
   const phoneOk = guest.guestPhone.trim() !== "" && guestPhone(guest.guestPhone);
@@ -489,7 +490,7 @@ export function BookPage() {
             e.preventDefault();
             const filed = new FormData(e.currentTarget).get("altcha");
             const altcha = typeof filed === "string" && filed ? filed : proof;
-            if (!nameOk || !mailOk || !phoneOk || !privacy || !altcha) {
+            if (!nameOk || !mailOk || !phoneOk || (noteOn && !privacy) || !altcha) {
               setAsked(true);
               return;
             }
@@ -501,6 +502,7 @@ export function BookPage() {
               staffId: slot.staffId,
               start: slot.start,
               ...guest,
+              noteConsent: noteOn && privacy,
               altcha,
             })
               .then((r) => {
@@ -556,13 +558,15 @@ export function BookPage() {
             <small id="note-hint">Bitte keine Gesundheitsangaben, zum Beispiel Allergie, Schwangerschaft oder Haut.</small>
           </label>
           <p className="legal-note">Unverbindlicher Termin. Genannte Preise können abweichen und dienen nur zur Orientierung.</p>
-          <label className={"check agree" + (asked && !privacy ? " is-miss" : "")}>
-            <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
-            <span>
-              Ich habe die <a href={`/b/${slug}/datenschutz`} target="_blank" rel="noreferrer">Datenschutzerklärung</a> zur Kenntnis genommen.
-            </span>
-          </label>
-          {asked && !privacy ? <small className="err">Bitte die Datenschutzerklärung bestätigen.</small> : null}
+          {noteOn ? (
+            <label className={"check agree" + (asked && !privacy ? " is-miss" : "")}>
+              <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
+              <span>
+                Ich willige ein, dass meine Angaben im Notizfeld nach Maßgabe der <a href={`/b/${slug}/datenschutz`} target="_blank" rel="noreferrer">Datenschutzerklärung</a> verarbeitet werden.
+              </span>
+            </label>
+          ) : null}
+          {asked && noteOn && !privacy ? <small className="err">Bitte die Einwilligung für die Notiz bestätigen.</small> : null}
           <div ref={host} className={asked && !proof ? "altcha-host is-miss" : "altcha-host"} />
           {asked && !proof ? <small className="err">{checking ? "Die Sicherheitsprüfung läuft noch." : "Die Sicherheitsprüfung fehlt noch."}</small> : null}
           <button className="btn" disabled={pending} type="submit">{pending ? "Wird gebucht…" : "Termin buchen"}</button>

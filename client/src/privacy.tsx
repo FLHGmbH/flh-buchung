@@ -141,7 +141,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       <h2>1. Verantwortlicher</h2>
       <p>
         {general
-          ? "Verantwortlich für Ihre Termindaten ist der Betrieb, bei dem Sie den Termin buchen (im Folgenden „der Betrieb“). Name und Kontaktdaten des Betriebs stehen in der Erklärung in Ihrem Buchungsfenster (Link „Datenschutz“) und im Impressum seiner Website. Sie erreichen den Betrieb außerdem über die FLH GmbH (nächster Absatz)."
+          ? "Verantwortlich für Ihre Termindaten ist der Betrieb, bei dem Sie den Termin buchen (im Folgenden „der Betrieb“). Name und Kontaktdaten des Betriebs stehen in der Erklärung in Ihrem Buchungsfenster (Link „Datenschutz“) und im Impressum seiner Website."
           : `Verantwortlich für Ihre Termindaten ist ${name} (im Folgenden „der Betrieb“).`}
         {general ? null : address || email || phone ? (
           <>
@@ -150,7 +150,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
           </>
         ) : (
           <>
-            {" "}Die Kontaktdaten des Betriebs stehen im Impressum seiner Website{siteHref ? " (Link unten)" : ""}. Sie erreichen den Betrieb außerdem über die FLH GmbH (nächster Absatz).
+            {" "}Die Kontaktdaten des Betriebs stehen im Impressum seiner Website{siteHref ? " (Link unten)" : ""}.
           </>
         )}
         {siteHref ? (
@@ -159,17 +159,6 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
           </>
         ) : null}
       </p>
-      <p>
-        Die FLH GmbH, Carl-Zeiss-Ring 17, 85737 Ismaning, Telefon +49 89 4111 901 10, E-Mail mail@flh-mediadigital.de (Geschäftsführer Frough Hamid und Leon Hamid),
-        betreibt nur die Technik dieses Fensters und verarbeitet Ihre Daten im Auftrag des Betriebs nach Art. 28 DSGVO.
-        Impressum der FLH GmbH: <a href="https://www.flh-digital.de/impressum" target="_blank" rel="noreferrer">www.flh-digital.de/impressum</a>.
-        Ein Datenschutzbeauftragter ist weder beim Betrieb noch bei der FLH GmbH benannt.
-      </p>
-      <p>
-        Anfragen zu Ihren Daten richten Sie an den Betrieb. Antwortet er nicht oder erreichen Sie ihn nicht, schreiben Sie an die FLH GmbH.
-        Sie leitet Ihr Anliegen an den Betrieb weiter und setzt dessen Weisung um.
-      </p>
-
       <h2>2. Welche Daten und wozu</h2>
       <p>Wenn Sie einen Termin buchen, verarbeiten wir:</p>
       <ul>
@@ -193,8 +182,8 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       </p>
       <p>
         Zweck ist die Vereinbarung und Durchführung des Termins: speichern, bestätigen, daran erinnern, Verschieben und Absagen ermöglichen und Rückfragen beantworten.
-        Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Vertrag oder vorvertragliche Maßnahme auf Ihre Anfrage).
-        Mit dem Haken im Formular bestätigen Sie nur, dass Sie diese Erklärung zur Kenntnis genommen haben. Es ist keine Einwilligung, und Sie brauchen für die Buchung keine.
+        Rechtsgrundlage dafür ist Art. 6 Abs. 1 lit. b DSGVO (Vertrag oder vorvertragliche Maßnahme auf Ihre Anfrage). Dafür brauchen Sie keine Einwilligung.
+        Die Notiz ist freiwillig. Tragen Sie dort etwas ein, willigen Sie mit dem Haken ein, dass diese Angaben nach dieser Erklärung verarbeitet werden (Art. 6 Abs. 1 lit. a DSGVO). Ohne Notiz gibt es den Haken nicht, und die Buchung geht ohne ihn.
       </p>
 
       <h2>3. E-Mail</h2>
@@ -332,7 +321,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
         </strong>{" "}
         Das betrifft die Sperre nach einem nicht wahrgenommenen Termin (Abschnitt 7), den Schutz vor Missbrauch (Abschnitt 8), die Protokolle des Hosters (Abschnitt 9) und die Aufbewahrung nach dem Termin (Abschnitt 11).
         Legen Sie Widerspruch ein, verarbeiten wir die Daten nicht mehr, es sei denn, wir können zwingende schutzwürdige Gründe nachweisen, die Ihre Interessen, Rechte und Freiheiten überwiegen, oder die Verarbeitung dient der Geltendmachung, Ausübung oder Verteidigung von Rechtsansprüchen.
-        Den Widerspruch richten Sie an den Betrieb oder an die FLH GmbH (Abschnitt 1). Er ist formfrei.
+        Den Widerspruch richten Sie an den Betrieb. Er ist formfrei.
       </p>
       <p className="note">Stand: {STAND_GAST}</p>
     </>
