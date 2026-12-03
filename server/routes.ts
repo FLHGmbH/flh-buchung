@@ -86,11 +86,11 @@ async function staffIdsInTenant(tenantId: string, ids: string[]) {
   return rows.length === unique.length;
 }
 
-async function bookableStaffIds(tenantId: string, serviceId: string, staffId: string | null) {
-  const links = await db.select().from(serviceStaff).where(eq(serviceStaff.serviceId, serviceId));
+async function bookableStaffIds(tenantId: string, serviceId: string, staffId: string | null, q: typeof db = db) {
+  const links = await q.select().from(serviceStaff).where(eq(serviceStaff.serviceId, serviceId));
   let ids = links.map((l) => l.staffId);
   if (staffId) ids = ids.filter((id) => id === staffId);
-  const active = await db
+  const active = await q
     .select({ id: staff.id })
     .from(staff)
     .where(and(eq(staff.tenantId, tenantId), eq(staff.active, true)));
@@ -183,8 +183,8 @@ async function ensureTenantDefaults(tenantId: string) {
   }
 }
 
-async function expireHolds() {
-  await db
+async function expireHolds(q: typeof db = db) {
+  await q
     .update(bookings)
     .set({ status: "cancelled" })
     .where(and(eq(bookings.status, "pending"), lt(bookings.pinExpiresAt, new Date())));
@@ -199,16 +199,16 @@ async function loadShifts(tenantId: string) {
   };
 }
 
-async function busyFor(tenantId: string, staffIds: string[], bufferByService: Map<string, number>, exceptId?: string) {
-  await expireHolds();
-  const off = await db.select().from(timeOff).where(eq(timeOff.tenantId, tenantId));
-  const books = await db
+async function busyFor(tenantId: string, staffIds: string[], bufferByService: Map<string, number>, exceptId?: string, q: typeof db = db) {
+  await expireHolds(q);
+  const off = await q.select().from(timeOff).where(eq(timeOff.tenantId, tenantId));
+  const books = await q
     .select()
     .from(bookings)
     .where(
       and(eq(bookings.tenantId, tenantId), or(eq(bookings.status, "confirmed"), eq(bookings.status, "pending"))),
     );
-  // ponytail: GiST ignores buffer; this check is the guard. Widen the row if two requests race past it.
+  // ponytail: GiST is not used. claimSlot serializes writers per staff row; this read is the overlap rule.
   const busy = [
     ...off
       .filter((o) => staffIds.includes(o.staffId))
@@ -230,22 +230,34 @@ async function denyIfTaken(
   tid: string,
   fields: { staffId: string; serviceId: string; startsAt: Date; endsAt: Date; applyMin: number; processMin: number },
   exceptId?: string,
+  q: typeof db = db,
 ) {
-  const [who] = await db
+  const [who] = await q
     .select({ id: staff.id, name: staff.name, active: staff.active })
     .from(staff)
     .where(and(eq(staff.id, fields.staffId), eq(staff.tenantId, tid)))
     .limit(1);
   if (!who?.active) return "Mitarbeiter ungültig.";
-  const allowed = await bookableStaffIds(tid, fields.serviceId, fields.staffId);
+  const allowed = await bookableStaffIds(tid, fields.serviceId, fields.staffId, q);
   if (!allowed.includes(fields.staffId)) return "Dieser Mitarbeiter macht die Leistung nicht.";
-  const rows = await db.select({ id: services.id, bufferMin: services.bufferMin }).from(services).where(eq(services.tenantId, tid));
+  const rows = await q.select({ id: services.id, bufferMin: services.bufferMin }).from(services).where(eq(services.tenantId, tid));
   const buffers = new Map(rows.map((s) => [s.id, s.bufferMin]));
-  const busy = await busyFor(tid, [fields.staffId], buffers, exceptId);
+  const busy = await busyFor(tid, [fields.staffId], buffers, exceptId, q);
   if (spansHit(busySpans(fields.startsAt, fields.endsAt, fields.applyMin, fields.processMin, buffers.get(fields.serviceId) ?? 0), busy)) {
     return `${who.name} ist zu der Zeit nicht frei.`;
   }
   return null;
+}
+
+// Holds the staff rows until check and write both finish. Sorted ids avoid a deadlock.
+async function claimSlot<T>(staffIds: string[], run: (q: typeof db) => Promise<T>): Promise<T> {
+  const ids = [...new Set(staffIds.filter(Boolean))].sort();
+  if (!ids.length) return run(db);
+  return db.transaction(async (tx) => {
+    const q = tx as unknown as typeof db;
+    await q.execute(sql`SELECT id FROM staff WHERE id IN (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) ORDER BY id FOR UPDATE`);
+    return run(q);
+  });
 }
 
 api.post("/auth/login", async (c) => {
@@ -566,7 +578,11 @@ api.delete("/admin/tenants/:id", async (c) => {
   const mems = await db.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.tenantId, id));
   const people = mems.length ? await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, mems.map((m) => m.userId))) : [];
   const crew = await db.select({ id: staff.id }).from(staff).where(eq(staff.tenantId, id));
-  await disconnectGoogle(id).catch(() => {});
+  try {
+    await disconnectGoogle(id);
+  } catch {
+    return c.json({ error: "Google-Termine konnten nicht gelöscht werden. Betrieb bleibt." }, 502);
+  }
   await wipeStored(id, `${id}/logo`);
   await wipeStored(`mail-${id}`, `${id}/mail`);
   for (const p of crew) await wipeStored(`staff-${p.id}`, `${id}/staff/${p.id}`);
@@ -807,7 +823,11 @@ api.post("/app/google/calendar", async (c) => {
 });
 
 api.delete("/app/google", async (c) => {
-  await disconnectGoogle(tenantId(c));
+  try {
+    await disconnectGoogle(tenantId(c));
+  } catch {
+    return c.json({ error: "Google-Termine konnten nicht gelöscht werden. Verbindung bleibt." }, 502);
+  }
   return c.json(await googleStatus(tenantId(c)));
 });
 
@@ -1315,23 +1335,26 @@ api.post("/app/time-off", async (c) => {
       }).where(and(eq(bookings.id, row.id), eq(bookings.tenantId, tid)));
     }
   }
-  for (const row of plan) {
-    const prev = hits.find((h) => h.id === row.id);
-    await db.update(bookings).set({
-      staffId: row.staffId,
-      serviceId: row.serviceId,
-      startsAt: row.startsAt,
-      endsAt: row.endsAt,
-      applyMin: row.applyMin,
-      processMin: row.processMin,
-      ...(prev && prev.startsAt.getTime() !== row.startsAt.getTime() ? { remindedAt: null } : {}),
-    }).where(and(eq(bookings.id, row.id), eq(bookings.tenantId, tid)));
-    const deny = await denyIfTaken(tid, row, row.id);
-    if (deny) {
-      await restore();
-      return c.json({ error: deny }, 409);
+  const moved = await claimSlot(plan.map((row) => row.staffId), async (q) => {
+    for (const row of plan) {
+      const deny = await denyIfTaken(tid, row, row.id, q);
+      if (deny) return deny;
     }
-  }
+    for (const row of plan) {
+      const prev = hits.find((h) => h.id === row.id);
+      await q.update(bookings).set({
+        staffId: row.staffId,
+        serviceId: row.serviceId,
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+        applyMin: row.applyMin,
+        processMin: row.processMin,
+        ...(prev && prev.startsAt.getTime() !== row.startsAt.getTime() ? { remindedAt: null } : {}),
+      }).where(and(eq(bookings.id, row.id), eq(bookings.tenantId, tid)));
+    }
+    return null;
+  });
+  if (moved) return c.json({ error: moved }, 409);
   try {
     const [row] = await db
       .insert(timeOff)
@@ -1471,10 +1494,14 @@ api.post("/app/bookings", async (c) => {
   const tid = tenantId(c);
   const parsed = await bookingFields(tid, await readJson(c));
   if ("error" in parsed) return c.json({ error: parsed.error }, parsed.status);
-  const deny = await denyIfTaken(tid, parsed.fields);
-  if (deny) return c.json({ error: deny }, 409);
   try {
-    const [row] = await db.insert(bookings).values({ tenantId: tid, ...parsed.fields }).returning(bookingCols);
+    const row = await claimSlot([parsed.fields.staffId], async (q) => {
+      const deny = await denyIfTaken(tid, parsed.fields, undefined, q);
+      if (deny) return deny;
+      const [made] = await q.insert(bookings).values({ tenantId: tid, ...parsed.fields }).returning(bookingCols);
+      return made;
+    });
+    if (typeof row === "string") return c.json({ error: row }, 409);
     await mirror(row.id, tid);
     return c.json({ booking: row }, 201);
   } catch (e) {
@@ -1495,18 +1522,22 @@ api.patch("/app/bookings/:id", async (c) => {
   if (cur.status === "noshow") return c.json({ error: "Nicht erschienen." }, 400);
   const parsed = await bookingFields(tid, await readJson(c));
   if ("error" in parsed) return c.json({ error: parsed.error }, parsed.status);
-  const deny = await denyIfTaken(tid, parsed.fields, cur.id);
-  if (deny) return c.json({ error: deny }, 409);
   try {
   const timeChanged = parsed.fields.startsAt.getTime() !== cur.startsAt.getTime();
   const fields = cur.serviceId === parsed.fields.serviceId
     ? { ...parsed.fields, applyMin: cur.applyMin, processMin: cur.processMin }
     : parsed.fields;
-  const [row] = await db
-    .update(bookings)
-    .set(timeChanged ? { ...fields, remindedAt: null } : fields)
+  const row = await claimSlot([fields.staffId, cur.staffId ?? ""], async (q) => {
+    const deny = await denyIfTaken(tid, fields, cur.id, q);
+    if (deny) return deny;
+    const [next] = await q
+      .update(bookings)
+      .set(timeChanged ? { ...fields, remindedAt: null } : fields)
       .where(and(eq(bookings.id, cur.id), eq(bookings.tenantId, tid)))
       .returning(bookingCols);
+    return next;
+  });
+  if (typeof row === "string") return c.json({ error: row }, 409);
     const moved = cur.startsAt.getTime() !== new Date(row.startsAt).getTime() || cur.staffId !== row.staffId || cur.serviceId !== row.serviceId;
     if (moved) {
       await tellGuest(c.req.url, tid, "move", row, { startsAt: cur.startsAt, endsAt: cur.endsAt });
@@ -1607,16 +1638,20 @@ api.post("/app/bookings/:id/noshow", async (c) => {
   if (cur.status === "cancelled") return c.json({ error: "Stornierter Termin." }, 400);
   const next = body.missed ? "noshow" : "confirmed";
   if (!body.missed && cur.status !== "noshow") return c.json({ error: "Termin ist nicht als fehlend markiert." }, 400);
-  if (!body.missed) {
-    if (!cur.staffId || !cur.serviceId) return c.json({ error: "Termin unvollständig." }, 400);
-    const deny = await denyIfTaken(tid, { staffId: cur.staffId, serviceId: cur.serviceId, startsAt: cur.startsAt, endsAt: cur.endsAt, applyMin: cur.applyMin, processMin: cur.processMin }, cur.id);
-    if (deny) return c.json({ error: deny }, 409);
-  }
-  const [row] = await db
-    .update(bookings)
-    .set({ status: next })
-    .where(and(eq(bookings.id, cur.id), eq(bookings.tenantId, tid), ne(bookings.status, "cancelled")))
-    .returning(bookingCols);
+  const row = await claimSlot(body.missed || !cur.staffId ? [] : [cur.staffId], async (q) => {
+    if (!body.missed) {
+      if (!cur.staffId || !cur.serviceId) return "Termin unvollständig.";
+      const deny = await denyIfTaken(tid, { staffId: cur.staffId, serviceId: cur.serviceId, startsAt: cur.startsAt, endsAt: cur.endsAt, applyMin: cur.applyMin, processMin: cur.processMin }, cur.id, q);
+      if (deny) return deny;
+    }
+    const [updated] = await q
+      .update(bookings)
+      .set({ status: next })
+      .where(and(eq(bookings.id, cur.id), eq(bookings.tenantId, tid), ne(bookings.status, "cancelled")))
+      .returning(bookingCols);
+    return updated ?? "Nicht gefunden.";
+  });
+  if (typeof row === "string") return c.json({ error: row }, row === "Nicht gefunden." ? 404 : 409);
   if (!row) return c.json({ error: "Nicht gefunden." }, 404);
   await mirror(row.id, tid);
   return c.json({ booking: row });
@@ -1990,26 +2025,42 @@ api.post("/public/:slug/book", async (c) => {
   if (note && body.noteConsent !== true) return c.json({ error: "Bitte die Einwilligung für die Notiz bestätigen." }, 400);
   const made: SealRow[] = [];
   try {
-    for (const step of planned) {
-      const [row] = await db
-        .insert(bookings)
-        .values({
-          tenantId: tenant.id,
+    const taken = await claimSlot(planned.map((step) => step.staffId), async (q) => {
+      for (const step of planned) {
+        const deny = await denyIfTaken(tenant.id, {
           staffId: step.staffId,
           serviceId: step.serviceId,
           startsAt: step.start,
           endsAt: step.end,
           applyMin: step.applyMin,
           processMin: step.processMin,
-          guestName,
-          guestEmail,
-          guestPhone: phone,
-          note,
-          status: "pending",
-          pinExpiresAt: new Date(Date.now() + PIN_MS),
-        })
-        .returning();
-      made.push(row);
+        }, undefined, q);
+        if (deny) return deny;
+        const [row] = await q
+          .insert(bookings)
+          .values({
+            tenantId: tenant.id,
+            staffId: step.staffId,
+            serviceId: step.serviceId,
+            startsAt: step.start,
+            endsAt: step.end,
+            applyMin: step.applyMin,
+            processMin: step.processMin,
+            guestName,
+            guestEmail,
+            guestPhone: phone,
+            note,
+            status: "pending",
+            pinExpiresAt: new Date(Date.now() + PIN_MS),
+          })
+          .returning();
+        made.push(row);
+      }
+      return null;
+    });
+    if (taken) {
+      for (const row of made) await db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.id, row.id));
+      return c.json({ error: taken }, 409);
     }
   } catch (e) {
     for (const row of made) await db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.id, row.id));
@@ -2065,7 +2116,7 @@ api.post("/public/:slug/bookings/:id/confirm", async (c) => {
   }
 });
 
-const CANCEL_TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
+const CANCEL_TOKEN = /^[A-Za-z0-9_-]{24}$/;
 
 async function stornoHit(slug: string, token: string) {
   if (!CANCEL_TOKEN.test(token)) return null;
@@ -2166,12 +2217,13 @@ api.post("/public/:slug/storno/:token/move", async (c) => {
   if (!slot) return c.json({ error: "Dieser Termin ist nicht mehr frei." }, 409);
   const endsAt = slot.end;
   const prev = { startsAt: hit.cur.startsAt, endsAt: hit.cur.endsAt, staffId: hit.cur.staffId };
-  await db.update(bookings).set({ startsAt: slot.start, endsAt, staffId: slot.staffId, remindedAt: null }).where(and(eq(bookings.id, hit.cur.id), eq(bookings.tenantId, hit.tenant.id), eq(bookings.status, "confirmed")));
-  const deny = await denyIfTaken(hit.tenant.id, { staffId: slot.staffId, serviceId: hit.cur.serviceId, startsAt: slot.start, endsAt, applyMin: hit.cur.applyMin, processMin: hit.cur.processMin }, hit.cur.id);
-  if (deny) {
-    await db.update(bookings).set({ startsAt: prev.startsAt, endsAt: prev.endsAt, staffId: prev.staffId, remindedAt: hit.cur.remindedAt }).where(eq(bookings.id, hit.cur.id));
-    return c.json({ error: deny }, 409);
-  }
+  const deny = await claimSlot([slot.staffId, hit.cur.staffId ?? ""], async (q) => {
+    const taken = await denyIfTaken(hit.tenant.id, { staffId: slot.staffId, serviceId: hit.cur.serviceId, startsAt: slot.start, endsAt, applyMin: hit.cur.applyMin, processMin: hit.cur.processMin }, hit.cur.id, q);
+    if (taken) return taken;
+    await q.update(bookings).set({ startsAt: slot.start, endsAt, staffId: slot.staffId, remindedAt: null }).where(and(eq(bookings.id, hit.cur.id), eq(bookings.tenantId, hit.tenant.id), eq(bookings.status, "confirmed")));
+    return null;
+  });
+  if (deny) return c.json({ error: deny }, 409);
   await tellGuest(c.req.url, hit.tenant.id, "move", { ...hit.cur, startsAt: slot.start, endsAt, staffId: slot.staffId }, { startsAt: prev.startsAt, endsAt: prev.endsAt });
   await mirror(hit.cur.id, hit.tenant.id);
   const next = await stornoHit(c.req.param("slug"), c.req.param("token"));

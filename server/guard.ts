@@ -138,7 +138,7 @@ export function addCancelHash(stored: string, raw: string) {
 }
 
 export function cancelMatches(stored: string, raw: string) {
-  if (!stored || !raw) return false;
+  if (!stored || !raw || CANCEL_HASH.test(raw)) return false;
   if (stored === raw) return true;
   return normalizeCancel(stored).split(".").includes(hashToken(raw));
 }

@@ -223,7 +223,6 @@ export async function connectGoogle(tid: string, code: string, origin: string) {
     grant_type: "authorization_code",
   }));
   if (!data.refresh_token || !data.access_token) return false;
-  fresh.set(tid, { token: data.access_token, until: Date.now() + (data.expires_in ?? 3600) * 1000 });
   const items = await calendars(data.access_token).catch(() => [] as Cal[]);
   const cal = chosen(items);
   const { db } = await database();
@@ -236,7 +235,8 @@ export async function connectGoogle(tid: string, code: string, origin: string) {
     syncToken: "",
   };
   const prev = await linkOf(tid);
-  if (prev?.calendarId) await forgetEvents(tid, prev.calendarId, prev.refreshToken).catch(() => {});
+  if (prev?.calendarId) await forgetEvents(tid, prev.calendarId, prev.refreshToken);
+  fresh.set(tid, { token: data.access_token, until: Date.now() + (data.expires_in ?? 3600) * 1000 });
   if (prev) await db.update(googleLinks).set(values).where(eq(googleLinks.tenantId, tid));
   else await db.insert(googleLinks).values(values);
   if (cal) await backlog(tid, 20);
@@ -248,6 +248,7 @@ export async function chooseCalendar(tid: string, calendarId: string) {
   const hit = items.find((i) => i.id === calendarId);
   if (!hit) return false;
   const prev = await linkOf(tid);
+  if (prev?.calendarId && prev.calendarId !== calendarId) await forgetEvents(tid, prev.calendarId, prev.refreshToken);
   const { db } = await database();
   await db.update(googleLinks).set({
     calendarId: hit.id,
@@ -255,9 +256,20 @@ export async function chooseCalendar(tid: string, calendarId: string) {
     ...(prev?.calendarId === calendarId ? {} : { syncToken: "" }),
   }).where(eq(googleLinks.tenantId, tid));
   if (prev?.calendarId === calendarId) return true;
-  if (prev?.calendarId) await forgetEvents(tid, prev.calendarId, prev.refreshToken).catch(() => {});
   await backlog(tid, 20);
   return true;
+}
+
+async function tokenFromRefresh(sealed: string) {
+  const { id, secret } = cfg();
+  const data = await postForm("https://oauth2.googleapis.com/token", new URLSearchParams({
+    client_id: id,
+    client_secret: secret,
+    refresh_token: openToken(sealed, secret),
+    grant_type: "refresh_token",
+  }));
+  if (!data.access_token) throw new Error("token");
+  return data.access_token;
 }
 
 async function forgetEvents(tid: string, calendarId: string, refresh: string) {
@@ -266,12 +278,17 @@ async function forgetEvents(tid: string, calendarId: string, refresh: string) {
     .select({ googleEventId: bookings.googleEventId })
     .from(bookings)
     .where(and(eq(bookings.tenantId, tid), isNotNull(bookings.googleEventId)));
-  const token = await accessToken(tid, openToken(refresh, cfg().secret));
+  const token = await tokenFromRefresh(refresh);
   const ids = rows.map((row) => row.googleEventId).filter((id): id is string => Boolean(id));
+  const deadline = Date.now() + 20_000;
   for (let i = 0; i < ids.length; i += 8) {
-    await Promise.all(ids.slice(i, i + 8).map((id) =>
-      gapi(token, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {}),
+    if (Date.now() >= deadline) throw new Error("google events remain");
+    const results = await Promise.all(ids.slice(i, i + 8).map((id) =>
+      gapi(token, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null),
     ));
+    if (results.some((res) => !res || (res.status !== 204 && res.status !== 404 && res.status !== 410))) {
+      throw new Error("google events remain");
+    }
   }
 }
 
@@ -297,6 +314,7 @@ async function backlog(tid: string, limit: number) {
 export async function disconnectGoogle(tid: string) {
   const row = await linkOf(tid);
   fresh.delete(tid);
+  if (row?.calendarId && googleConfigured()) await forgetEvents(tid, row.calendarId, row.refreshToken);
   if (row && googleConfigured()) {
     try {
       const token = openToken(row.refreshToken, cfg().secret);
@@ -304,12 +322,16 @@ export async function disconnectGoogle(tid: string) {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ token }),
+        signal: AbortSignal.timeout(GOOGLE_MS),
       });
     } catch {
-      /* local row still goes */
+      /* events are already gone; local row still goes */
     }
   }
   const { db } = await database();
+  if (row?.calendarId) {
+    await db.update(bookings).set({ googleEventId: null, googleDirty: false }).where(eq(bookings.tenantId, tid));
+  }
   await db.delete(googleLinks).where(eq(googleLinks.tenantId, tid));
 }
 

@@ -101,6 +101,7 @@ const second = "storno-link-secret-2";
 const stored = addCancelHash("", raw);
 assert(stored === hashToken(raw) && stored !== raw, "cancel hash only");
 assert(cancelMatches(stored, raw) && !cancelMatches(stored, second), "cancel match");
+assert(!cancelMatches(stored, stored), "hash is not the link");
 assert(cancelMatches(raw, raw) && normalizeCancel(raw) === hashToken(raw), "legacy cancel");
 const both = addCancelHash(stored, second);
 assert(cancelMatches(both, raw) && cancelMatches(both, second), "both cancel links");
