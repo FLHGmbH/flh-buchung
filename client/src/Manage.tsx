@@ -280,9 +280,12 @@ function noShowPeople(rows: Booking[]) {
   return people.sort((a, b) => b.last.localeCompare(a.last));
 }
 
-function timesOf(rows: Booking[], q: string, now = Date.now()) {
+function timesOf(rows: Booking[], q: string, now = Date.now(), pick?: { staffId?: string; serviceId?: string; status?: string }) {
   const s = q.trim().toLowerCase();
-  const base = s ? rows.filter((b) => `${b.guestName} ${b.guestEmail} ${b.guestPhone}`.toLowerCase().includes(s)) : rows;
+  let base = s ? rows.filter((b) => `${b.guestName} ${b.guestEmail} ${b.guestPhone}`.toLowerCase().includes(s)) : rows;
+  if (pick?.staffId) base = base.filter((b) => b.staffId === pick.staffId);
+  if (pick?.serviceId) base = base.filter((b) => b.serviceId === pick.serviceId);
+  if (pick?.status) base = base.filter((b) => b.status === pick.status);
   const at = (b: Booking) => new Date(b.startsAt).getTime();
   return {
     next: base.filter((b) => at(b) >= now).sort((a, b) => at(a) - at(b)),
@@ -296,6 +299,12 @@ function checkTimes() {
   const got = timesOf([row("2026-11-27T09:00:00"), row("2026-11-26T09:00:00"), row("2026-11-26T15:00:00")], "", now);
   const next = got.next.map((b) => b.startsAt).join(",");
   if (next !== "2026-11-26T15:00:00,2026-11-27T09:00:00" || got.past[0]?.startsAt !== "2026-11-26T09:00:00") throw new Error("times");
+  const tagged = [
+    { ...row("2026-11-27T09:00:00"), staffId: "a", serviceId: "cut", status: "confirmed" },
+    { ...row("2026-11-26T09:00:00"), staffId: "b", serviceId: "color", status: "cancelled" },
+  ] as Booking[];
+  const onlyA = timesOf(tagged, "", now, { staffId: "a", serviceId: "cut", status: "confirmed" });
+  if (onlyA.next.length !== 1 || onlyA.past.length) throw new Error("booking filter");
   const opts = hmOpts(555, 600, "09:20");
   if (opts.join(",") !== "09:15,09:20,09:30,09:45,10:00") throw new Error("hmOpts");
 }
@@ -316,10 +325,13 @@ export function BookingsPage() {
   const rows = list?.bookings ?? [];
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<"all" | "noshow">("all");
+  const [staffId, setStaffId] = useState("");
+  const [serviceId, setServiceId] = useState("");
+  const [status, setStatus] = useState("");
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<Booking | null>(null);
   const people = useMemo(() => noShowPeople(rows), [rows]);
-  const times = useMemo(() => timesOf(rows, q), [rows, q]);
+  const times = useMemo(() => timesOf(rows, q, Date.now(), { staffId, serviceId, status }), [rows, q, staffId, serviceId, status]);
   const shownPeople = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return people;
@@ -386,6 +398,25 @@ export function BookingsPage() {
         </div>
         <button className="btn" type="button" onClick={() => setOpen(true)}>+ Neuer Termin</button>
       </header>
+      {tab === "all" ? (
+        <div className="book-filters">
+          <select aria-label="Mitarbeiter" value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+            <option value="">Alle Mitarbeiter</option>
+            {boot.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <select aria-label="Leistung" value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+            <option value="">Alle Leistungen</option>
+            {boot.services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Alle Status</option>
+            <option value="confirmed">Bestätigt</option>
+            <option value="pending">PIN offen</option>
+            <option value="noshow">Nicht erschienen</option>
+            <option value="cancelled">Storniert</option>
+          </select>
+        </div>
+      ) : null}
       {tab === "noshow" ? (
         <>
           <p className="hint-line">Erkannt an E-Mail oder Telefonnummer. Diese Gäste können online nicht mehr buchen.</p>
@@ -451,7 +482,7 @@ export function BookingsPage() {
             </div>
           </section>
         ) : null)}
-        {!times.next.length && !times.past.length ? <p className="hint-line">{q.trim() ? "Keine Treffer." : "Noch keine Termine."}</p> : null}
+        {!times.next.length && !times.past.length ? <p className="hint-line">{q.trim() || staffId || serviceId || status ? "Keine Treffer." : "Noch keine Termine."}</p> : null}
       </>
       )}
       {pick ? (
@@ -973,10 +1004,14 @@ export function ServicesPage() {
   }, { dependencies: [slide, open], scope: stage });
   const [askDel, setAskDel] = useState(false);
   const [catForm, setCatForm] = useState<{ id?: string; name: string } | null>(null);
+  const [catOn, setCatOn] = useState<string[]>([]);
+  const [catsOpen, setCatsOpen] = useState(false);
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
   if (!boot) return <Skel kind="table" />;
   const cats = boot.categories ?? [];
+  const picked = catOn.filter((id) => cats.some((c) => c.id === id));
+  const shown = picked.length ? boot.services.filter((s) => s.categoryId && picked.includes(s.categoryId)) : boot.services;
   function toggle(id: string) {
     setForm((f) => f && ({ ...f, staffIds: f.staffIds.includes(id) ? f.staffIds.filter((x) => x !== id) : [...f.staffIds, id] }));
   }
@@ -1041,24 +1076,33 @@ export function ServicesPage() {
         title="Leistungen"
         aside={
           <div className="head-tools">
-            <button className="btn outline" type="button" data-tour="add-category" onClick={() => { setErr(""); setCatForm({ name: "" }); }}>+ Kategorie</button>
             <button className="btn" type="button" data-tour="add-service" onClick={() => { setErr(""); setNameLive(false); setSlide(0); setForm({ ...blank }); }}>+ Leistung</button>
           </div>
         }
       />
       <article className="hours-card cat-block">
-        <div className="card-head">Kategorien</div>
+        <div className="card-head cat-head">
+          <span>Kategorien</span>
+          <button className="gear" type="button" aria-label="Kategorien bearbeiten" data-tour="edit-cats" onClick={() => { setErr(""); setCatsOpen(true); }}>⚙</button>
+        </div>
         <div className="card-body">
           {cats.length ? (
             <ul className="cat-list">
               {cats.map((c) => (
                 <li key={c.id}>
-                  <button className="cat-chip" type="button" onClick={() => { setErr(""); setCatForm({ id: c.id, name: c.name }); }}>{c.name}</button>
+                  <button
+                    className={"cat-chip" + (picked.includes(c.id) ? " on" : "")}
+                    type="button"
+                    aria-pressed={picked.includes(c.id)}
+                    onClick={() => setCatOn((ids) => ids.includes(c.id) ? ids.filter((id) => id !== c.id) : [...ids, c.id])}
+                  >
+                    {c.name}
+                  </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="hint-line">Noch keine Kategorie. z. B. Frauenhaarschnitt oder Männerhaarschnitt — dann an die Leistung hängen.</p>
+            <p className="hint-line">Noch keine Kategorie. Über das Zahnrad anlegen, dann an die Leistung hängen.</p>
           )}
         </div>
       </article>
@@ -1076,7 +1120,7 @@ export function ServicesPage() {
             </tr>
           </thead>
           <tbody>
-            {boot.services.map((s) => (
+            {shown.map((s) => (
               <tr
                 key={s.id}
                 onClick={() => {
@@ -1102,7 +1146,25 @@ export function ServicesPage() {
             ))}
           </tbody>
         </table>
+        {!shown.length ? <p className="hint-line cat-empty">{picked.length ? "Keine Leistungen in dieser Auswahl." : "Noch keine Leistungen."}</p> : null}
       </div>
+      {catsOpen ? (
+        <Modal title="Kategorien" onClose={() => setCatsOpen(false)}>
+          {cats.length ? (
+            <ul className="cat-edit">
+              {cats.map((c) => (
+                <li key={c.id}>
+                  <span>{c.name}</span>
+                  <button type="button" className="linkish" onClick={() => { setErr(""); setCatForm({ id: c.id, name: c.name }); }}>Bearbeiten</button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="hint-line">Noch keine Kategorie.</p>}
+          <div className="modal-foot">
+            <button className="btn" type="button" data-tour="add-category" onClick={() => { setErr(""); setCatForm({ name: "" }); }}>+ Kategorie</button>
+          </div>
+        </Modal>
+      ) : null}
       {catForm ? (
         <Modal title={catForm.id ? "Kategorie" : "Neue Kategorie"} onClose={() => setCatForm(null)}>
       <form
@@ -1263,6 +1325,20 @@ export function ServicesPage() {
             <p className="svc-step">Schritt 2 von 3 · Mitarbeiter</p>
               <div className="field" data-tour="svc-staff">
                 <span>Wer darf die Leistung machen?</span>
+                {boot.staff.length ? (
+                  <button
+                    className="btn outline"
+                    type="button"
+                    onClick={() => setForm((f) => {
+                      if (!f) return f;
+                      const ids = boot.staff.map((s) => s.id);
+                      const all = ids.every((id) => f.staffIds.includes(id));
+                      return { ...f, staffIds: all ? [] : ids };
+                    })}
+                  >
+                    {boot.staff.every((s) => form.staffIds.includes(s.id)) ? "Alle abwählen" : "Alle auswählen"}
+                  </button>
+                ) : null}
                 {boot.staff.length ? boot.staff.map((s) => (
             <label className="check" key={s.id}>
               <input type="checkbox" checked={form.staffIds.includes(s.id)} onChange={() => toggle(s.id)} />

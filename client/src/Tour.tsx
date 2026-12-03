@@ -61,7 +61,7 @@ const STEPS: Step[] = [
     id: "category", part: "services", path: "/app/leistungen",
     title: "Kategorie",
     why: "Gäste wählen auf der Buchungsseite zuerst die Kategorie, zum Beispiel Schnitt oder Farbe.",
-    text: "Klick auf + Kategorie und leg eine Kategorie an.",
+    text: "Klick auf das Zahnrad neben Kategorien und leg eine Kategorie an.",
   },
   {
     id: "service", part: "services", path: "/app/leistungen",
@@ -231,7 +231,7 @@ function spot(step: Step) {
   }
   if (step.id === "category") {
     if (qs("cat-name")) return done("cat-name") ? qs("save-category") : qs("cat-name");
-    return qs("add-category");
+    return qs("add-category") ?? qs("edit-cats");
   }
   if (step.id === "service") {
     const slide = slideOf();
@@ -328,6 +328,8 @@ function cue(step: Step, at: string) {
     return step.text;
   }
   if (step.id === "category") {
+    if (at === "edit-cats") return "Klick auf das Zahnrad neben Kategorien.";
+    if (at === "add-category") return "Klick auf + Kategorie.";
     if (at === "save-category") return "Speichern legt die Kategorie an.";
     if (at === "cat-name") return val("cat-name") ? "Passt der Name? Dann klick auf Speichern." : "Trag den Namen der Kategorie ein.";
     return step.text;
