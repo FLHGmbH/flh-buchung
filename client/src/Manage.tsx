@@ -398,25 +398,6 @@ export function BookingsPage() {
         </div>
         <button className="btn" type="button" onClick={() => setOpen(true)}>+ Neuer Termin</button>
       </header>
-      {tab === "all" ? (
-        <div className="book-filters">
-          <select aria-label="Mitarbeiter" value={staffId} onChange={(e) => setStaffId(e.target.value)}>
-            <option value="">Alle Mitarbeiter</option>
-            {boot.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select aria-label="Leistung" value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
-            <option value="">Alle Leistungen</option>
-            {boot.services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">Alle Status</option>
-            <option value="confirmed">Bestätigt</option>
-            <option value="pending">PIN offen</option>
-            <option value="noshow">Nicht erschienen</option>
-            <option value="cancelled">Storniert</option>
-          </select>
-        </div>
-      ) : null}
       {tab === "noshow" ? (
         <>
           <p className="hint-line">Erkannt an E-Mail oder Telefonnummer. Diese Gäste können online nicht mehr buchen.</p>
@@ -462,28 +443,48 @@ export function BookingsPage() {
           )}
         </>
       ) : (
-      <>
-        {([{ title: "Anstehend", list: times.next }, { title: "Vergangen", list: times.past }] as const).map(({ title, list }) => list.length ? (
-          <section key={title}>
-            <p className="hint-line">{title}</p>
-            <div className="card-table">
-              <table className="table quiet click">
-                <thead>
-                  <tr>
-                    <th>Wann</th>
-                    <th>Gast</th>
-                    <th>Leistung</th>
-                    <th>Wer</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>{list.map(bookingRow)}</tbody>
-              </table>
-            </div>
-          </section>
-        ) : null)}
-        {!times.next.length && !times.past.length ? <p className="hint-line">{q.trim() || staffId || serviceId || status ? "Keine Treffer." : "Noch keine Termine."}</p> : null}
-      </>
+        <div className="card-table">
+          <table className="table quiet click book-table">
+            <thead>
+              <tr>
+                <th>Wann</th>
+                <th>Gast</th>
+                <th data-label="Leistung">
+                  <select className={"th-pick" + (serviceId ? " on" : "")} aria-label="Nach Leistung filtern" value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+                    <option value="">Leistung</option>
+                    {boot.services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </th>
+                <th data-label="Wer">
+                  <select className={"th-pick" + (staffId ? " on" : "")} aria-label="Nach Mitarbeiter filtern" value={staffId} onChange={(e) => setStaffId(e.target.value)}>
+                    <option value="">Wer</option>
+                    {boot.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </th>
+                <th data-label="Status">
+                  <select className={"th-pick" + (status ? " on" : "")} aria-label="Nach Status filtern" value={status} onChange={(e) => setStatus(e.target.value)}>
+                    <option value="">Status</option>
+                    <option value="confirmed">Bestätigt</option>
+                    <option value="pending">PIN offen</option>
+                    <option value="noshow">Nicht erschienen</option>
+                    <option value="cancelled">Storniert</option>
+                  </select>
+                </th>
+              </tr>
+            </thead>
+            {([{ title: "Anstehend", list: times.next }, { title: "Vergangen", list: times.past }] as const).map(({ title, list }) => list.length ? (
+              <tbody key={title}>
+                <tr className="group"><td colSpan={5}>{title}</td></tr>
+                {list.map(bookingRow)}
+              </tbody>
+            ) : null)}
+            {!times.next.length && !times.past.length ? (
+              <tbody>
+                <tr className="group"><td colSpan={5}>{q.trim() || staffId || serviceId || status ? "Keine Treffer." : "Noch keine Termine."}</td></tr>
+              </tbody>
+            ) : null}
+          </table>
+        </div>
       )}
       {pick ? (
         <BookingModal
@@ -1148,7 +1149,7 @@ export function ServicesPage() {
         </table>
         {!shown.length ? <p className="hint-line cat-empty">{picked.length ? "Keine Leistungen in dieser Auswahl." : "Noch keine Leistungen."}</p> : null}
       </div>
-      {catsOpen ? (
+      {catsOpen && !catForm ? (
         <Modal title="Kategorien" onClose={() => setCatsOpen(false)}>
           {cats.length ? (
             <ul className="cat-edit">
@@ -1184,11 +1185,11 @@ export function ServicesPage() {
               <span>Name</span>
               <input data-tour="cat-name" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} required placeholder="z. B. Frauenhaarschnitt" />
             </label>
-            <div className="modal-foot">
+            <div className="modal-foot is-split cat-foot">
               {catForm.id ? (
                 <button
                   type="button"
-                  className="btn danger"
+                  className="btn danger-line"
                   disabled={pending}
                   onClick={() => {
                     setPending(true);

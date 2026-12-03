@@ -128,8 +128,8 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
     const label = () => {
       raf = 0;
       root.querySelectorAll<HTMLTableElement>("table.table").forEach((t) => {
-        const heads = Array.from(t.querySelectorAll("thead th"), (h) => h.textContent?.trim() || "");
-        t.querySelectorAll("tbody tr").forEach((tr) => {
+        const heads = Array.from(t.querySelectorAll("thead th"), (h) => h.getAttribute("data-label") || h.textContent?.trim() || "");
+        t.querySelectorAll("tbody tr:not(.group)").forEach((tr) => {
           Array.from(tr.children).forEach((td, i) => {
             if (heads[i] && td.getAttribute("data-label") !== heads[i]) td.setAttribute("data-label", heads[i]);
           });

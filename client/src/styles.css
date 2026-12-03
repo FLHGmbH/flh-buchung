@@ -253,16 +253,28 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
   display: flex;
   align-items: center;
 }
-.book-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.85rem; }
-.book-filters select {
-  min-height: 2.75rem;
-  background: #fff;
-  border: 0.0625rem solid #e5e7eb;
+.table th .th-pick {
+  width: auto;
+  field-sizing: content;
+  max-width: 14rem;
+  min-height: 2.25rem;
+  margin-left: -0.55rem;
+  padding: 0.3rem 0.4rem 0.3rem 0.55rem;
+  border: 0.0625rem solid transparent;
   border-radius: 0.375rem;
-  padding: 0.45rem 0.7rem;
-  font-size: 0.75rem;
-  box-shadow: 0 0.0625rem 0.125rem rgba(15, 23, 32, 0.04);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
+.table th .th-pick:hover { background: #f3f6f7; border-color: #e5e7eb; }
+.table th .th-pick.on { background: #f3f8f9; border-color: var(--petrol); color: var(--petrol); }
+.th-pick option { color: var(--ink); font-weight: 400; }
+.table.book-table th { padding-block: 0.6rem; }
+.table.book-table tr.group, .table.book-table tr.group:hover { background: #f8fafb; cursor: default; }
+.table.book-table tr.group td { padding-block: 0.55rem; color: #6b7280; font-size: 0.75rem; font-weight: 600; }
 .search span { position: absolute; left: 0.7rem; color: #9ca3af; font-size: 0.9rem; }
 .search input {
   width: 18rem;
@@ -768,6 +780,8 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
 .more-svc .when { margin: 0 0 0.45rem; color: #64748b; font-size: 0.8rem; }
 .more-add { width: 100%; margin-top: 0.85rem; }
 .modal-foot .btn { width: 100%; }
+.modal-foot.cat-foot { margin-top: 1.25rem; }
+.modal-foot.cat-foot .btn { min-height: 2.75rem; }
 .modal-foot.is-split {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2534,8 +2548,6 @@ body:has(.book-fit) #root {
     max-height: none;
   }
   body[data-app="tenant"] .search { width: 100%; }
-  body[data-app="tenant"] .book-filters { width: 100%; }
-  body[data-app="tenant"] .book-filters select { flex: 1 1 9rem; min-width: 0; }
   body[data-app="tenant"] .search input { width: 100%; }
   body[data-app="tenant"] .card-table { overflow: visible; background: transparent; border: 0; box-shadow: none; border-radius: 0; }
   body[data-app="tenant"] .table,
@@ -2925,6 +2937,16 @@ body:has(.book-fit) #root {
     text-decoration: none;
   }
   body[data-app="tenant"] .modal textarea { min-height: 5rem; }
+
+  /* Termine: die Filter aus dem Tabellenkopf bleiben auch ohne Spalten erreichbar */
+  body[data-app="tenant"] .table.book-table thead { display: block; margin-bottom: 0.65rem; }
+  body[data-app="tenant"] .table.book-table thead tr { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  body[data-app="tenant"] .table.book-table th { display: none; }
+  body[data-app="tenant"] .table.book-table th[data-label] { display: block; flex: 1 1 6rem; min-width: 0; padding: 0; border: 0; }
+  body[data-app="tenant"] .table.book-table th .th-pick { width: 100%; field-sizing: fixed; max-width: none; min-height: 2.75rem; margin: 0; background: #fff; border-color: #e5e7eb; }
+  body[data-app="tenant"] .table.book-table th .th-pick.on { border-color: var(--petrol); }
+  body[data-app="tenant"] .table.book-table tr.group { margin: 0 0 0.5rem; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  body[data-app="tenant"] .table.book-table tr.group td { padding: 0.25rem 0; }
 
   /* Termine: kompakte Karte (Zeit + Status, Gast, Leistung + Person) */
   body[data-app="tenant"] .table tbody tr:has(td[data-label="Wann"]) {
