@@ -1494,13 +1494,21 @@ button.week-head.today {
 .book .agree {
   align-items: flex-start;
   gap: 0.65rem;
-  margin: 0.15rem 0 1rem;
+  margin: 0;
+  min-height: 0;
   padding: 0;
   color: var(--graphite);
-  font-size: 0.875rem;
+  font-size: 0.84rem;
   line-height: 1.45;
+  cursor: pointer;
 }
-.book .agree a { font-weight: 700; }
+.book .agree input {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 0.15rem;
+  cursor: pointer;
+}
+.book .agree a { font-weight: 700; color: var(--petrol); }
 .login .panel.legal { width: min(40rem, 100%); }
 .login .legal h2 { margin: 1.1rem 0 0.25rem; font-size: 1rem; color: var(--ink); }
 .login .legal p, .login .legal li { margin: 0 0 0.55rem; }
@@ -1854,17 +1862,17 @@ body:has(.book-fit) #root {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 0.65rem 0.85rem 0.4rem;
+  padding: 0.75rem 1.25rem 0.55rem;
 }
 .book-page.book-fit h1 { margin: 0.15rem 0; font-size: clamp(1.05rem, 3vh, 1.45rem); }
 .book-page.book-fit .lead { margin: 0 0 0.45rem; font-size: 0.85rem; }
 .book-page.book-fit .book-logo { max-height: 2.25rem; margin: 0 auto; }
-.book-page.book-fit .book-progress { margin-bottom: 0.4rem; }
-.book-page.book-fit .book-recap { margin-bottom: 0.4rem; }
-.book-page.book-fit .book-foot { margin-top: 0.35rem; flex-shrink: 0; }
+.book-page.book-fit .book-progress { margin-bottom: 0.45rem; }
+.book-page.book-fit .book-recap { margin-bottom: 0.5rem; }
+.book-page.book-fit .book-foot { margin-top: 0.45rem; flex-shrink: 0; }
 .book-page.book-fit.has-cookie { padding-bottom: 4.75rem; }
-.step-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
-.step-pane:has(.is-cal) { overflow: hidden; }
+.step-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; padding: 0.2rem 0.25rem 0.35rem 0.05rem; }
+.step-pane:has(.is-cal) { overflow: hidden; padding: 0; }
 .book-step.is-cal { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .book-step.is-cal .book-cal { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .book-step.is-cal .book-cal-bar,
@@ -1882,7 +1890,8 @@ body:has(.book-fit) #root {
 .book-step.is-cal .days button small { font-size: clamp(0.48rem, 1.3vh, 0.62rem); }
 .book {
   width: 100%;
-  margin: 0;
+  max-width: 50rem;
+  margin: 0 auto;
   padding: 1.5rem 1.5rem 1.25rem;
   background: transparent;
 }
@@ -1944,12 +1953,66 @@ body:has(.book-fit) #root {
 .storno-addr { white-space: pre-line; }
 .book .lead { margin: 0 0 1.5rem; color: var(--graphite-75); text-align: center; }
 .book .btn { width: 100%; margin-top: 0.25rem; }
-.book .altcha-host { margin: 0.85rem 0 0.15rem; }
+.book .altcha-host { margin: 0; }
 .book altcha-widget { display: block; margin: 0; zoom: max(1, min(calc(100vw / 1920), calc(100dvh / 1080))); }
 .book .altcha-host.is-miss { outline: 0.125rem solid var(--danger); outline-offset: 0.1875rem; border-radius: 0.625rem; }
 .book .check.agree.is-miss { color: var(--danger); }
 .book .check.agree.is-miss a { color: inherit; }
-.book .field .err, .book form > .err { display: block; margin: 0.15rem 0 0.65rem; }
+.book .field .err, .book form > .err { display: block; margin: 0.15rem 0 0; font-size: 0.78rem; }
+.book-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.1rem;
+}
+.book-form .field { margin-bottom: 0; gap: 0.3rem; }
+.book-form .field span { color: var(--graphite); font-size: 0.8rem; }
+.book-form .field input,
+.book-form .field textarea {
+  border-color: #d7e0e4;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.book-form .field input:focus,
+.book-form .field textarea:focus {
+  outline: none;
+  border-color: var(--petrol);
+  box-shadow: 0 0 0 0.1875rem var(--brand-wash, rgba(13, 59, 67, 0.12));
+}
+.book-form .field textarea { min-height: 3.75rem; line-height: 1.45; }
+.book-note-field small { color: var(--graphite-75); font-size: 0.78rem; line-height: 1.4; }
+.book-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.book-form-row > * { min-width: 0; }
+.book-consent {
+  background: #f8fafb;
+  border: 0.0625rem solid #e2e8f0;
+  border-radius: 0.625rem;
+  padding: 0.65rem 0.85rem;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.book-consent.is-need { background: var(--brand-wash, #f4f7f8); border-color: var(--petrol); }
+.book-consent.is-miss { background: #fdf6f6; border-color: var(--danger); }
+.book-consent .err { display: block; margin: 0.35rem 0 0 1.7rem; font-size: 0.78rem; }
+.book-form .legal-note { margin: 0; font-size: 0.78rem; color: var(--graphite-75); line-height: 1.4; }
+.book-submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-top: 0.15rem;
+}
+.book-altcha { flex: 0 1 auto; }
+.book-altcha .err { display: block; margin: 0.3rem 0 0; font-size: 0.78rem; }
+.book-form-actions { display: flex; align-items: center; gap: 0.6rem; margin-left: auto; }
+.book .book-form-actions .btn { width: auto; margin-top: 0; padding-inline: 1.25rem; }
+.book .book-form-actions .btn:not(.outline) { min-width: 11.5rem; }
+@media (max-width: 36rem) {
+  .book-page.book-fit .book { padding: 0.65rem 0.85rem 0.45rem; }
+  .book-form-row { grid-template-columns: 1fr; }
+  .book-submit { flex-direction: column; align-items: stretch; }
+  .book-form-actions { margin-left: 0; width: 100%; }
+  .book .book-form-actions .btn:not(.outline) { flex: 1; min-width: 0; }
+}
 .book .book-back {
   width: auto;
   align-self: flex-start;
@@ -1988,11 +2051,13 @@ body:has(.book-fit) #root {
 .book-hint { margin: 0 0 0.65rem; color: var(--graphite-75); font-size: 0.9rem; line-height: 1.4; }
 .book-recap {
   margin: 0 0 1rem;
-  padding: 0.55rem 0.75rem;
+  padding: 0.55rem 0.85rem;
   border-radius: 0.625rem;
+  border: 0.0625rem solid rgba(15, 23, 32, 0.07);
   background: #f3f8f9;
   color: var(--graphite);
   font-size: 0.85rem;
+  font-weight: 500;
 }
 .book-when { margin: 0 0 1rem; color: var(--graphite-75); }
 .book .pin {
@@ -2090,6 +2155,8 @@ body:has(.book-fit) #root {
 }
 .book-foot {
   margin-top: 1.35rem;
+  padding-top: 0.45rem;
+  border-top: 0.0625rem solid #edf1f3;
   font-size: 0.75rem;
   color: var(--graphite-50);
   text-align: center;

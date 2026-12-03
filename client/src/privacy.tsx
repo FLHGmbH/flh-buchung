@@ -183,7 +183,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       <p>
         Zweck ist die Vereinbarung und Durchführung des Termins: speichern, bestätigen, daran erinnern, Verschieben und Absagen ermöglichen und Rückfragen beantworten.
         Rechtsgrundlage dafür ist Art. 6 Abs. 1 lit. b DSGVO (Vertrag oder vorvertragliche Maßnahme auf Ihre Anfrage). Dafür brauchen Sie keine Einwilligung.
-        Die Notiz ist freiwillig. Tragen Sie dort etwas ein, willigen Sie mit dem Haken ein, dass diese Angaben nach dieser Erklärung verarbeitet werden (Art. 6 Abs. 1 lit. a DSGVO). Ohne Notiz gibt es den Haken nicht, und die Buchung geht ohne ihn.
+        Die Notiz ist freiwillig. Tragen Sie dort etwas ein, willigen Sie mit dem Haken ein, dass diese Angaben nach dieser Erklärung verarbeitet werden (Art. 6 Abs. 1 lit. a DSGVO). Ohne Notiz ist der Haken nicht erforderlich, und die Buchung geht ohne ihn.
       </p>
 
       <h2>3. E-Mail</h2>

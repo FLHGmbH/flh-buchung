@@ -246,7 +246,7 @@ export function BookPage() {
     pickedNames,
     step > 1 ? who : "",
     step > 2 && pickedDay ? dayLabel(pickedDay, { weekday: "short", day: "numeric", month: "short" }) : "",
-    step > 4 && slot ? new Date(slot.start).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "",
+    step > 4 && slot ? (ids.length > 1 ? chainClock(slot.start, ids, pub.services) : new Date(slot.start).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })) : "",
   ].filter(Boolean).join(" · ");
   function cart(next: { go: () => void; on: boolean; label?: string }, lockMain = false) {
     return (
@@ -485,6 +485,7 @@ export function BookPage() {
 
       {step === 5 && slot && (
         <form
+          className="book-form"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
@@ -520,56 +521,64 @@ export function BookPage() {
               .finally(() => setPending(false));
           }}
         >
-          <p className="book-when">{new Date(slot.start).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })} · {chainClock(slot.start, ids, pub.services)}</p>
           <label className="field">
             <span>Name</span>
             <input aria-invalid={asked && !nameOk} value={guest.guestName} onChange={(e) => setGuest({ ...guest, guestName: e.target.value })} placeholder="Max Mustermann" />
             {asked && !nameOk ? <small className="err">Bitte einen Namen angeben.</small> : null}
           </label>
-          <label className="field">
-            <span>Telefon</span>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              aria-invalid={(asked || guest.guestPhone.trim() !== "") && !phoneOk}
-              value={guest.guestPhone}
-              onChange={(e) => setGuest({ ...guest, guestPhone: e.target.value })}
-              placeholder="0151 12345678"
-            />
-            {(asked || guest.guestPhone.trim() !== "") && !phoneOk ? <small className="err">Bitte eine gültige Telefonnummer, zum Beispiel 0151 12345678.</small> : null}
-          </label>
-          <label className="field">
-            <span>E-Mail</span>
-            <input
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              aria-invalid={guest.guestEmail.trim() !== "" && !mailOk}
-              value={guest.guestEmail}
-              onChange={(e) => setGuest({ ...guest, guestEmail: e.target.value })}
-              placeholder="max@mustermann.de"
-            />
-            {guest.guestEmail.trim() !== "" && !mailOk ? <small className="err">Bitte eine gültige E-Mail, zum Beispiel max@mustermann.de.</small> : null}
-          </label>
-          <label className="field">
+          <div className="book-form-row">
+            <label className="field">
+              <span>Telefon</span>
+              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                aria-invalid={(asked || guest.guestPhone.trim() !== "") && !phoneOk}
+                value={guest.guestPhone}
+                onChange={(e) => setGuest({ ...guest, guestPhone: e.target.value })}
+                placeholder="0151 12345678"
+              />
+              {(asked || guest.guestPhone.trim() !== "") && !phoneOk ? <small className="err">Bitte eine gültige Telefonnummer, zum Beispiel 0151 12345678.</small> : null}
+            </label>
+            <label className="field">
+              <span>E-Mail</span>
+              <input
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                aria-invalid={guest.guestEmail.trim() !== "" && !mailOk}
+                value={guest.guestEmail}
+                onChange={(e) => setGuest({ ...guest, guestEmail: e.target.value })}
+                placeholder="max@mustermann.de"
+              />
+              {guest.guestEmail.trim() !== "" && !mailOk ? <small className="err">Bitte eine gültige E-Mail, zum Beispiel max@mustermann.de.</small> : null}
+            </label>
+          </div>
+          <label className="field book-note-field">
             <span>Notiz (freiwillig)</span>
             <textarea value={guest.note} maxLength={500} aria-describedby="note-hint" onChange={(e) => setGuest({ ...guest, note: e.target.value })} placeholder="Zum Beispiel: ich komme zehn Minuten später" />
             <small id="note-hint">Bitte keine Gesundheitsangaben, zum Beispiel Allergie, Schwangerschaft oder Haut.</small>
           </label>
-          <p className="legal-note">Unverbindlicher Termin. Genannte Preise können abweichen und dienen nur zur Orientierung.</p>
-          {noteOn ? (
-            <label className={"check agree" + (asked && !privacy ? " is-miss" : "")}>
-              <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
+          <div className={"book-consent" + (noteOn ? " is-need" : "") + (asked && noteOn && !privacy ? " is-miss" : "")}>
+            <label className={"check agree" + (asked && noteOn && !privacy ? " is-miss" : "")}>
+              <input type="checkbox" checked={privacy} required={noteOn} onChange={(e) => setPrivacy(e.target.checked)} />
               <span>
                 Ich willige ein, dass meine Angaben im Notizfeld nach Maßgabe der <a href={`/b/${slug}/datenschutz`} target="_blank" rel="noreferrer">Datenschutzerklärung</a> verarbeitet werden.
               </span>
             </label>
-          ) : null}
-          {asked && noteOn && !privacy ? <small className="err">Bitte die Einwilligung für die Notiz bestätigen.</small> : null}
-          <div ref={host} className={asked && !proof ? "altcha-host is-miss" : "altcha-host"} />
-          {asked && !proof ? <small className="err">{checking ? "Die Sicherheitsprüfung läuft noch." : "Die Sicherheitsprüfung fehlt noch."}</small> : null}
-          <button className="btn" disabled={pending} type="submit">{pending ? "Wird gebucht…" : "Termin buchen"}</button>
+            {asked && noteOn && !privacy ? <small className="err">Bitte die Einwilligung für die Notiz bestätigen.</small> : null}
+          </div>
+          <p className="legal-note">Unverbindlicher Termin. Genannte Preise können abweichen und dienen nur zur Orientierung.</p>
+          <div className="book-submit">
+            <div className="book-altcha">
+              <div ref={host} className={asked && !proof ? "altcha-host is-miss" : "altcha-host"} />
+              {asked && !proof ? <small className="err">{checking ? "Die Sicherheitsprüfung läuft noch." : "Die Sicherheitsprüfung fehlt noch."}</small> : null}
+            </div>
+            <div className="book-form-actions">
+              <button className="btn outline" type="button" onClick={() => setStep(4)}>Zurück</button>
+              <button className="btn" disabled={pending} type="submit">{pending ? "Wird gebucht…" : "Termin buchen"}</button>
+            </div>
+          </div>
         </form>
       )}
 
@@ -588,11 +597,11 @@ export function BookPage() {
       )}
       </StepPane>
 
-      {step > 0 && step < 6 ? (
+      {step > 0 && step < 5 ? (
         <button
           className="btn outline book-back"
           type="button"
-          onClick={() => setStep(step === 1 ? 0 : step === 2 ? (staffForService.length === 1 || (!pending && offered.length <= 1) ? 0 : 1) : step === 3 ? 2 : step === 4 ? (withUpsell ? 3 : 2) : 4)}
+          onClick={() => setStep(step === 1 ? 0 : step === 2 ? (staffForService.length === 1 || (!pending && offered.length <= 1) ? 0 : 1) : step === 3 ? 2 : (withUpsell ? 3 : 2))}
         >
           Zurück
         </button>
