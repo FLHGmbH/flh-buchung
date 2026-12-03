@@ -924,7 +924,7 @@ export function StaffPage() {
 
 export function ServicesPage() {
   const boot = useBoot();
-  const blank = { name: "", durationMin: 45, bufferMin: 0, processOn: false, applyMin: 0, processMin: 0, finishMin: 0, staffIds: [] as string[], crossIds: [] as string[], active: true, categoryId: "", price: "", priceTo: "", priceKind: "" as "" | "fixed" | "from" | "range", info: "" };
+  const blank = { name: "", durationMin: 45, bufferMin: 0, processOn: false, applyMin: 0, processMin: 0, finishMin: 0, staffIds: [] as string[], crossIds: [] as string[], active: true, categoryId: "", price: "", priceTo: "", priceKind: "" as "" | "fixed" | "range", info: "" };
   const [form, setForm] = useState<(typeof blank & { id?: string }) | null>(null);
   const [slide, setSlide] = useState(0);
   const [nameLive, setNameLive] = useState(false);
@@ -1003,7 +1003,7 @@ export function ServicesPage() {
       setErr("Preis ungültig.");
       return;
     }
-    if ((form.priceKind === "fixed" || form.priceKind === "from") && priceCents == null) {
+    if (form.priceKind === "fixed" && priceCents == null) {
       setErr("Preis fehlt.");
       return;
     }
@@ -1025,7 +1025,7 @@ export function ServicesPage() {
     }
     setPending(true);
     const durationMin = form.processOn ? form.applyMin + form.processMin + form.finishMin : form.durationMin;
-    const body = { name: form.name, durationMin, bufferMin: form.bufferMin, applyMin: form.processOn ? form.applyMin : 0, processMin: form.processOn ? form.processMin : 0, staffIds: form.staffIds, crossIds: form.crossIds.filter(Boolean).slice(0, 3), active: form.active, categoryId: form.categoryId, priceCents, priceMaxCents, priceFrom: form.priceKind === "from", info: form.info.trim() };
+    const body = { name: form.name, durationMin, bufferMin: form.bufferMin, applyMin: form.processOn ? form.applyMin : 0, processMin: form.processOn ? form.processMin : 0, staffIds: form.staffIds, crossIds: form.crossIds.filter(Boolean).slice(0, 3), active: form.active, categoryId: form.categoryId, priceCents, priceMaxCents, priceFrom: false, info: form.info.trim() };
     const done = form.id ? api.patchService(form.id, body) : api.addService(body);
     done
       .then(() => setForm(null))
@@ -1083,7 +1083,7 @@ export function ServicesPage() {
                   setErr("");
                   setNameLive(false);
                   setSlide(0);
-                  setForm({ id: s.id, name: s.name, durationMin: s.durationMin, bufferMin: s.bufferMin, processOn: (s.processMin ?? 0) > 0, applyMin: s.applyMin ?? 0, processMin: s.processMin ?? 0, finishMin: Math.max(0, s.durationMin - (s.applyMin ?? 0) - (s.processMin ?? 0)), staffIds: [...s.staffIds], crossIds: [...(s.crossIds ?? [])], active: s.active, categoryId: s.categoryId ?? "", price: euroInput(s.priceCents), priceTo: euroInput(s.priceMaxCents), priceKind: s.priceMaxCents != null ? "range" : s.priceFrom ? "from" : s.priceCents != null ? "fixed" : "", info: s.info ?? "" });
+                  setForm({ id: s.id, name: s.name, durationMin: s.durationMin, bufferMin: s.bufferMin, processOn: (s.processMin ?? 0) > 0, applyMin: s.applyMin ?? 0, processMin: s.processMin ?? 0, finishMin: Math.max(0, s.durationMin - (s.applyMin ?? 0) - (s.processMin ?? 0)), staffIds: [...s.staffIds], crossIds: [...(s.crossIds ?? [])], active: s.active, categoryId: s.categoryId ?? "", price: euroInput(s.priceCents), priceTo: euroInput(s.priceMaxCents), priceKind: s.priceMaxCents != null ? "range" : s.priceCents != null ? "fixed" : "", info: s.info ?? "" });
                 }}
               >
                 <td>{s.name}</td>
@@ -1278,14 +1278,13 @@ export function ServicesPage() {
                   <select value={form.priceKind} onChange={(e) => setForm({ ...form, priceKind: e.target.value as typeof form.priceKind })}>
                     <option value="">Kein Preis</option>
                     <option value="fixed">Festpreis</option>
-                    <option value="from">ab</option>
                     <option value="range">Spanne</option>
                   </select>
                 </label>
                 {form.priceKind ? (
                   <div className={form.priceKind === "range" ? "fields-2" : ""}>
                     <label className="field">
-                      <span>{form.priceKind === "range" ? "Von" : form.priceKind === "from" ? "Ab" : "Preis"}</span>
+                      <span>{form.priceKind === "range" ? "Von" : "Preis"}</span>
                       <input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="z. B. 29,50" />
                     </label>
                     {form.priceKind === "range" ? (

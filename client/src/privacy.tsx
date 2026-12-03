@@ -132,7 +132,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
     <>
       <p>
         {general
-          ? "Diese Hinweise gelten für Sie als Gast, wenn Sie bei einem Betrieb in dessen Buchungsfenster einen Termin buchen, verschieben oder absagen. Das ist die allgemeine Fassung. In Ihrem Buchungsfenster finden Sie über „Datenschutz“ dieselbe Erklärung mit Name und Kontaktdaten Ihres Betriebs."
+          ? "Diese Hinweise gelten für Sie als Gast, wenn Sie bei einem Betrieb in dessen Buchungsfenster einen Termin buchen, verschieben oder absagen. Das ist die allgemeine Fassung. In Ihrem Buchungsfenster finden Sie über „Datenschutzerklärung-Buchungssystem“ dieselbe Erklärung mit Name und Kontaktdaten Ihres Betriebs."
           : `Diese Hinweise gelten für Sie als Gast, wenn Sie bei ${name} in diesem Fenster einen Termin buchen, verschieben oder absagen.`}
         {" "}Die Erklärung des Software-Kontos des Betriebs ist eine andere Seite und betrifft Sie nicht.
         Was die Website des Betriebs außerhalb dieses Fensters verarbeitet, etwa eigene Statistik, steht in deren eigener Datenschutzerklärung.
@@ -141,7 +141,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       <h2>1. Verantwortlicher</h2>
       <p>
         {general
-          ? "Verantwortlich für Ihre Termindaten ist der Betrieb, bei dem Sie den Termin buchen (im Folgenden „der Betrieb“). Name und Kontaktdaten des Betriebs stehen in der Erklärung in Ihrem Buchungsfenster (Link „Datenschutz“) und im Impressum seiner Website."
+          ? "Verantwortlich für Ihre Termindaten ist der Betrieb, bei dem Sie den Termin buchen (im Folgenden „der Betrieb“). Name und Kontaktdaten des Betriebs stehen in der Erklärung in Ihrem Buchungsfenster (Link „Datenschutzerklärung-Buchungssystem“) und im Impressum seiner Website."
           : `Verantwortlich für Ihre Termindaten ist ${name} (im Folgenden „der Betrieb“).`}
         {general ? null : address || email || phone ? (
           <>
@@ -346,14 +346,14 @@ export function GuestPrivacyPage() {
 
   useEffect(() => {
     const prev = document.title;
-    document.title = name ? `Datenschutz · ${name}` : "Datenschutz";
+    document.title = name ? `Datenschutzerklärung-Buchungssystem · ${name}` : "Datenschutzerklärung-Buchungssystem";
     return () => { document.title = prev; };
   }, [name]);
 
   return (
     <div className={"book-page" + (brand ? " guest" : "")} style={guestVars(brand) as CSSProperties}>
       <article className="book legal-doc">
-        <h1>Datenschutzerklärung</h1>
+        <h1>Datenschutzerklärung-Buchungssystem</h1>
         {missing ? <p>Diese Buchung gibt es nicht.</p> : tenant ? <GuestPrivacy tenant={tenant} /> : (
           <div className="skel-stack" role="status" aria-label="Laden">
             <span className="bone bone-line" />
@@ -371,13 +371,13 @@ export function GuestPrivacyPage() {
 export function PublicPrivacyPage() {
   useEffect(() => {
     const prev = document.title;
-    document.title = "Datenschutzerklärung für Gäste";
+    document.title = "Datenschutzerklärung-Buchungssystem";
     return () => { document.title = prev; };
   }, []);
   return (
     <div className="book-page">
       <article className="book legal-doc">
-        <h1>Datenschutzerklärung</h1>
+        <h1>Datenschutzerklärung-Buchungssystem</h1>
         <GuestPrivacy tenant={null} />
         <p><Link to="/datenschutz-betriebe">Datenschutzerklärung für Betriebe (Mandantenkonto)</Link></p>
       </article>

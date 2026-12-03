@@ -608,11 +608,11 @@ export function BookPage() {
       ) : null}
 
       <footer className="book-foot">
-        Buchung von FLH DIGITAL
+        Powered by FLH DIGITAL
         {" · "}
         <a href="https://www.flh-digital.de/impressum" target="_blank" rel="noreferrer">Impressum</a>
         {" · "}
-        <a href={`/b/${slug}/datenschutz`}>Datenschutz</a>
+        <a href={`/b/${slug}/datenschutz`}>Datenschutzerklärung-Buchungssystem</a>
       </footer>
     </BookShell>
   );
