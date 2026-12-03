@@ -1,4 +1,4 @@
-import { addCancelHash, bookWindow, cancelMatches, clientIp, clip, dbSsl, hashToken, hoursWithin, inIntRange, limited, logoKind, mailFromAddr, normalizeCancel, passwordOk, platformAdminEmail, priceCents, priceQuote, resetLimits, sbConfigured, securityHeaders, seedAllowed, serviceMins, siteOrigin, withinBytes, LOGO_MAX } from "./guard.ts";
+import { addCancelHash, bookWindow, cancelMatches, clientIp, clip, dbSsl, hashToken, hoursWithin, inIntRange, limited, logoKind, mailFromAddr, normalizeCancel, passwordOk, platformAdminEmail, priceCents, priceQuote, privacyChoice, resetLimits, sbConfigured, securityHeaders, seedAllowed, serviceMins, siteOrigin, withinBytes, LEN, LOGO_MAX } from "./guard.ts";
 
 function assert(cond: unknown, msg: string) {
   if (!cond) throw new Error(msg);
@@ -105,5 +105,11 @@ assert(!cancelMatches(stored, stored), "hash is not the link");
 assert(cancelMatches(raw, raw) && normalizeCancel(raw) === hashToken(raw), "legacy cancel");
 const both = addCancelHash(stored, second);
 assert(cancelMatches(both, raw) && cancelMatches(both, second), "both cancel links");
+
+assert(privacyChoice("template", "  ")?.mode === "template", "template needs no text");
+assert(privacyChoice("custom", "  ") == null, "empty own text");
+assert(privacyChoice("custom", " Nur wir. ")?.text === "Nur wir.", "own text trimmed");
+assert(privacyChoice("nope", "x") == null, "unknown privacy mode");
+assert(privacyChoice("custom", "x".repeat(LEN.privacy + 5))?.text.length === LEN.privacy, "privacy max");
 
 console.log("guard.check ok");

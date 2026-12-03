@@ -9,7 +9,7 @@ import { actorFrom, actorFromEmail, actorFromUserId, createSession, destroySessi
 import { db } from "./db.ts";
 import { cutoffs, eraseGuest, guestMatches, runRetention } from "./retention.ts";
 import { brandHex } from "./brand.ts";
-import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, limited, logoKind, normalizeCancel, passwordOk, priceQuote, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
+import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, limited, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { blockedGuest, guestMail, guestPhone, phoneKey } from "./guest.ts";
 import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendWelcomeMail } from "./mail.ts";
@@ -1221,6 +1221,20 @@ api.put("/app/contact", async (c) => {
   return c.json({ address, phone, email, website });
 });
 
+api.put("/app/privacy", async (c) => {
+  const tid = tenantId(c);
+  const body = await readJson<{ mode?: string; text?: string }>(c);
+  if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
+  const choice = privacyChoice(body.mode, body.text);
+  if (!choice) return c.json({ error: body.mode === "custom" ? "Bitte einen Text eintragen." : "Auswahl ungültig." }, 400);
+  await db.update(tenants).set({
+    privacyMode: choice.mode,
+    privacyChosenAt: new Date(),
+    ...(choice.mode === "custom" ? { privacyText: choice.text } : {}),
+  }).where(eq(tenants.id, tid));
+  return c.json({ privacyMode: choice.mode, privacyText: choice.text });
+});
+
 api.put("/app/brand", async (c) => {
   const tid = tenantId(c);
   const body = await readJson<{ brand?: string }>(c);
@@ -1698,7 +1712,19 @@ api.get("/public/:slug", async (c) => {
     .where(eq(serviceCategories.tenantId, tenant.id))
     .orderBy(serviceCategories.sort);
   return c.json({
-    tenant: { name: tenant.name, slug: tenant.slug, timezone: tenant.timezone, logoUrl: tenant.logoUrl, phone: tenant.phone, brand: tenant.brand || "", address: tenant.address, contactEmail: tenant.contactEmail, website: tenant.website },
+    tenant: {
+      name: tenant.name,
+      slug: tenant.slug,
+      timezone: tenant.timezone,
+      logoUrl: tenant.logoUrl,
+      phone: tenant.phone,
+      brand: tenant.brand || "",
+      address: tenant.address,
+      contactEmail: tenant.contactEmail,
+      website: tenant.website,
+      privacyMode: tenant.privacyMode === "template" || tenant.privacyMode === "custom" ? tenant.privacyMode : "",
+      privacyText: tenant.privacyMode === "custom" ? tenant.privacyText : "",
+    },
     staff: staffRows.map((s) => ({ id: s.id, name: s.name, photoUrl: s.photoUrl })),
     categories,
     services: serviceRows.map((s) => ({

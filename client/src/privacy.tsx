@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { guestVars } from "../../server/brand.ts";
-import { api } from "./api";
+import { api, useApi, type Bootstrap } from "./api";
+import { Modal } from "./ui";
 
 const STAND = "21. Oktober 2026";
 const STAND_GAST = "2. Dezember 2026";
@@ -330,7 +331,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
 
 export function GuestPrivacyPage() {
   const { slug = "" } = useParams();
-  const [tenant, setTenant] = useState<{ name: string; address?: string; email?: string; phone?: string; website?: string } | null>(null);
+  const [tenant, setTenant] = useState<{ name: string; address?: string; email?: string; phone?: string; website?: string; privacyMode?: string; privacyText?: string } | null>(null);
   const name = tenant?.name ?? "";
   const [brand, setBrand] = useState("");
   const [missing, setMissing] = useState(false);
@@ -338,7 +339,7 @@ export function GuestPrivacyPage() {
   useEffect(() => {
     let on = true;
     api.pub(slug).then(
-      (d) => { if (on) { setTenant({ name: d.tenant.name, address: d.tenant.address, email: d.tenant.contactEmail, phone: d.tenant.phone, website: d.tenant.website }); setBrand(d.tenant.brand ?? ""); } },
+      (d) => { if (on) { setTenant({ name: d.tenant.name, address: d.tenant.address, email: d.tenant.contactEmail, phone: d.tenant.phone, website: d.tenant.website, privacyMode: d.tenant.privacyMode, privacyText: d.tenant.privacyText }); setBrand(d.tenant.brand ?? ""); } },
       () => { if (on) setMissing(true); },
     );
     return () => { on = false; };
@@ -354,7 +355,7 @@ export function GuestPrivacyPage() {
     <div className={"book-page" + (brand ? " guest" : "")} style={guestVars(brand) as CSSProperties}>
       <article className="book legal-doc">
         <h1>Datenschutzerklärung-Buchungssystem</h1>
-        {missing ? <p>Diese Buchung gibt es nicht.</p> : tenant ? <GuestPrivacy tenant={tenant} /> : (
+        {missing ? <p>Diese Buchung gibt es nicht.</p> : tenant ? <StudioPrivacy tenant={tenant} /> : (
           <div className="skel-stack" role="status" aria-label="Laden">
             <span className="bone bone-line" />
             <span className="bone bone-line" />
@@ -364,6 +365,54 @@ export function GuestPrivacyPage() {
         <p><Link to={`/b/${slug}`}>Zurück zur Buchung</Link></p>
       </article>
     </div>
+  );
+}
+
+function StudioPrivacy({ tenant }: { tenant: { name: string; address?: string; email?: string; phone?: string; website?: string; privacyMode?: string; privacyText?: string } }) {
+  if (tenant.privacyMode === "custom" && tenant.privacyText?.trim()) return <div className="own-privacy">{tenant.privacyText}</div>;
+  if (tenant.privacyMode === "template") return <GuestPrivacy tenant={tenant} />;
+  return <p>Dieser Betrieb hat noch keine Datenschutzerklärung hinterlegt.</p>;
+}
+
+export function PrivacyPrompt() {
+  const boot = useApi<Bootstrap>("/api/app/bootstrap");
+  const mode = boot?.tenant.privacyMode;
+  const [own, setOwn] = useState(false);
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+  const [pending, setPending] = useState(false);
+  if (!boot || mode === "template" || mode === "custom") return null;
+  function save(next: "template" | "custom") {
+    setErr("");
+    setPending(true);
+    api.putPrivacy(next, text)
+      .catch((ex) => setErr(ex instanceof Error ? ex.message : "Speichern fehlgeschlagen."))
+      .finally(() => setPending(false));
+  }
+  return (
+    <Modal title="Datenschutzerklärung" locked onClose={() => {}}>
+      <p className="ask-copy">Du bist für die Erklärung deiner Gäste verantwortlich. Die Vorlage ist ein Angebot und gilt erst, wenn du sie übernimmst.</p>
+      {err ? <p className="err" role="alert">{err}</p> : null}
+      {own ? (
+        <label className="field">
+          <span>Eigener Text</span>
+          <textarea className="privacy-text" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+        </label>
+      ) : null}
+      <div className="modal-foot">
+        {own ? (
+          <>
+            <button className="btn" type="button" disabled={pending || !text.trim()} onClick={() => save("custom")}>Speichern</button>
+            <button className="linkish" type="button" disabled={pending} onClick={() => setOwn(false)}>Zurück</button>
+          </>
+        ) : (
+          <>
+            <button className="btn" type="button" disabled={pending} autoFocus onClick={() => save("template")}>Vorlage verwenden (empfohlen)</button>
+            <button className="btn" type="button" disabled={pending} onClick={() => setOwn(true)}>Eigene erstellen</button>
+          </>
+        )}
+      </div>
+    </Modal>
   );
 }
 

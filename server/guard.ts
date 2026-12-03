@@ -81,7 +81,14 @@ export function bookWindow(zone: string, now = new Date()) {
   return { from, to: from.plus({ months: BOOK_MONTHS }).endOf("day") };
 }
 
-export const LEN = { name: 80, note: 500, email: 254, phone: 40, address: 300, website: 200, reason: 120, password: 200, sign: 800 };
+export const LEN = { name: 80, note: 500, email: 254, phone: 40, address: 300, website: 200, reason: 120, password: 200, sign: 800, privacy: 20000 };
+
+export function privacyChoice(mode: unknown, text: unknown) {
+  if (mode === "template") return { mode: "template" as const, text: "" };
+  if (mode !== "custom" || typeof text !== "string") return null;
+  const body = clip(text, LEN.privacy);
+  return body ? { mode: "custom" as const, text: body } : null;
+}
 
 export function clip(s: string, max: number) {
   return s.trim().slice(0, max);

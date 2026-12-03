@@ -1494,6 +1494,9 @@ export function HoursPage() {
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState({ contact: false, hours: false, mail: false });
+  const [privacyText, setPrivacyText] = useState("");
+  const [privacyDirty, setPrivacyDirty] = useState(false);
+  const [privacyOwn, setPrivacyOwn] = useState(false);
   useEffect(() => {
     if (!boot || rows.length) return;
     setSign(boot.tenant.mailSign ?? "");
@@ -1508,7 +1511,12 @@ export function HoursPage() {
       return { weekday, startHm: h?.startHm ?? "09:00", endHm: h?.endHm ?? (weekday === 6 ? "14:00" : "18:00"), open: Boolean(h) };
     }));
   }, [boot, rows.length]);
+  useEffect(() => {
+    if (!boot || privacyDirty) return;
+    setPrivacyText(boot.tenant.privacyText ?? "");
+  }, [boot, privacyDirty]);
   if (!boot) return <Skel kind="hours" />;
+  const privacyMode = boot.tenant.privacyMode === "template" || boot.tenant.privacyMode === "custom" ? boot.tenant.privacyMode : "";
   const look = brandOf(brand);
   const typed = brandHex(hex);
   const hexBad = typed == null;
@@ -1565,6 +1573,47 @@ export function HoursPage() {
             >
               Speichern
             </button>
+          </div>
+        </div>
+      </details>
+      <details className="set-fold">
+        <summary>Datenschutz für Gäste</summary>
+        <div className="card-body">
+          <p className="hint-line">Gäste öffnen sie im Buchungsfenster über Datenschutzerklärung. Die Vorlage gilt erst, wenn du sie übernimmst. Ein eigener Text ersetzt sie.</p>
+          <p className="hint-line">{privacyMode === "template" ? "Aktiv: Vorlage." : privacyMode === "custom" ? "Aktiv: eigener Text." : "Noch keine Wahl."}</p>
+          {privacyOwn || privacyMode === "custom" ? (
+            <label className="field">
+              <span>Eigener Text</span>
+              <textarea className="privacy-text" value={privacyText} onChange={(e) => { setPrivacyDirty(true); setPrivacyText(e.target.value); }} />
+            </label>
+          ) : null}
+          <div className="hours-foot">
+            {privacyMode !== "template" ? (
+              <button className="btn" type="button" disabled={pending} onClick={() => {
+                setErr("");
+                setPending(true);
+                api.putPrivacy("template")
+                  .then(() => setPrivacyOwn(false))
+                  .catch((ex) => setErr(ex instanceof Error ? ex.message : "Speichern fehlgeschlagen."))
+                  .finally(() => setPending(false));
+              }}>Vorlage verwenden</button>
+            ) : null}
+            {privacyOwn || privacyMode === "custom" ? (
+              <>
+                {privacyOwn && privacyMode !== "custom" ? (
+                  <button className="linkish" type="button" disabled={pending} onClick={() => setPrivacyOwn(false)}>Zurück</button>
+                ) : null}
+                <button className="btn" type="button" disabled={pending || !privacyText.trim()} onClick={() => {
+                  setErr("");
+                  setPending(true);
+                  api.putPrivacy("custom", privacyText)
+                    .catch((ex) => setErr(ex instanceof Error ? ex.message : "Speichern fehlgeschlagen."))
+                    .finally(() => setPending(false));
+                }}>Text speichern</button>
+              </>
+            ) : (
+              <button className="btn" type="button" disabled={pending} onClick={() => setPrivacyOwn(true)}>Eigene erstellen</button>
+            )}
           </div>
         </div>
       </details>

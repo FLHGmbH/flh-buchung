@@ -6,6 +6,7 @@ import { Avatar } from "./ui";
 import { LiveBookings } from "./Live";
 import { Mark } from "./Mark";
 import { Tour } from "./Tour";
+import { PrivacyPrompt } from "./privacy";
 
 function Ico({ children }: { children: ReactNode }) {
   return (
@@ -290,6 +291,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
         </>
       ) : null}
       {kd ? <LiveBookings /> : null}
+      {kd ? <PrivacyPrompt /> : null}
       {tour ? <Tour key={tour} onClose={() => setTour(0)} /> : null}
     </div>
   );

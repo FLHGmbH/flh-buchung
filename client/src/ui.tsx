@@ -131,7 +131,7 @@ export function serviceLine(s: { name: string; durationMin: number; priceCents?:
   return price ? `${s.name} · ${s.durationMin} Min. · ${price}` : `${s.name} · ${s.durationMin} Min.`;
 }
 
-export function Modal({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+export function Modal({ title, onClose, wide, locked, children }: { title: string; onClose: () => void; wide?: boolean; locked?: boolean; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const { contextSafe } = useGSAP(() => {
@@ -155,6 +155,7 @@ export function Modal({ title, onClose, wide, children }: { title: string; onClo
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
+    if (locked) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       const all = document.querySelectorAll(".modal-back");
@@ -164,17 +165,19 @@ export function Modal({ title, onClose, wide, children }: { title: string; onClo
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [locked]);
   return createPortal(
     <div className="modal-back" ref={root} role="presentation">
-      <div className={"modal" + (wide ? " is-wide" : "")} role="dialog" aria-labelledby={titleId}>
+      <div className={"modal" + (wide ? " is-wide" : "")} role="dialog" aria-modal={locked ? true : undefined} aria-labelledby={titleId}>
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="modal-x" onClick={close} aria-label="Schließen">
-            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-              <path d="M3 3l8 8M11 3L3 11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          </button>
+          {locked ? null : (
+            <button type="button" className="modal-x" onClick={close} aria-label="Schließen">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <path d="M3 3l8 8M11 3L3 11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
         </div>
         {children}
       </div>
@@ -318,7 +321,7 @@ export function isErasedGuest(b: { guestName: string; guestEmail: string; guestP
 // Die Datenschutzerklärung für Gäste nennt den Betrieb als Verantwortlichen. Ohne Anschrift und E-Mail fehlt diese Angabe (Art. 13 Abs. 1 lit. a DSGVO).
 export function ContactNotice() {
   const boot = useApi<Bootstrap>("/api/app/bootstrap");
-  if (!boot) return null;
+  if (!boot || boot.tenant.privacyMode === "custom") return null;
   const { address, contactEmail } = boot.tenant;
   if ((address ?? "").trim() && (contactEmail ?? "").trim()) return null;
   return (
