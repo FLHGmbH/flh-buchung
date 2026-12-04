@@ -733,7 +733,7 @@ function MoveCal({ slug, token, onMoved }: { slug: string; token: string; onMove
                       .finally(() => setPending(false));
                   }}
                 >
-                  {pending ? "Wird verschoben…" : "Auf diese Uhrzeit verschieben"}
+                  {pending ? "Wird verschoben…" : `Auf ${new Date(pick).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr verschieben`}
                 </button>
               ) : null}
             </>
@@ -782,6 +782,7 @@ export function CancelPage() {
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
   const [moved, setMoved] = useState(false);
+  const [askDrop, setAskDrop] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -809,7 +810,7 @@ export function CancelPage() {
         : row
           ? moved
             ? `Neuer Termin bei ${row.salon}. Die Mail ist unterwegs.`
-            : `Bei ${row.salon}. Verschieben und Stornieren sind getrennt.`
+            : `Bei ${row.salon}`
           : "Einen Moment.";
 
   return (
@@ -834,23 +835,30 @@ export function CancelPage() {
               <MoveCal key={row.when} slug={slug} token={token} onMoved={(next) => { setRow(next); setMoved(true); }} />
             </section>
             <section className="storno-block is-stop" aria-labelledby="stop-title">
-              <h2 id="stop-title">Termin stornieren</h2>
-              <p>Der Platz wird sofort frei. Das lässt sich nicht rückgängig machen.</p>
-              <button
-                className="btn danger"
-                type="button"
-                disabled={pending}
-                onClick={() => {
-                  setPending(true);
-                  setErr("");
-                  api.dropStorno(slug, token)
-                    .then(setRow)
-                    .catch((e: Error) => setErr(e.message))
-                    .finally(() => setPending(false));
-                }}
-              >
-                {pending ? "Wird abgesagt…" : "Ja, absagen"}
-              </button>
+              <h2 id="stop-title">Termin absagen</h2>
+              <p>{askDrop ? "Wirklich absagen? Das lässt sich nicht rückgängig machen." : "Der Platz wird sofort frei."}</p>
+              {askDrop ? (
+                <div className="storno-confirm">
+                  <button className="btn outline" type="button" disabled={pending} onClick={() => setAskDrop(false)}>Behalten</button>
+                  <button
+                    className="btn danger"
+                    type="button"
+                    disabled={pending}
+                    onClick={() => {
+                      setPending(true);
+                      setErr("");
+                      api.dropStorno(slug, token)
+                        .then(setRow)
+                        .catch((e: Error) => setErr(e.message))
+                        .finally(() => setPending(false));
+                    }}
+                  >
+                    {pending ? "Wird abgesagt…" : "Ja, absagen"}
+                  </button>
+                </div>
+              ) : (
+                <button className="btn danger-line" type="button" onClick={() => setAskDrop(true)}>Termin absagen</button>
+              )}
             </section>
           </div>
         ) : null}

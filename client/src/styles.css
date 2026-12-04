@@ -1959,24 +1959,36 @@ body:has(.book-fit) #root {
   background: transparent;
 }
 .book h1 { overflow-wrap: anywhere; margin: 0.5rem 0 0.25rem; font-size: 1.65rem; letter-spacing: -0.02em; text-align: center; }
-.storno-stack { width: min(53.75rem, 100%); }
-.storno-split { display: grid; gap: 1rem; }
+.storno-stack { width: min(30rem, 100%); }
+.storno-card h1 { text-align: center; }
+.login .storno-card > p { margin: 0 0 1.1rem; text-align: center; }
+.storno-split { display: grid; }
 .storno-block {
-  border: 0.0625rem solid #e4eaec;
-  border-radius: 0.75rem;
-  padding: 1rem 1rem 1.1rem;
+  border-top: 0.0625rem solid #e8edf0;
+  padding: 1.25rem 0;
   text-align: left;
 }
-.storno-block h2 { margin: 0 0 0.2rem; font-size: 1.15rem; text-align: left; }
-.login .storno-block > p { margin: 0 0 0.85rem; text-align: left; color: var(--graphite-75); }
-.storno-block.is-stop { background: #fdf8f8; border-color: #f0d6d6; }
+.storno-block:last-child { padding-bottom: 0; }
+.storno-block h2 { margin: 0 0 0.2rem; font-size: 1.05rem; text-align: left; }
+.login .storno-block > p { margin: 0 0 0.85rem; text-align: left; color: var(--graphite-75); font-size: 0.9rem; }
+.login .storno-block .btn { min-height: 2.75rem; }
+.storno-confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .storno-move { margin: 0; padding: 0; border: 0; }
 .login .storno-move p { margin: 0.45rem 0; text-align: left; }
-.storno-cal .days { grid-auto-rows: 3.1rem; margin-bottom: 0.65rem; }
-.storno-cal .days button { height: auto; min-height: 2.75rem; }
+.storno-cal .book-cal-wd, .storno-cal .days { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.3rem; }
+.storno-cal .book-kw { display: none; }
+.storno-cal .days { grid-auto-rows: 2.75rem; margin-bottom: 0; }
+.storno-cal .days button { position: relative; height: auto; min-height: 2.75rem; border-color: transparent; background: var(--brand-wash, #eef5f6); }
+.storno-cal .days button strong { font-size: 1rem; }
+.storno-cal .days button:disabled { background: transparent; }
+.storno-cal .days button:hover:not(:disabled) { border-color: var(--petrol); }
+.storno-cal .days button.is-today:not(.on) { border-color: var(--petrol); box-shadow: none; }
+.storno-cal .days button.is-today small { position: absolute; bottom: 0.3rem; left: calc(50% - 0.125rem); width: 0.25rem; height: 0.25rem; overflow: hidden; border-radius: 50%; background: var(--petrol); color: transparent; }
+.storno-cal .days button.is-today strong { margin-bottom: 0.25rem; }
 .storno-cal .book-cal-bar { margin-bottom: 0.45rem; }
-.storno-cal .book-cal-bar button { width: 2.25rem; height: 2.25rem; }
+.storno-cal .book-cal-bar button { width: 2.75rem; height: 2.75rem; }
 .storno-move .slots { margin-bottom: 0.75rem; }
+.storno-move .slots .choice.amber, .storno-move .slots .choice.amber:hover { background: var(--petrol); border-color: var(--petrol); color: #fff; }
 .storno-move .btn { width: 100%; }
 .storno-move .btn.book-back { width: auto; margin: 0 0 0.75rem; }
 .login .storno-move .storno-day { margin: 0 0 0.75rem; font-weight: 700; color: var(--graphite); text-align: left; }
@@ -1996,12 +2008,17 @@ body:has(.book-fit) #root {
 .storno-card .book-logo { max-height: 4.5rem; max-width: 11.25rem; margin: 0.15rem auto 0; }
 .storno-when {
   background: #f4f7f8;
-  border-radius: 0.5rem;
-  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem;
   margin: 0 0 1.25rem;
+  text-align: center;
 }
 .storno-when strong { display: block; }
-.storno-when span { display: block; margin-top: 0.15rem; color: var(--graphite-75); font-size: 0.9rem; }
+.storno-when span { display: block; margin-top: 0.2rem; color: var(--graphite); font-size: 0.95rem; }
+@media (max-width: 30rem) {
+  .login:has(.storno-stack) { padding: 0.75rem; }
+  .login .storno-stack .panel { padding: 1.25rem 1rem; }
+}
 .storno-foot {
   margin-top: 1.35rem;
   padding-top: 1rem;
