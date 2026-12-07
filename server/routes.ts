@@ -46,6 +46,16 @@ function slugify(s: string) {
     .slice(0, 48);
 }
 
+// Snippet für die Homepage des Salons. Das Skript übernimmt die Höhe, die das Buchungsfenster per postMessage meldet,
+// und scrollt bei einem Schrittwechsel zurück an den Anfang des Fensters. Ohne Skript bleiben 720 px wie bisher.
+function embedSnippet(origin: string, slug: string) {
+  const id = `flh-book-${slug}`;
+  return [
+    `<iframe id="${id}" src="${origin}/b/${slug}" title="Termin buchen" style="display:block;width:100%;height:720px;border:0"></iframe>`,
+    `<script>(function(){var f=document.getElementById("${id}");if(!f)return;window.addEventListener("message",function(e){var d=e.data;if(e.origin!=="${origin}"||e.source!==f.contentWindow||!d)return;if(d.type==="flh-book-height"&&d.h>0)f.style.height=Math.ceil(d.h)+"px";if(d.type==="flh-book-step"){var t=f.getBoundingClientRect().top;if(t<0)window.scrollBy({top:t-16,behavior:"smooth"});}});})();</script>`,
+  ].join("\n");
+}
+
 function overlapError(e: unknown) {
   return typeof e === "object" && e && "code" in e && (e as { code: string }).code === "23P01";
 }
@@ -430,7 +440,7 @@ api.get("/admin/tenants", async (c) => {
     tenants: rows.map((t) => ({
       ...t,
       bookUrl: `${origin}/b/${t.slug}`,
-      iframe: `<iframe src="${origin}/b/${t.slug}" title="Termin buchen" style="width:100%;min-height:720px;border:0"></iframe>`,
+      iframe: embedSnippet(origin, t.slug),
     })),
   });
 });
@@ -531,7 +541,7 @@ api.get("/admin/tenants/:id", async (c) => {
       tenant,
       admins,
       bookUrl: `${origin}/b/${tenant.slug}`,
-      iframe: `<iframe src="${origin}/b/${tenant.slug}" title="Termin buchen" style="width:100%;min-height:720px;border:0"></iframe>`,
+      iframe: embedSnippet(origin, tenant.slug),
     });
   } catch (e) {
     console.error(e);

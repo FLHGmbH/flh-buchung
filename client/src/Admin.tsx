@@ -386,7 +386,7 @@ export function AdminDetail() {
       <article className="hours-card">
         <div className="card-head">iframe für die Homepage</div>
         <div className="card-body">
-          <p className="hint-line">Snippet in die Kunden-Website einsetzen.</p>
+          <p className="hint-line">Snippet komplett (iframe und Skript) in die Kunden-Website einsetzen. Das Fenster passt seine Höhe dann selbst an, am Handy ohne doppeltes Scrollen. Ältere Snippets ohne Skript laufen weiter, nur mit fester Höhe.</p>
           <pre className="code">{data.iframe}</pre>
           <div className="head-tools card-actions">
             <button className="btn" type="button" onClick={() => mark("iframe", data.iframe)}>

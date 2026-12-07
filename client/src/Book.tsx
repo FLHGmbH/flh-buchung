@@ -156,6 +156,17 @@ export function BookPage() {
     setStep(2);
   }, [pub, step, pending, slots, serviceId]);
 
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (firstStep.current) {
+      firstStep.current = false;
+      return;
+    }
+    // Am Handy fließt die Seite: nach einem Schritt wieder oben anfangen, im iframe auch die Homepage.
+    if (window.scrollY > 0) window.scrollTo({ top: 0 });
+    if (window.parent !== window) window.parent.postMessage({ type: "flh-book-step", step }, "*");
+  }, [step]);
+
   const openDays = useMemo(() => {
     const map = new Set<string>();
     for (const s of (staffId ? slots.filter((x) => x.staffId === staffId) : slots)) map.add(berlinDay(s.start));
@@ -279,11 +290,17 @@ export function BookPage() {
     );
   }
 
+  const canBack = step > 0 && step < 6;
+  function goBack() {
+    if (step === 5) return setStep(4);
+    setStep(step === 1 ? 0 : step === 2 ? (staffForService.length === 1 || (!pending && offered.length <= 1) ? 0 : 1) : step === 3 ? 2 : (withUpsell ? 3 : 2));
+  }
+
   return (
     <BookShell slug={slug} brand={pub.tenant.brand}>
-      {pub.tenant.logoUrl ? <img className="book-logo" src={pub.tenant.logoUrl} alt="" /> : null}
+      {pub.tenant.logoUrl ? <img className={"book-logo" + (step > 0 ? " is-later" : "")} src={pub.tenant.logoUrl} alt="" /> : null}
       <h1>{pub.tenant.name}</h1>
-      <p className="lead">Leistung, Zeit, dann die Bestätigung per Mail.</p>
+      <p className={"lead" + (step > 0 ? " is-later" : "")}>Leistung, Zeit, dann die Bestätigung per Mail.</p>
       {err ? <p className="err" role="alert">{err}</p> : null}
       {block !== null ? (
         <Modal title="Online-Buchung nicht möglich" onClose={() => setBlock(null)}>
@@ -300,6 +317,13 @@ export function BookPage() {
       ) : null}
       <div className="book-progress">
         <div className="book-progress-top">
+          {canBack ? (
+            <button className="book-up" type="button" aria-label="Zurück" onClick={goBack}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+          ) : null}
           <span>Schritt {at + 1} von {labels.length}</span>
           <strong>{labels[at]}</strong>
         </div>
@@ -575,7 +599,7 @@ export function BookPage() {
               {asked && !proof ? <small className="err">{checking ? "Die Sicherheitsprüfung läuft noch." : "Die Sicherheitsprüfung fehlt noch."}</small> : null}
             </div>
             <div className="book-form-actions">
-              <button className="btn outline" type="button" onClick={() => setStep(4)}>Zurück</button>
+              <button className="btn outline book-back-form" type="button" onClick={goBack}>Zurück</button>
               <button className="btn" disabled={pending} type="submit">{pending ? "Wird gebucht…" : "Termin buchen"}</button>
             </div>
           </div>
@@ -601,7 +625,7 @@ export function BookPage() {
         <button
           className="btn outline book-back"
           type="button"
-          onClick={() => setStep(step === 1 ? 0 : step === 2 ? (staffForService.length === 1 || (!pending && offered.length <= 1) ? 0 : 1) : step === 3 ? 2 : (withUpsell ? 3 : 2))}
+          onClick={goBack}
         >
           Zurück
         </button>
@@ -658,8 +682,25 @@ function BookShell({ children, slug, brand }: { children: ReactNode; slug: strin
     if (reduced() || !ref.current) return;
     gsap.fromTo(ref.current, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" });
   }, { scope: ref });
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = page.current;
+    if (!el || window.parent === window || typeof ResizeObserver !== "function") return;
+    // Nur die Höhe geht an die Homepage, keine Daten. Das Snippet setzt damit die iframe-Höhe.
+    let last = 0;
+    const send = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h === last) return;
+      last = h;
+      window.parent.postMessage({ type: "flh-book-height", h }, "*");
+    };
+    const ro = new ResizeObserver(send);
+    ro.observe(el);
+    send();
+    return () => ro.disconnect();
+  }, []);
   return (
-    <div className={"book-page book-fit" + (brand ? " guest" : "") + (cookies ? " has-cookie" : "")} style={guestVars(brand) as CSSProperties}>
+    <div ref={page} className={"book-page book-fit" + (brand ? " guest" : "") + (cookies ? " has-cookie" : "")} style={guestVars(brand) as CSSProperties}>
       <div className="book" ref={ref}>{children}</div>
       {cookies ? <CookieBar privacyHref={`/b/${slug}/datenschutz`} onOk={() => setCookies(false)} /> : null}
     </div>
