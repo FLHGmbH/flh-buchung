@@ -2339,6 +2339,8 @@ body:has(.book-fit) #root {
 }
 .bone-h { height: 1.65rem; width: min(16rem, 62%); }
 .bone-lead { height: 0.85rem; width: min(18rem, 70%); margin: 0.35rem auto 1.25rem; }
+.page-head .bone-h { width: 11rem; }
+.page-head .bone-lead { width: min(42rem, 100%); height: 0.8rem; margin: 0.55rem 0 0; }
 .bone-logo { width: 4.5rem; height: 4.5rem; border-radius: 50%; margin: 0.25rem auto 0.85rem; }
 .bone-line { height: 0.85rem; width: 100%; }
 .bone-choice { height: 3.25rem; border-radius: 0.75rem; margin-bottom: 0.5rem; }
@@ -3245,3 +3247,43 @@ html[data-theme="dark"] body[data-app] .btn.outline:hover,
 html[data-theme="dark"] body[data-app] .hm-field:hover { background: #24303a; }
 html[data-theme="dark"] body[data-app] .mail-card,
 html[data-theme="dark"] body[data-app] .mail-card :is(input, select, textarea) { background: #fff; color: #253239; border-color: transparent; }
+html[data-theme="dark"] body[data-app] :is(.abs, .staff-card .gear, .code, .embed-preview, .tour-card, .tour-arrow) {
+  background: #24303a;
+  color: var(--ink);
+  border-color: #2a3642;
+}
+html[data-theme="dark"] body[data-app] .abs { color: #b7c3cd; }
+html[data-theme="dark"] body[data-app] .abs small,
+html[data-theme="dark"] body[data-app] .shift-line { color: #9aabba; }
+html[data-theme="dark"] body[data-app] .abs strong { color: var(--ink); }
+html[data-theme="dark"] body[data-app] .abs.sick small { color: #f0a0a0; }
+html[data-theme="dark"] body[data-app] .tag,
+html[data-theme="dark"] body[data-app] .status.is-ok { background: #14352c; color: #8ee0b0; }
+html[data-theme="dark"] body[data-app] .tag.mute,
+html[data-theme="dark"] body[data-app] .status,
+html[data-theme="dark"] body[data-app] .status.is-off,
+html[data-theme="dark"] body[data-app] .ev.is-miss { background: #2a3340; color: #b7c3cd; }
+html[data-theme="dark"] body[data-app] .status.is-look { background: #3a2e14; color: #ffc46b; }
+html[data-theme="dark"] body[data-app] .status.is-miss { background: #3a1c1c; color: #f0a0a0; }
+html[data-theme="dark"] body[data-app] .linkish { color: #7ec4d2; }
+html[data-theme="dark"] body[data-app] .linkish.is-danger { color: #f0a0a0; }
+html[data-theme="dark"] body[data-app] .code { color: #d3dde4; }
+html[data-theme="dark"] body[data-app] .empty { color: #b7c3cd; }
+html[data-theme="dark"] body[data-app] .bone {
+  background-color: #24303a;
+  background-image: linear-gradient(90deg, #24303a 0%, #31404c 42%, #24303a 84%);
+  background-size: 200% 100%;
+}
+html[data-theme="dark"] body[data-app] .table tbody tr { background: transparent; }
+html[data-theme="dark"] body[data-app] .table tbody tr:nth-child(even) { background: #202a33; }
+html[data-theme="dark"] body[data-app] .table.click tbody tr:active { background: #2c3a46; }
+html[data-theme="dark"] body[data-app] :is(input, select, textarea):disabled { background: #161d24; color: #7d8b96; }
+html[data-theme="dark"] body[data-app] .tour-x,
+html[data-theme="dark"] body[data-app] .tour-count,
+html[data-theme="dark"] body[data-app] .tour-why { color: #b7c3cd; }
+html[data-theme="dark"] body[data-app] .tour-text { border-top-color: #2a3642; }
+html[data-theme="dark"] body[data-app] .tour-segs i { background: #2a3642; }
+html[data-theme="dark"] body[data-app] .tour-segs i.is-done,
+html[data-theme="dark"] body[data-app] .tour-segs i.is-on { background: var(--btn); }
+html[data-theme="dark"] body[data-app] .tour-actions .tour-next.is-skip { background: #1a222b; color: #7ec4d2; border-color: #31404c; }
+html[data-theme="dark"] body[data-app] .tour-actions .tour-next.is-skip:hover { background: #24303a; }

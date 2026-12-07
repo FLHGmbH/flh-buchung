@@ -748,9 +748,14 @@ export function Skel({ kind }: { kind: "cal" | "dash" | "table" | "staff" | "hou
   const n = (count: number, className: string) => Array.from({ length: count }, (_, i) => <span key={i} className={"bone " + className} />);
   const body = kind === "dash" ? (
     <>
-      <div className="page-head"><span className="bone bone-h" /></div>
+      <div className="page-head">
+        <div className="page-head-copy">
+          <span className="bone bone-h" />
+          <span className="bone bone-lead" />
+        </div>
+      </div>
       <div className="stat-row four">{n(4, "bone-stat")}</div>
-      <div className="dash-grid">{n(2, "bone-panel")}</div>
+      <div className="dash-grid">{n(4, "bone-panel")}</div>
     </>
   ) : kind === "cal" ? (
     <>

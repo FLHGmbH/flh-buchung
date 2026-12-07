@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation } from "react-router-dom";
 import { api, type Actor } from "./api";
@@ -180,7 +180,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
   const loc = useLocation();
   const side = useRef<HTMLAsideElement>(null);
   useEffect(() => { api.prefetch(kd ? "/app" : "/admin"); }, [kd]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.body.dataset.app = kd ? "tenant" : "admin";
     return () => { delete document.body.dataset.app; };
   }, [kd]);
