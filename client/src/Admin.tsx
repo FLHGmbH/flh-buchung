@@ -249,6 +249,7 @@ export function AdminDetail() {
   const [frameOn, setFrameOn] = useState(false);
   const [pw, setPw] = useState({ userId: "", err: "", ok: false, pending: false });
   const [del, setDel] = useState({ confirm: "", err: "", pending: false });
+  const [revErr, setRevErr] = useState("");
   const leave = useNavigate();
   useEffect(() => {
     if (!id) return;
@@ -324,15 +325,21 @@ export function AdminDetail() {
               <input
                 type="checkbox"
                 checked={data.tenant.showRevenue !== false}
+                onClick={(e) => e.stopPropagation()}
                 onChange={(e) => {
                   const showRevenue = e.target.checked;
-                  api.patchTenant(data.tenant.id, { showRevenue }).then(() => {
-                    setData((d) => (d ? { ...d, tenant: { ...d.tenant, showRevenue } } : d));
+                  const prev = data.tenant.showRevenue !== false;
+                  setRevErr("");
+                  setData((d) => (d ? { ...d, tenant: { ...d.tenant, showRevenue } } : d));
+                  api.patchTenant(data.tenant.id, { showRevenue }).catch((ex) => {
+                    setData((d) => (d ? { ...d, tenant: { ...d.tenant, showRevenue: prev } } : d));
+                    setRevErr(ex instanceof Error ? ex.message : "Speichern fehlgeschlagen.");
                   });
                 }}
               />
               Umsatz im Dashboard anzeigen
             </label>
+            {revErr ? <p className="err" role="alert">{revErr}</p> : null}
             <p className="hint-line">Ausgeschaltet sieht der Betrieb Termine heute statt Umsatz.</p>
             <div className="field follow">
               <span>Buchungs-URL</span>
