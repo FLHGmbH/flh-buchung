@@ -284,7 +284,7 @@ export function BookPage() {
             ))}
           </ol>
         ) : <p>Noch keine Leistung.</p>}
-        {picked.length ? <p className="book-cart-sum">{mins} Min.{cents != null ? ` · ${euro(cents)}` : ""}</p> : null}
+        {picked.length ? <p className="book-cart-sum"><span className="book-cart-count">{picked.length} {picked.length === 1 ? "Leistung" : "Leistungen"} · </span>{mins} Min.{cents != null ? ` · ${euro(cents)}` : ""}</p> : null}
         {next.on ? <button className="btn" type="button" onClick={next.go}>{next.label ?? "Weiter"}</button> : null}
       </aside>
     );
@@ -347,11 +347,13 @@ export function BookPage() {
             <div className="book-list">
               <p className="book-hint">{cats.length ? "Öffne eine Kategorie und wähle die Leistung, die zu dir passt." : "Wähle die Leistung, die zu dir passt."}</p>
               {cats.length ? blocks.map((b) => {
-                const on = catId === b.id || b.rows.some((s) => ids.includes(s.id));
+                const on = catId === b.id;
+                const n = b.rows.filter((s) => ids.includes(s.id)).length;
                 return (
                   <div key={b.id} className={"cat-fold" + (on ? " open" : "")}>
                     <button type="button" className="cat-fold-h" aria-expanded={on} onClick={() => setCatId(on ? "" : b.id)}>
                       <span>{b.name}</span>
+                      {n && !on ? <span className="cat-n" aria-label={`${n} gewählt`}>{n}</span> : null}
                       <svg className="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                         <polyline points="6 9 12 15 18 9" />
                       </svg>

@@ -3034,10 +3034,33 @@ body:has(.book-fit) #root {
    fließt die Seite stattdessen: kein innerer Scrollbereich, nichts wird auf 100dvh gequetscht.
    fixed/sticky beziehen sich im iframe auf den Rahmen, nicht auf das Handy, deshalb bleibt hier alles im Fluss. */
 .book-up { display: none; }
+.book-cart-count { display: none; }
+.cat-n {
+  margin-left: auto;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 6.1875rem;
+  background: var(--petrol);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+/* Schmaler, ruhiger Scrollbalken in der Markenfarbe */
+.book-page, .book-page * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--petrol) 30%, transparent) transparent; }
 
 @media (max-width: 36rem), (max-height: 32rem) {
+  /* Platz für den Scrollbalken immer frei halten: sonst springt alles, sobald er erscheint */
+  html:has(.book-fit) {
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 100, 120, 0.3) transparent;
+  }
   body:has(.book-fit),
   body:has(.book-fit) #root { height: auto; overflow: visible; }
+  .book-cart ol { max-height: none; overflow: visible; }
   .book-page.book-fit { height: auto; max-height: none; overflow: visible; display: block; }
   .book-page.book-fit .book { flex: none; overflow: visible; display: block; }
   .book-page.book-fit.has-cookie { padding-bottom: 0; }
@@ -3096,9 +3119,25 @@ body:has(.book-fit) #root {
 /* Schmal: Leistungsliste in voller Breite, Auswahl darunter und erst sichtbar, wenn etwas gewählt ist. KW-Spalte weg, damit die Tage breit genug sind. */
 @media (max-width: 36rem) {
   .book-pick { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
-  .book-pick .book-cart { position: static; }
+  /* Auswahl als kompakte Leiste, die unten im Fenster klebt: Weiter ist immer da, ohne bis zum Ende zu scrollen.
+     sticky bleibt im Fluss: mit Auto-Höhe liegt sie einfach am Ende, nichts wird dauerhaft verdeckt. */
   .book-pick .book-cart:not(:has(ol)) { display: none; }
-  .book-cart ol { max-height: none; }
+  .book-pick .book-cart {
+    position: sticky;
+    top: auto;
+    bottom: 0.5rem;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.55rem 0.55rem 0.55rem 0.9rem;
+    box-shadow: 0 0.375rem 1.25rem rgba(15, 23, 32, 0.14);
+  }
+  .book-pick .book-cart-h,
+  .book-pick .book-cart ol { display: none; }
+  .book-pick .book-cart-sum { flex: 1; min-width: 0; margin: 0 !important; line-height: 1.35; }
+  .book-pick .book-cart-count { display: inline; }
+  .book-pick .book-cart .btn { width: auto; flex: none; margin: 0; min-height: 2.75rem; padding-inline: 1.4rem; }
   .book-cal-wd,
   .book-cal .days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .book-cal .book-kw { display: none; }
