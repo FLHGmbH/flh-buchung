@@ -6,6 +6,7 @@ export const tenants = pgTable("tenants", {
   slug: text("slug").notNull().unique(),
   timezone: text("timezone").notNull().default("Europe/Berlin"),
   active: boolean("active").notNull().default(true),
+  showRevenue: boolean("show_revenue").notNull().default(true),
   minNoticeMin: integer("min_notice_min").notNull().default(120),
   logoUrl: text("logo_url"),
   address: text("address").notNull().default(""),

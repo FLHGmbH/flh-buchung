@@ -80,20 +80,34 @@ function Donut({ parts }: { parts: { name: string; count: number }[] }) {
 export function DashboardPage() {
   const data = useApi<Dashboard>("/api/app/dashboard");
   if (!data) return <Skel kind="dash" />;
-  const yearDone = data.months.reduce((n, m) => n + m.revenueCents, 0);
-  const yearOpen = data.months.reduce((n, m) => n + m.openCents, 0);
+  const money = data.showRevenue !== false;
+  const yearDone = data.months.reduce((n, m) => n + (m.revenueCents ?? 0), 0);
+  const yearOpen = data.months.reduce((n, m) => n + (m.openCents ?? 0), 0);
+  const yearCount = data.months.reduce((n, m) => n + (m.count ?? 0), 0);
+  const today = data.today ?? 0;
+  const todayLeft = data.todayLeft ?? 0;
   return (
     <div className="page wide">
-      <PageHead title="Dashboard" lead={`${data.monthLabel}. Umgesetzt ist der Listenpreis bestätigter Termine, die schon begonnen haben. Möglich sind bestätigte Termine, die noch kommen. Stornierte und nicht erschienene zählen nicht.`} />
+      <PageHead title="Dashboard" lead={money ? `${data.monthLabel}. Umgesetzt ist der Listenpreis bestätigter Termine, die schon begonnen haben. Möglich sind bestätigte Termine, die noch kommen. Stornierte und nicht erschienene zählen nicht.` : `${data.monthLabel}. Stornierte Termine zählen nicht.`} />
       <ContactNotice />
       <div className="stat-row four" data-tour="dashboard">
         <div className="stat">
-          <strong>
-            {euro(data.revenueCents)}
-            <span className="stat-maybe">{euro(data.openCents)} möglich</span>
-          </strong>
-          <span>Umgesetzt im {data.monthLabel.split(" ")[0]}</span>
-          <p className="stat-note">{vsLast(data.revenueDeltaCents, true)}</p>
+          {money ? (
+            <>
+              <strong>
+                {euro(data.revenueCents ?? 0)}
+                <span className="stat-maybe">{euro(data.openCents ?? 0)} möglich</span>
+              </strong>
+              <span>Umgesetzt im {data.monthLabel.split(" ")[0]}</span>
+              <p className="stat-note">{vsLast(data.revenueDeltaCents ?? 0, true)}</p>
+            </>
+          ) : (
+            <>
+              <strong>{today}</strong>
+              <span>Termine heute</span>
+              <p className="stat-note">{today === 0 ? "Heute keine Termine" : todayLeft ? `${todayLeft} davon noch nicht begonnen` : "Alle schon begonnen"}</p>
+            </>
+          )}
         </div>
         <div className="stat">
           <strong>{data.appointments}</strong>
@@ -113,9 +127,9 @@ export function DashboardPage() {
       </div>
       <div className="dash-grid">
         <section className="dash-card">
-          <h2>Umgesetzt nach Monat</h2>
-          <p className="sub">{data.year} · {euro(yearDone)} umgesetzt <span className="stat-maybe">{euro(yearOpen)} möglich</span></p>
-          <Bars rows={data.months.map((m) => ({ label: m.label, value: m.revenueCents, caption: euro(m.revenueCents) }))} />
+          <h2>{money ? "Umgesetzt nach Monat" : "Termine nach Monat"}</h2>
+          <p className="sub">{money ? <>{data.year} · {euro(yearDone)} umgesetzt <span className="stat-maybe">{euro(yearOpen)} möglich</span></> : `${data.year} · ${yearCount} Termine`}</p>
+          <Bars rows={data.months.map((m) => money ? { label: m.label, value: m.revenueCents ?? 0, caption: euro(m.revenueCents ?? 0) } : { label: m.label, value: m.count ?? 0 })} />
         </section>
         <section className="dash-card">
           <h2>Beliebteste Leistungen</h2>

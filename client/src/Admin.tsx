@@ -320,6 +320,20 @@ export function AdminDetail() {
               <i />
               {data.tenant.active ? "Aktiv" : "Gesperrt"}
             </span>
+            <label className="check follow">
+              <input
+                type="checkbox"
+                checked={data.tenant.showRevenue !== false}
+                onChange={(e) => {
+                  const showRevenue = e.target.checked;
+                  api.patchTenant(data.tenant.id, { showRevenue }).then(() => {
+                    setData((d) => (d ? { ...d, tenant: { ...d.tenant, showRevenue } } : d));
+                  });
+                }}
+              />
+              Umsatz im Dashboard anzeigen
+            </label>
+            <p className="hint-line">Ausgeschaltet sieht der Betrieb Termine heute statt Umsatz.</p>
             <div className="field follow">
               <span>Buchungs-URL</span>
               <div className="copy-row">

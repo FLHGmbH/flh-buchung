@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { NavLink, useLocation } from "react-router-dom";
 import { api, type Actor } from "./api";
 import { gsap, PageMotion, reduced, useGSAP } from "./motion";
@@ -7,6 +8,7 @@ import { LiveBookings } from "./Live";
 import { Mark } from "./Mark";
 import { Tour } from "./Tour";
 import { PrivacyPrompt } from "./privacy";
+import { readTheme, saveTheme, type ThemeChoice } from "./theme";
 
 function Ico({ children }: { children: ReactNode }) {
   return (
@@ -96,6 +98,76 @@ function link(to: string, label: string, tour?: string) {
       {ICONS[label]}
       <span>{label}</span>
     </NavLink>
+  );
+}
+
+const THEMES: { id: ThemeChoice; label: string }[] = [
+  { id: "system", label: "System" },
+  { id: "light", label: "Hell" },
+  { id: "dark", label: "Dunkel" },
+];
+
+function UserChip({ name, sub, className }: { name: string; sub: string; className: string }) {
+  const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useState<ThemeChoice>(readTheme);
+  const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ left: number; bottom: number; width: number } | null>(null);
+  useEffect(() => {
+    if (!open || !btn.current) return;
+    const place = () => {
+      const r = btn.current!.getBoundingClientRect();
+      setBox({ left: Math.max(8, r.left), bottom: window.innerHeight - r.top + 8, width: Math.max(240, r.width) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (btn.current?.contains(t) || panel.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  return (
+    <>
+      <button ref={btn} type="button" className={className} aria-expanded={open} aria-haspopup="dialog" aria-label="Einstellungen" onClick={() => setOpen((v) => !v)}>
+        <Avatar name={name} size={40} />
+        <div>
+          <strong>{name}</strong>
+          <span>{sub}</span>
+        </div>
+      </button>
+      {open && box ? createPortal(
+        <div ref={panel} className="user-menu" role="dialog" aria-label="Einstellungen" style={{ left: box.left, bottom: box.bottom, width: box.width }}>
+          <strong>Einstellungen</strong>
+          <fieldset>
+            <legend>Darstellung</legend>
+            {THEMES.map((t) => (
+              <label key={t.id}>
+                <input type="radio" name="flh-theme" checked={choice === t.id} onChange={() => { setChoice(t.id); saveTheme(t.id); }} />
+                {t.label}
+              </label>
+            ))}
+          </fieldset>
+          <p>System folgt der Einstellung deines Geräts.</p>
+        </div>,
+        document.body,
+      ) : null}
+    </>
   );
 }
 
@@ -200,25 +272,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
           )}
         </nav>
         <div className="grow" />
-        <div className="who">
-          {kd ? (
-            <button
-              type="button"
-              className="who-pic"
-              aria-label="Rundgang starten"
-              title={tourTitle}
-              onClick={startTour}
-            >
-              <Avatar name={actor.name} size={40} />
-            </button>
-          ) : (
-            <Avatar name={actor.name} size={40} />
-          )}
-          <div>
-            <strong>{actor.name}</strong>
-            <span>{actor.tenantName || "FLH DIGITAL"}</span>
-          </div>
-        </div>
+        <UserChip className="who" name={actor.name} sub={actor.tenantName || "FLH DIGITAL"} />
         {kd ? (
           <button type="button" className="tour-launch" onClick={startTour} title={tourTitle}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -268,13 +322,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
             <>
               <button type="button" className={"more-scrim" + (tour ? " is-tour" : "")} aria-label="Menü schließen" onClick={() => setMore(false)} />
               <div className="more-sheet" id="more-sheet" role="dialog" aria-label="Mehr">
-                <div className="more-who">
-                  <Avatar name={actor.name} size={40} />
-                  <div>
-                    <strong>{actor.name}</strong>
-                    <span>{actor.tenantName}</span>
-                  </div>
-                </div>
+                <UserChip className="more-who" name={actor.name} sub={actor.tenantName || "FLH DIGITAL"} />
                 <nav>
                   {link("/app/mitarbeiter", "Mitarbeiter", "nav-staff")}
                   {link("/app/abwesenheit", "Abwesenheit")}

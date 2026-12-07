@@ -526,7 +526,7 @@ api.get("/admin/tenants/:id", async (c) => {
   }
   try {
     const [tenant] = await db
-      .select({ id: tenants.id, name: tenants.name, slug: tenants.slug, active: tenants.active, address: tenants.address, phone: tenants.phone, contactEmail: tenants.contactEmail, website: tenants.website })
+      .select({ id: tenants.id, name: tenants.name, slug: tenants.slug, active: tenants.active, showRevenue: tenants.showRevenue, address: tenants.address, phone: tenants.phone, contactEmail: tenants.contactEmail, website: tenants.website })
       .from(tenants)
       .where(eq(tenants.id, id))
       .limit(1);
@@ -609,11 +609,12 @@ api.delete("/admin/tenants/:id", async (c) => {
 
 api.patch("/admin/tenants/:id", async (c) => {
   const id = c.req.param("id");
-  const body = await readJson<{ name?: string; active?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string }>(c);
+  const body = await readJson<{ name?: string; active?: boolean; showRevenue?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
-  const patch: { name?: string; active?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string } = {};
+  const patch: { name?: string; active?: boolean; showRevenue?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string } = {};
   if (typeof body.name === "string") patch.name = clip(body.name, LEN.name);
   if (typeof body.active === "boolean") patch.active = body.active;
+  if (typeof body.showRevenue === "boolean") patch.showRevenue = body.showRevenue;
   if (body.address !== undefined || body.contactEmail !== undefined || body.phone !== undefined || body.website !== undefined) {
     const contact = contactOf({ address: body.address, email: body.contactEmail, phone: body.phone, website: body.website }, true);
     if ("error" in contact) return c.json({ error: contact.error }, 400);
@@ -1467,7 +1468,7 @@ api.get("/app/bookings", async (c) => {
 
 api.get("/app/dashboard", async (c) => {
   const tid = tenantId(c);
-  const [tenant] = await db.select({ timezone: tenants.timezone }).from(tenants).where(eq(tenants.id, tid)).limit(1);
+  const [tenant] = await db.select({ timezone: tenants.timezone, showRevenue: tenants.showRevenue }).from(tenants).where(eq(tenants.id, tid)).limit(1);
   if (!tenant) return c.json({ error: "Mandant fehlt." }, 404);
   const zone = tenant.timezone || "Europe/Berlin";
   const rows = await db
@@ -1485,14 +1486,21 @@ api.get("/app/dashboard", async (c) => {
     .select({ id: services.id, name: services.name, priceCents: services.priceCents })
     .from(services)
     .where(eq(services.tenantId, tid));
-  return c.json(
-    buildDashboard(
-      DateTime.now().setZone(zone),
-      zone,
-      rows.map((b) => ({ ...b, fromPage: b.pinHash !== "" })),
-      svcs,
-    ),
+  const dash = buildDashboard(
+    DateTime.now().setZone(zone),
+    zone,
+    rows.map((b) => ({ ...b, fromPage: b.pinHash !== "" })),
+    svcs,
   );
+  if (tenant.showRevenue) return c.json({ ...dash, showRevenue: true });
+  return c.json({
+    ...dash,
+    showRevenue: false,
+    revenueCents: undefined,
+    openCents: undefined,
+    revenueDeltaCents: undefined,
+    months: dash.months.map(({ label, count }) => ({ label, count })),
+  });
 });
 
 api.get("/app/pulse", async (c) => {

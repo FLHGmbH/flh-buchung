@@ -125,6 +125,7 @@ export async function migrate() {
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS privacy_mode text NOT NULL DEFAULT ''`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS privacy_text text NOT NULL DEFAULT ''`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS privacy_chosen_at timestamptz`).catch(ignoreExists);
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS show_revenue boolean NOT NULL DEFAULT true`).catch(ignoreExists);
   await execSql(`ALTER TABLE service_cross ADD COLUMN IF NOT EXISTS sort integer NOT NULL DEFAULT 0`).catch(ignoreExists);
   await execSql(`ALTER TABLE staff ADD COLUMN IF NOT EXISTS color text`).catch(ignoreExists);
   await execSql(`ALTER TABLE staff ADD COLUMN IF NOT EXISTS photo_url text`).catch(ignoreExists);

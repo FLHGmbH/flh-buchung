@@ -7,6 +7,11 @@
     <link rel="icon" href="/kalendaa.svg" />
     <script>
       window.__FLH_ME = fetch("/api/me", { credentials: "include" }).then(function (r) { return r.json(); });
+      try {
+        var theme = localStorage.getItem("flh-theme");
+        var systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = theme === "light" || theme === "dark" ? theme : (systemDark ? "dark" : "light");
+      } catch (e) {}
     </script>
   </head>
   <body>

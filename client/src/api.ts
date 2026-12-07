@@ -373,6 +373,7 @@ export type TenantRow = {
   name: string;
   slug: string;
   active: boolean;
+  showRevenue?: boolean;
   address?: string;
   phone?: string;
   contactEmail?: string;
@@ -429,16 +430,19 @@ export type AdminFleet = {
 export type Dashboard = {
   monthLabel: string;
   year: number;
-  revenueCents: number;
-  openCents: number;
-  revenueDeltaCents: number;
+  showRevenue?: boolean;
+  today?: number;
+  todayLeft?: number;
+  revenueCents?: number;
+  openCents?: number;
+  revenueDeltaCents?: number;
   appointments: number;
   appointmentsDelta: number;
   bookings: number;
   bookingsDelta: number;
   customers: number;
   customersDelta: number;
-  months: { label: string; revenueCents: number; openCents: number }[];
+  months: { label: string; count?: number; revenueCents?: number; openCents?: number }[];
   services: { name: string; count: number }[];
   origins: { label: string; calendar: number; page: number }[];
   weekdays: { label: string; count: number }[];

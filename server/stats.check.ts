@@ -27,7 +27,15 @@ assert(stats.revenueDeltaCents === 3500, "september minus august");
 assert(stats.bookings === 5, "cancelled stays out");
 assert(stats.customers === 4, "lea, mia, noch, fehlt");
 assert(stats.customersDelta === 3, "mia, noch and fehlt are new in september");
-assert(stats.months[8].revenueCents === 7000 && stats.months[8].openCents === 3500, "september bar");
+assert(stats.months[8].revenueCents === 7000 && stats.months[8].openCents === 3500 && stats.months[8].count === 4, "september bar");
+assert(stats.today === 0 && stats.todayLeft === 0, "fixture has no booking today");
+const dayStats = buildDashboard(now, zone, [
+  { serviceId: cut, startsAt: at("2026-09-28T09:00"), guestName: "A", guestEmail: "a@example.test", status: "confirmed", fromPage: false },
+  { serviceId: cut, startsAt: at("2026-09-28T12:00"), guestName: "B", guestEmail: "b@example.test", status: "confirmed", fromPage: false },
+  { serviceId: cut, startsAt: at("2026-09-28T15:00"), guestName: "C", guestEmail: "c@example.test", status: "cancelled", fromPage: false },
+  { serviceId: cut, startsAt: at("2026-09-27T12:00"), guestName: "D", guestEmail: "d@example.test", status: "confirmed", fromPage: false },
+], [{ id: cut, name: "Haarschnitt", priceCents: 3500 }]);
+assert(dayStats.today === 2 && dayStats.todayLeft === 1, "today keeps the later booking and drops cancelled");
 assert(stats.services[0]?.count === 5, "service count ignores cancelled");
 assert(stats.origins[8].calendar === 2 && stats.origins[8].page === 2, "origin split");
 assert(stats.weekdays[DateTime.fromISO("2026-09-02", { zone }).weekday - 1].count === 3, "weekday bucket");

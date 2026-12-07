@@ -69,11 +69,17 @@ export function buildDashboard(
     bookingsDelta: thisMonth.length,
     customers: firstSeen.size,
     customersDelta,
-    months: MONTHS.map((label, i) => ({
-      label,
-      revenueCents: priced(live.filter((b) => inMonth(b, now.year, i + 1)), true),
-      openCents: priced(live.filter((b) => inMonth(b, now.year, i + 1)), false),
-    })),
+    today: live.filter((b) => when(b).hasSame(now, "day")).length,
+    todayLeft: live.filter((b) => when(b).hasSame(now, "day") && when(b) > now).length,
+    months: MONTHS.map((label, i) => {
+      const rows = live.filter((b) => inMonth(b, now.year, i + 1));
+      return {
+        label,
+        count: rows.length,
+        revenueCents: priced(rows, true),
+        openCents: priced(rows, false),
+      };
+    }),
     services: rest ? [...top, { name: "Weitere", count: rest }] : top,
     origins: MONTHS.map((label, i) => {
       const rows = live.filter((b) => inMonth(b, now.year, i + 1));
