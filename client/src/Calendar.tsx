@@ -82,10 +82,9 @@ function clockMins(iso: string, tz: string) {
   return h * 60 + (Number.isFinite(m) ? m : 0);
 }
 
-function lanes<T extends { start: number; end: number; blocks?: Span[] }>(items: T[]) {
+function lanes<T extends { start: number; end: number }>(items: T[]) {
   const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
-  const pieces = (ev: T) => (ev.blocks?.length ? ev.blocks : [{ start: ev.start, end: ev.end }]);
-  const hit = (a: T, b: T) => pieces(a).some((x) => pieces(b).some((y) => x.start < y.end && y.start < x.end));
+  const hit = (a: T, b: T) => a.start < b.end && b.start < a.end;
   const cols: T[][] = [];
   const placed = sorted.map((ev) => {
     let col = cols.findIndex((list) => list.every((o) => !hit(o, ev)));
@@ -217,10 +216,10 @@ function checkLanes() {
   const touch = lanes([{ start: 0, end: 30 }, { start: 30, end: 60 }]);
   if (same[0].cols !== 2 || same[0].col === same[1].col || touch.some((e) => e.cols !== 1)) throw new Error("lanes");
   const gap = lanes([
-    { start: 0, end: 90, blocks: [{ start: 0, end: 20 }, { start: 50, end: 90 }] },
+    { start: 0, end: 90 },
     { start: 20, end: 50 },
   ]);
-  if (gap[0].col !== gap[1].col || gap[0].cols !== 1) throw new Error("lanes");
+  if (gap[0].col === gap[1].col || gap.some((e) => e.cols !== 2)) throw new Error("lanes");
   if (chipHeight(16) !== 16 || chipHeight(10) !== 10 || chipHeight(48) !== 48) throw new Error("chip");
   if (snapMins(0, 8, 12, 64) !== 480 || snapMins(8, 8, 12, 64) !== 495 || snapMins(64, 8, 12, 64) !== 540) throw new Error("snap");
   const closed = shadeBlocks(480, 1200, (t) => !fits(t, 45, 0, [{ start: 540, end: 1080 }], []));
@@ -689,12 +688,7 @@ export function CalendarPage() {
                 const placed = lanes(dayBooks.map((b) => {
                   const start = clockMins(b.startsAt, tz);
                   const dur = Math.max(1, (new Date(b.endsAt).getTime() - new Date(b.startsAt).getTime()) / 60000);
-                  const apply = b.applyMin ?? 0;
-                  const process = b.processMin ?? 0;
-                  const blocks = apply > 0 && process > 0
-                    ? [{ start, end: start + apply }, { start: start + apply + process, end: start + dur }]
-                    : undefined;
-                  return { b, start, end: start + dur, blocks };
+                  return { b, start, end: start + dur };
                 }));
                 const moving = drag ? books.find((x) => x.id === drag.id) : undefined;
                 const shades = moving ? shadeBlocks(first * 60, (first + rows.length) * 60, blocked(moving, d)) : [];
