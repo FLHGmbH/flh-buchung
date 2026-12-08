@@ -523,7 +523,7 @@ export function AdminDetail() {
         <div className="card-head">Daten und Vertragsende</div>
         <div className="card-body">
           <p className="hint-line">
-            Endet der Vertrag, bekommt der Betrieb zuerst eine Datei mit all seinen Daten (Art. 20 DSGVO). Danach werden Termine, Mitarbeiter, Leistungen, Bilder, die Google-Verbindung und die Logins endgültig gelöscht.
+            Endet der Vertrag, bekommt der Betrieb zuerst eine Datei mit all seinen Daten (Art. 20 DSGVO). Danach werden Termine, Mitarbeiter, Leistungen, Bilder, die Kalender-Verbindungen und die Logins endgültig gelöscht.
             Sicherungskopien des Datenbankanbieters laufen nach dessen Frist aus.
           </p>
           <div className="head-tools card-actions">

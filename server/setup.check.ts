@@ -16,6 +16,7 @@ assert(setupGate("GET", "/app/bootstrap").ok, "bootstrap");
 assert(!setupGate("GET", "/app/bookings").ok, "bookings denied");
 assert(!setupGate("POST", "/app/bookings").ok, "booking create denied");
 assert(!setupGate("GET", "/app/google/start").ok, "google denied");
+assert(!setupGate("GET", "/app/outlook/start").ok, "outlook denied");
 assert(!setupGate("POST", "/app/staff/x/photo").ok, "photo denied");
 assert(!setupGate("POST", "/app/time-off").ok, "time-off denied");
 const g = setupGate("POST", "/app/staff");

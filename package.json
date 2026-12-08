@@ -16,6 +16,7 @@
     "check:guard": "tsx server/guard.check.ts",
     "check:setup": "tsx server/setup.check.ts && tsx client/src/setupFlow.check.ts",
     "check:google": "tsx server/google.check.ts",
+    "check:outlook": "tsx server/outlook.check.ts",
     "check:altcha": "tsx server/altcha.check.ts",
     "check:retention": "tsx server/retention.check.ts"
   },

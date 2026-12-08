@@ -1,6 +1,7 @@
 import { and, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "./db.ts";
 import { syncIds } from "./google.ts";
+import { syncOutlookIds } from "./outlook.ts";
 import { normalizeCancel } from "./guard.ts";
 import { phoneKey } from "./guest.ts";
 import { bookings, sessions, timeOff } from "./schema.ts";
@@ -17,8 +18,9 @@ const wipe = {
   cancelToken: "",
   pinHash: "",
   pinExpiresAt: null,
-  // Ein Google-Termin mit dem Namen soll nachgezogen oder entfernt werden.
+  // Ein Kalender-Termin mit dem Namen soll nachgezogen oder entfernt werden.
   googleDirty: sql`(${bookings.googleDirty} or ${bookings.googleEventId} is not null)`,
+  outlookDirty: sql`(${bookings.outlookDirty} or ${bookings.outlookEventId} is not null)`,
 };
 
 const notErased = or(
@@ -55,6 +57,8 @@ export async function runRetention(now = new Date()) {
   const hashed = await hashPlainCancelTokens();
   const dirty = await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.googleDirty, true)).limit(40);
   const google = await syncIds([...new Set([...old.map((r) => r.id), ...dirty.map((r) => r.id)])]);
+  const outlookDirty = await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.outlookDirty, true)).limit(40);
+  const outlook = await syncOutlookIds([...new Set([...old.map((r) => r.id), ...outlookDirty.map((r) => r.id)])]);
   // Abwesenheit: „Krankheit“ ist ein Gesundheitsdatum (Art. 9 DSGVO). Nach dem Ende bleibt nur „Abwesend“.
   const sick = await db
     .update(timeOff)
@@ -63,7 +67,7 @@ export async function runRetention(now = new Date()) {
     .returning({ id: timeOff.id });
   const away = await db.delete(timeOff).where(lt(timeOff.endsAt, cut.timeOff)).returning({ id: timeOff.id });
   const sess = await db.delete(sessions).where(lt(sessions.expiresAt, now)).returning({ token: sessions.token });
-  return { bookings: old.length, sick: sick.length, timeOff: away.length, sessions: sess.length, hashed, google };
+  return { bookings: old.length, sick: sick.length, timeOff: away.length, sessions: sess.length, hashed, google, outlook };
 }
 
 export type GuestRow = {
@@ -129,7 +133,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 // Selbst gehosteter Betrieb: einmal beim Start und danach täglich. Auf Vercel ruft der Cron /api/cron/retention. RETENTION_AUTORUN=0 schaltet den Selbstlauf ab.
 export function scheduleRetention() {
   if (timer || process.env.VERCEL || process.env.RETENTION_AUTORUN === "0") return;
-  const go = () => runRetention().then((r) => { if (r.bookings || r.timeOff || r.sick || r.sessions || r.google || r.hashed) console.log("Aufbewahrung:", r); }).catch((e) => console.error("retention", e instanceof Error ? e.message : e));
+  const go = () => runRetention().then((r) => { if (r.bookings || r.timeOff || r.sick || r.sessions || r.google || r.outlook || r.hashed) console.log("Aufbewahrung:", r); }).catch((e) => console.error("retention", e instanceof Error ? e.message : e));
   setTimeout(go, 15_000).unref?.();
   timer = setInterval(go, 24 * 3_600_000);
   timer.unref?.();

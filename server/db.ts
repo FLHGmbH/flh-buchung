@@ -98,6 +98,18 @@ export async function migrate() {
     )
   `).catch(ignoreExists);
   await execSql(`ALTER TABLE google_links ADD COLUMN IF NOT EXISTS sync_token text NOT NULL DEFAULT ''`).catch(ignoreExists);
+  await execSql(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS outlook_event_id text`).catch(ignoreExists);
+  await execSql(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS outlook_dirty boolean NOT NULL DEFAULT false`).catch(ignoreExists);
+  await execSql(`
+    CREATE TABLE IF NOT EXISTS outlook_links (
+      tenant_id uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+      refresh_token text NOT NULL,
+      email text NOT NULL DEFAULT '',
+      calendar_id text NOT NULL DEFAULT '',
+      calendar_name text NOT NULL DEFAULT '',
+      sync_token text NOT NULL DEFAULT ''
+    )
+  `).catch(ignoreExists);
   await execSql(`
     CREATE TABLE IF NOT EXISTS setup_links (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

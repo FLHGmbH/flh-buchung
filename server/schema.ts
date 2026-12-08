@@ -31,6 +31,15 @@ export const googleLinks = pgTable("google_links", {
   syncToken: text("sync_token").notNull().default(""),
 });
 
+export const outlookLinks = pgTable("outlook_links", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  refreshToken: text("refresh_token").notNull(),
+  email: text("email").notNull().default(""),
+  calendarId: text("calendar_id").notNull().default(""),
+  calendarName: text("calendar_name").notNull().default(""),
+  syncToken: text("sync_token").notNull().default(""),
+});
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
@@ -143,6 +152,8 @@ export const bookings = pgTable("bookings", {
   cancelToken: text("cancel_token").notNull().default(""),
   googleEventId: text("google_event_id"),
   googleDirty: boolean("google_dirty").notNull().default(false),
+  outlookEventId: text("outlook_event_id"),
+  outlookDirty: boolean("outlook_dirty").notNull().default(false),
   remindedAt: timestamp("reminded_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

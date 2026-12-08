@@ -123,6 +123,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   cancel_token text NOT NULL DEFAULT '',
   google_event_id text,
   google_dirty boolean NOT NULL DEFAULT false,
+  outlook_event_id text,
+  outlook_dirty boolean NOT NULL DEFAULT false,
   reminded_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -142,6 +144,15 @@ CREATE TABLE IF NOT EXISTS setup_links (
 );
 
 CREATE TABLE IF NOT EXISTS google_links (
+  tenant_id uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  refresh_token text NOT NULL,
+  email text NOT NULL DEFAULT '',
+  calendar_id text NOT NULL DEFAULT '',
+  calendar_name text NOT NULL DEFAULT '',
+  sync_token text NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS outlook_links (
   tenant_id uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   refresh_token text NOT NULL,
   email text NOT NULL DEFAULT '',

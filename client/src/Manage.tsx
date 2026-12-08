@@ -1459,6 +1459,105 @@ export function ServicesPage() {
   );
 }
 
+function OutlookSync() {
+  const [params] = useSearchParams();
+  const flag = params.get("outlook");
+  const [row, setRow] = useState<GoogleLink | null>(null);
+  const [cals, setCals] = useState<{ id: string; summary: string }[]>([]);
+  const [pick, setPick] = useState("");
+  const [err, setErr] = useState("");
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    api.outlook()
+      .then((r) => {
+        setRow(r);
+        setPick(r.calendarId);
+        if (r.email || r.calendarId) {
+          api.outlookCalendars().then((list) => setCals(list.calendars)).catch(() => setErr("Kalenderliste nicht geladen."));
+        }
+      })
+      .catch(() => setErr("Outlook-Status nicht geladen."));
+  }, []);
+  if (!row) return err ? <p className="err" role="alert">{err}</p> : null;
+  const note = flag === "verbunden"
+    ? "Outlook ist verbunden. Bestehende bestätigte Termine werden nachgetragen."
+    : flag === "abgebrochen"
+      ? "Outlook-Anmeldung abgebrochen."
+      : flag === "fehler"
+        ? "Outlook-Verbindung fehlgeschlagen."
+        : "";
+  const linked = Boolean(row.email || row.calendarId);
+  return (
+    <>
+      {note ? <p className="hint-line">{note}</p> : null}
+      {err ? <p className="err" role="alert">{err}</p> : null}
+      {linked ? (
+        <>
+          <p className="hint-line">
+            Verbunden{row.email ? ` als ${row.email}` : ""}{row.calendarName ? `, Kalender ${row.calendarName}` : ""}.
+          </p>
+          {cals.length > 1 || (!row.calendarId && cals.length > 0) ? (
+            <label className="field">
+              <span>Kalender</span>
+              <select value={pick} onChange={(e) => setPick(e.target.value)}>
+                {cals.map((c) => <option key={c.id} value={c.id}>{c.summary}</option>)}
+              </select>
+            </label>
+          ) : null}
+          <div className="hours-foot">
+            {pick && pick !== row.calendarId ? (
+              <button
+                type="button"
+                className="btn"
+                disabled={pending}
+                onClick={() => {
+                  setPending(true);
+                  setErr("");
+                  api.putOutlookCalendar(pick)
+                    .then((r) => { setRow(r); setPick(r.calendarId); })
+                    .catch((ex) => setErr(ex instanceof Error ? ex.message : "Speichern fehlgeschlagen."))
+                    .finally(() => setPending(false));
+                }}
+              >
+                Kalender übernehmen
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn outline"
+              disabled={pending}
+              onClick={() => {
+                setPending(true);
+                setErr("");
+                api.dropOutlook()
+                  .then((r) => { setRow(r); setCals([]); setPick(""); })
+                  .catch((ex) => setErr(ex instanceof Error ? ex.message : "Trennen fehlgeschlagen."))
+                  .finally(() => setPending(false));
+              }}
+            >
+              Trennen
+            </button>
+          </div>
+        </>
+      ) : row.configured ? (
+        <>
+          <p className="hint-line">Termine dieses Betriebs landen im Outlook-Kalender des Kontos, mit dem du dich anmeldest.</p>
+          <div className="hours-foot">
+            <a className="btn" href="/api/app/outlook/start">Outlook Kalender synchronisieren</a>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="hint-line">Der Server hat noch keine Outlook-Client-Daten.</p>
+          <div className="hours-foot">
+            <button type="button" className="btn" disabled>Outlook Kalender synchronisieren</button>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 function GoogleSync() {
   const [params] = useSearchParams();
   const flag = params.get("google");
@@ -1896,6 +1995,12 @@ export function HoursPage() {
         <summary>Google Kalender</summary>
         <div className="card-body">
           <GoogleSync />
+        </div>
+      </details>
+      <details className="set-fold" open>
+        <summary>Outlook Kalender</summary>
+        <div className="card-body">
+          <OutlookSync />
         </div>
       </details>
       </div>

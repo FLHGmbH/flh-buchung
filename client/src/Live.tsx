@@ -73,10 +73,14 @@ export function LiveBookings() {
       if (!on || pullBusy || document.visibilityState === "hidden") return;
       pullBusy = true;
       try {
-        const r = await fetch("/api/app/google/pull", { credentials: "include" });
-        if (!r.ok || !on) return;
-        const data = (await r.json()) as { changed?: boolean };
-        if (data.changed) api.sync();
+        const pulls = await Promise.all(["/api/app/google/pull", "/api/app/outlook/pull"].map(async (path) => {
+          const r = await fetch(path, { credentials: "include" });
+          if (!r.ok) return false;
+          const data = (await r.json()) as { changed?: boolean };
+          return Boolean(data.changed);
+        }));
+        if (!on) return;
+        if (pulls.some(Boolean)) api.sync();
       } catch {
         /* nächster Zug */
       } finally {

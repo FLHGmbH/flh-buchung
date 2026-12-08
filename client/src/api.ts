@@ -319,6 +319,11 @@ export const api = {
   putGoogleCalendar: (calendarId: string) =>
     req<GoogleLink>("/api/app/google/calendar", { method: "POST", body: JSON.stringify({ calendarId }) }),
   dropGoogle: () => req<GoogleLink>("/api/app/google", { method: "DELETE" }),
+  outlook: () => req<GoogleLink>("/api/app/outlook"),
+  outlookCalendars: () => req<{ calendars: { id: string; summary: string }[] }>("/api/app/outlook/calendars"),
+  putOutlookCalendar: (calendarId: string) =>
+    req<GoogleLink>("/api/app/outlook/calendar", { method: "POST", body: JSON.stringify({ calendarId }) }),
+  dropOutlook: () => req<GoogleLink>("/api/app/outlook", { method: "DELETE" }),
   putMailImage: (body: FormData) => mutate("/api/app/mail-image", { method: "POST", body }),
   delMailImage: () => mutate("/api/app/mail-image", { method: "DELETE" }),
   timeOff: () => inflight<{ timeOff: TimeOff[] }>("/api/app/time-off"),

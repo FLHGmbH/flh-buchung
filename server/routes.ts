@@ -12,6 +12,7 @@ import { brandHex } from "./brand.ts";
 import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, limited, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
 import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type Created } from "./setup.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
+import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
 import { blockedGuest, guestMail, guestPhone, phoneKey } from "./guest.ts";
 import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendWelcomeMail } from "./mail.ts";
 import { runReminders } from "./remind.ts";
@@ -601,7 +602,7 @@ api.get("/admin/tenants/:id/export", async (c) => {
     oeffnungszeiten: hours,
     arbeitszeiten: sHours,
     abwesenheiten: off,
-    termine: (books as Record<string, unknown>[]).map(({ pinHash: _p, cancelToken: _t, googleEventId: _g, googleDirty: _d, ...rest }) => rest),
+    termine: (books as Record<string, unknown>[]).map(({ pinHash: _p, cancelToken: _t, googleEventId: _g, googleDirty: _d, outlookEventId: _o, outlookDirty: _od, ...rest }) => rest),
   };
   return new Response(JSON.stringify(out, null, 2), {
     headers: { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="export-${tenant.slug}.json"`, "cache-control": "no-store" },
@@ -623,6 +624,11 @@ api.delete("/admin/tenants/:id", async (c) => {
     await disconnectGoogle(id);
   } catch {
     return c.json({ error: "Google-Termine konnten nicht gelöscht werden. Betrieb bleibt." }, 502);
+  }
+  try {
+    await disconnectOutlook(id);
+  } catch {
+    return c.json({ error: "Outlook-Termine konnten nicht gelöscht werden. Betrieb bleibt." }, 502);
   }
   await wipeStored(id, `${id}/logo`);
   await wipeStored(`mail-${id}`, `${id}/mail`);
@@ -969,8 +975,8 @@ async function tellGuest(reqUrl: string, tid: string, kind: "move" | "cancel", r
 }
 
 async function mirror(id: string, _tid: string) {
-  if (!googleConfigured()) return;
-  await syncBooking(id);
+  if (googleConfigured()) await syncBooking(id);
+  if (outlookConfigured()) await syncOutlookBooking(id);
 }
 
 async function absorbGoogle(reqUrl: string, tid: string) {
@@ -1038,6 +1044,74 @@ api.get("/app/google/callback", async (c) => {
 
 api.get("/app/google/pull", async (c) => {
   const changed = await absorbGoogle(c.req.url, tenantId(c));
+  return c.json({ changed });
+});
+
+async function absorbOutlook(reqUrl: string, tid: string) {
+  const hit = await pullOutlook(tid);
+  for (const id of hit.cancelled) {
+    const [row] = await db.select().from(bookings).where(and(eq(bookings.id, id), eq(bookings.tenantId, tid))).limit(1);
+    if (row) await tellGuest(reqUrl, tid, "cancel", row);
+  }
+  for (const move of hit.moved) {
+    const [row] = await db.select().from(bookings).where(and(eq(bookings.id, move.id), eq(bookings.tenantId, tid))).limit(1);
+    if (row) await tellGuest(reqUrl, tid, "move", row, { startsAt: move.startsAt, endsAt: move.endsAt });
+  }
+  return hit.changed;
+}
+
+api.get("/app/outlook", async (c) => {
+  return c.json(await outlookStatus(tenantId(c)));
+});
+
+api.get("/app/outlook/calendars", async (c) => {
+  try {
+    return c.json({ calendars: await outlookCalendars(tenantId(c)) });
+  } catch {
+    return c.json({ error: "Kalenderliste nicht geladen." }, 502);
+  }
+});
+
+api.post("/app/outlook/calendar", async (c) => {
+  const body = await readJson<{ calendarId?: string }>(c);
+  const calendarId = body?.calendarId?.trim() ?? "";
+  if (!calendarId || calendarId.length > 2000) return c.json({ error: "Kalender fehlt." }, 400);
+  const ok = await chooseOutlookCalendar(tenantId(c), calendarId).catch(() => false);
+  if (!ok) return c.json({ error: "Kalender nicht übernommen." }, 400);
+  return c.json(await outlookStatus(tenantId(c)));
+});
+
+api.delete("/app/outlook", async (c) => {
+  try {
+    await disconnectOutlook(tenantId(c));
+  } catch {
+    return c.json({ error: "Outlook-Termine konnten nicht gelöscht werden. Verbindung bleibt." }, 502);
+  }
+  return c.json(await outlookStatus(tenantId(c)));
+});
+
+api.get("/app/outlook/start", (c) => {
+  if (!outlookConfigured()) return c.json({ error: "Outlook ist auf dem Server nicht eingerichtet." }, 503);
+  const origin = siteOrigin(c.req.url);
+  if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 503);
+  return c.redirect(outlookAuthUrl(origin, tenantId(c)));
+});
+
+api.get("/app/outlook/callback", async (c) => {
+  const origin = siteOrigin(c.req.url);
+  const back = (q: string) => c.redirect(`${origin}/app/zeiten?outlook=${q}`);
+  if (!origin || !outlookConfigured()) return c.json({ error: "Outlook ist auf dem Server nicht eingerichtet." }, 503);
+  if (c.req.query("error")) return back("abgebrochen");
+  const code = c.req.query("code") ?? "";
+  const secret = process.env.OUTLOOK_CLIENT_SECRET?.trim() ?? "";
+  const tid = readState(c.req.query("state") ?? "", secret);
+  if (!code || tid !== tenantId(c)) return back("fehler");
+  const ok = await connectOutlook(tid, code, origin).catch(() => false);
+  return back(ok ? "verbunden" : "fehler");
+});
+
+api.get("/app/outlook/pull", async (c) => {
+  const changed = await absorbOutlook(c.req.url, tenantId(c));
   return c.json({ changed });
 });
 
@@ -1785,6 +1859,7 @@ api.post("/app/bookings/:id/erase", async (c) => {
   const r = await eraseGuest(tenantId(c), c.req.param("id"));
   if (!r.ok) return c.json({ error: r.error }, r.status as 404 | 409);
   await syncIds(r.ids);
+  await syncOutlookIds(r.ids);
   return c.json({ erased: r.erased });
 });
 
@@ -2106,11 +2181,11 @@ async function sealBookings(reqUrl: string, tenant: { id: string; name: string; 
       text: confirmSms({ tenantName: tenant.name, ...head, also: rest }),
     });
   }
-  if (googleConfigured()) {
+  if (googleConfigured() || outlookConfigured()) {
     try {
-      for (const made of updated) await syncBooking(made.id);
+      for (const made of updated) await mirror(made.id, tenant.id);
     } catch (e) {
-      console.error("google sync", e instanceof Error ? e.message : e);
+      console.error("calendar sync", e instanceof Error ? e.message : e);
     }
   }
   const row = ordered[0];
