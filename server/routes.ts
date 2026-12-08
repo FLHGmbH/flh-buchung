@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { and, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { DateTime } from "luxon";
 import { altchaOk, altchaReady, newChallenge } from "./altcha.ts";
@@ -10,6 +10,7 @@ import { db } from "./db.ts";
 import { cutoffs, eraseGuest, guestMatches, runRetention } from "./retention.ts";
 import { brandHex } from "./brand.ts";
 import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, limited, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
+import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type Created } from "./setup.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { blockedGuest, guestMail, guestPhone, phoneKey } from "./guest.ts";
 import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendWelcomeMail } from "./mail.ts";
@@ -24,6 +25,7 @@ import {
   serviceStaff,
   services,
   staff,
+  setupLinks,
   staffHours,
   tenants,
   timeOff,
@@ -393,6 +395,33 @@ api.use("/admin/*", async (c, next) => {
 });
 
 api.use("/app/*", async (c, next) => {
+  const token = c.req.header("x-setup-token");
+  if (token) {
+    c.header("X-Robots-Tag", "noindex");
+    c.header("Referrer-Policy", "no-referrer");
+    const hit = await setupHit(token);
+    if (!hit?.tenant || hit.state !== "open") return c.json({ error: "Link ungültig", state: hit?.state ?? "none" }, 410);
+    const path = c.req.path.replace(/^\/api(?=\/)/, "");
+    const gate = setupGate(c.req.method, path);
+    if (!gate.ok) return c.json({ error: "Im Einrichtungs-Chat nicht erlaubt." }, 403);
+    if (gate.guardDelete && !(await setupMayDelete(hit, gate.guardDelete))) {
+      return c.json({ error: "Im Einrichtungs-Chat nicht erlaubt." }, 403);
+    }
+    const admin = await oldestTenantAdmin(hit.tenant.id);
+    if (!admin) return c.json({ error: "Salon hat noch keinen Zugang." }, 409);
+    c.set("actor", {
+      id: admin.id,
+      email: admin.email,
+      name: admin.name,
+      role: "tenant_admin",
+      tenantId: hit.tenant.id,
+      tenantName: hit.tenant.name,
+      setup: { linkId: hit.link.id },
+    });
+    await next();
+    if (gate.track && c.res.ok) await rememberCreated(hit.link.id, gate.track, c.res);
+    return;
+  }
   const actor = await actorFrom(c);
   if (!actor || actor.role !== "tenant_admin" || !actor.tenantId) {
     return c.json({ error: "Nicht erlaubt." }, 403);
@@ -537,11 +566,13 @@ api.get("/admin/tenants/:id", async (c) => {
       const [u] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.id, m.userId)).limit(1);
       if (u) admins.push(u);
     }
+    const link = await latestSetupLink(id);
     return c.json({
       tenant,
       admins,
       bookUrl: `${origin}/b/${tenant.slug}`,
       iframe: embedSnippet(origin, tenant.slug),
+      setup: link ? setupStatus(link) : null,
     });
   } catch (e) {
     console.error(e);
@@ -624,6 +655,149 @@ api.patch("/admin/tenants/:id", async (c) => {
   if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
   return c.json({ tenant });
 });
+
+function chapterOf(progress: unknown): number | null {
+  const raw = typeof progress === "string" ? JSON.parse(progress) : progress;
+  if (!raw || typeof raw !== "object") return null;
+  const chapter = (raw as { chapter?: unknown }).chapter;
+  return typeof chapter === "number" ? chapter : null;
+}
+
+function asDate(v: Date | string | null): Date | null {
+  if (!v) return null;
+  return v instanceof Date ? v : new Date(v);
+}
+
+async function latestSetupLink(tenantId: string) {
+  const [row] = await db.select().from(setupLinks).where(eq(setupLinks.tenantId, tenantId)).orderBy(desc(setupLinks.createdAt)).limit(1);
+  return row ?? null;
+}
+
+async function activeSetupLink(tenantId: string) {
+  const [row] = await db
+    .select()
+    .from(setupLinks)
+    .where(and(eq(setupLinks.tenantId, tenantId), isNull(setupLinks.revokedAt)))
+    .orderBy(desc(setupLinks.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
+function setupStatus(row: NonNullable<Awaited<ReturnType<typeof latestSetupLink>>>) {
+  const expiresAt = asDate(row.expiresAt)!;
+  const finishedAt = asDate(row.finishedAt);
+  const revokedAt = asDate(row.revokedAt);
+  return {
+    state: setupState({ expiresAt, finishedAt, revokedAt }, new Date()),
+    chapter: chapterOf(row.progress),
+    expiresAt: expiresAt.toISOString(),
+    finishedAt: finishedAt ? finishedAt.toISOString() : null,
+  };
+}
+
+api.post("/admin/tenants/:id/setup-link", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ error: "Nicht gefunden." }, 404);
+  const [tenant] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, id)).limit(1);
+  if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
+  const origin = siteOrigin(c.req.url);
+  if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
+  await db
+    .update(setupLinks)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(setupLinks.tenantId, id), isNull(setupLinks.revokedAt), isNull(setupLinks.finishedAt)));
+  const token = newSetupToken();
+  const expiresAt = new Date(Date.now() + SETUP_DAYS * 86400000);
+  const actor = c.get("actor");
+  await db.insert(setupLinks).values({
+    tenantId: id,
+    tokenHash: hashToken(token),
+    createdBy: actor.id,
+    expiresAt,
+    progress: {},
+    created: { staff: [], services: [], categories: [] },
+  });
+  return c.json({ url: `${origin}/einrichtung/${token}`, expiresAt: expiresAt.toISOString() }, 201);
+});
+
+api.delete("/admin/tenants/:id/setup-link", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ error: "Nicht gefunden." }, 404);
+  const [tenant] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, id)).limit(1);
+  if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
+  await db
+    .update(setupLinks)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(setupLinks.tenantId, id), isNull(setupLinks.revokedAt), isNull(setupLinks.finishedAt)));
+  return c.json({ ok: true });
+});
+
+function createdOf(raw: unknown): Created {
+  const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+  const o = v && typeof v === "object" ? (v as Partial<Created>) : {};
+  const list = (x: unknown) => (Array.isArray(x) ? x.filter((id): id is string => typeof id === "string") : []);
+  return { staff: list(o.staff), services: list(o.services), categories: list(o.categories) };
+}
+
+async function oldestTenantAdmin(tenantId: string) {
+  const mems = await db
+    .select({ userId: memberships.userId })
+    .from(memberships)
+    .where(and(eq(memberships.tenantId, tenantId), eq(memberships.role, "tenant_admin")));
+  if (!mems.length) return null;
+  const rows = await db.select().from(users).where(inArray(users.id, mems.map((m) => m.userId)));
+  rows.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+  return rows[0] ?? null;
+}
+
+async function setupHit(token: string) {
+  const [link] = await db.select().from(setupLinks).where(eq(setupLinks.tokenHash, hashToken(token))).limit(1);
+  if (!link) return null;
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, link.tenantId)).limit(1);
+  const state = setupState(
+    { expiresAt: asDate(link.expiresAt)!, finishedAt: asDate(link.finishedAt), revokedAt: asDate(link.revokedAt) },
+    new Date(),
+  );
+  return { link, tenant: tenant ?? null, state };
+}
+
+async function setupMayDelete(hit: NonNullable<Awaited<ReturnType<typeof setupHit>>>, guard: { kind: keyof Created; id: string }) {
+  if (!hit.tenant) return false;
+  if (createdOf(hit.link.created)[guard.kind].includes(guard.id)) return true;
+  if (guard.kind !== "services") return false;
+  const [svc] = await db
+    .select({ name: services.name, categoryId: services.categoryId, durationMin: services.durationMin, priceCents: services.priceCents })
+    .from(services)
+    .where(and(eq(services.id, guard.id), eq(services.tenantId, hit.tenant.id)))
+    .limit(1);
+  return !!svc && isPlaceholder(svc);
+}
+
+async function rememberCreated(linkId: string, kind: keyof Created, res: Response) {
+  try {
+    const body = (await res.clone().json()) as { staff?: { id?: string }; service?: { id?: string }; category?: { id?: string } };
+    const id = kind === "staff" ? body.staff?.id : kind === "services" ? body.service?.id : body.category?.id;
+    if (!id) return;
+    await db.execute(sql`
+      UPDATE setup_links
+      SET created = jsonb_set(
+        created,
+        ARRAY[${kind}]::text[],
+        COALESCE(created -> ${kind}, '[]'::jsonb) || to_jsonb(${id}::text)
+      )
+      WHERE id = ${linkId}
+        AND NOT (COALESCE(created -> ${kind}, '[]'::jsonb) ? ${id})
+    `);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function progressBody(raw: unknown) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { created: _drop, ...rest } = raw as Record<string, unknown>;
+  return rest;
+}
 
 function tenantId(c: { get: (k: "actor") => Actor }) {
   return c.get("actor").tenantId as string;
@@ -1076,21 +1250,21 @@ api.patch("/app/services/:id", async (c) => {
   if ("categoryId" in body && !(await categoryInTenant(tid, body.categoryId))) {
     return c.json({ error: "Kategorie ungültig." }, 400);
   }
-  const [row] = await db
-    .update(services)
-    .set({
-      ...(typeof body.name === "string" ? { name: clip(body.name, LEN.name) } : {}),
-      ...(typeof body.durationMin === "number" ? { durationMin: body.durationMin } : {}),
-      ...(typeof body.bufferMin === "number" ? { bufferMin: body.bufferMin } : {}),
-      ...(typeof body.applyMin === "number" ? { applyMin: body.applyMin } : {}),
-      ...(typeof body.processMin === "number" ? { processMin: body.processMin } : {}),
-      ...(typeof body.active === "boolean" ? { active: body.active } : {}),
-      ...("categoryId" in body ? { categoryId: body.categoryId || null } : {}),
-      ...(quote && !("error" in quote) ? { priceCents: quote.priceCents, priceMaxCents: quote.priceMaxCents, priceFrom: quote.priceFrom } : {}),
-      ...(typeof body.info === "string" ? { info: body.info.trim() } : {}),
-    })
-    .where(and(eq(services.id, id), eq(services.tenantId, tid)))
-    .returning();
+  const patch = {
+    ...(typeof body.name === "string" ? { name: clip(body.name, LEN.name) } : {}),
+    ...(typeof body.durationMin === "number" ? { durationMin: body.durationMin } : {}),
+    ...(typeof body.bufferMin === "number" ? { bufferMin: body.bufferMin } : {}),
+    ...(typeof body.applyMin === "number" ? { applyMin: body.applyMin } : {}),
+    ...(typeof body.processMin === "number" ? { processMin: body.processMin } : {}),
+    ...(typeof body.active === "boolean" ? { active: body.active } : {}),
+    ...("categoryId" in body ? { categoryId: body.categoryId || null } : {}),
+    ...(quote && !("error" in quote) ? { priceCents: quote.priceCents, priceMaxCents: quote.priceMaxCents, priceFrom: quote.priceFrom } : {}),
+    ...(typeof body.info === "string" ? { info: body.info.trim() } : {}),
+  };
+  const where = and(eq(services.id, id), eq(services.tenantId, tid));
+  const [row] = Object.keys(patch).length
+    ? await db.update(services).set(patch).where(where).returning()
+    : await db.select().from(services).where(where).limit(1);
   if (!row) return c.json({ error: "Nicht gefunden." }, 404);
   if (body.staffIds) {
     await db.delete(serviceStaff).where(eq(serviceStaff.serviceId, id));
@@ -2237,6 +2411,72 @@ async function guestSlots(tenant: { id: string; timezone: string; minNoticeMin: 
     minNoticeMin: tenant.minNoticeMin,
   });
 }
+
+api.get("/public/setup/:token", async (c) => {
+  c.header("X-Robots-Tag", "noindex");
+  c.header("Referrer-Policy", "no-referrer");
+  if (limited(`setup:${clientIp(c.req)}`, 30, WINDOW_MS)) return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
+  const hit = await setupHit(c.req.param("token"));
+  if (!hit?.tenant || hit.state !== "open") return c.json({ error: "Link ungültig", state: hit?.state ?? "none" }, 410);
+  await db.update(setupLinks).set({ lastSeenAt: new Date() }).where(eq(setupLinks.id, hit.link.id));
+  const origin = siteOrigin(c.req.url);
+  if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
+  const admin = await oldestTenantAdmin(hit.tenant.id);
+  const hours = await db
+    .select({ weekday: openingHours.weekday, startHm: openingHours.startHm, endHm: openingHours.endHm })
+    .from(openingHours)
+    .where(eq(openingHours.tenantId, hit.tenant.id));
+  const t = hit.tenant;
+  const progress = typeof hit.link.progress === "string" ? JSON.parse(hit.link.progress) : (hit.link.progress ?? {});
+  return c.json({
+    tenant: {
+      name: t.name,
+      slug: t.slug,
+      logoUrl: t.logoUrl,
+      brand: t.brand,
+      address: t.address,
+      phone: t.phone,
+      contactEmail: t.contactEmail,
+      website: t.website,
+    },
+    adminName: admin?.name ?? "",
+    hours,
+    progress,
+    created: createdOf(hit.link.created),
+    bookUrl: `${origin}/b/${t.slug}`,
+  });
+});
+
+api.put("/public/setup/:token/progress", async (c) => {
+  c.header("X-Robots-Tag", "noindex");
+  c.header("Referrer-Policy", "no-referrer");
+  const hit = await setupHit(c.req.param("token"));
+  if (!hit?.tenant || hit.state !== "open") return c.json({ error: "Link ungültig", state: hit?.state ?? "none" }, 410);
+  const text = await c.req.text();
+  if (text.length > 64 * 1024) return c.json({ error: "Zu groß." }, 413);
+  let body: { progress?: unknown } | null = null;
+  try {
+    body = JSON.parse(text) as { progress?: unknown };
+  } catch {
+    body = null;
+  }
+  const progress = progressBody(body?.progress);
+  if (!progress) return c.json({ error: "Ungültige Anfrage." }, 400);
+  await db.update(setupLinks).set({ progress }).where(eq(setupLinks.id, hit.link.id));
+  return c.json({ ok: true });
+});
+
+api.post("/public/setup/:token/finish", async (c) => {
+  c.header("X-Robots-Tag", "noindex");
+  c.header("Referrer-Policy", "no-referrer");
+  if (limited(`setup:${clientIp(c.req)}`, 30, WINDOW_MS)) return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
+  const hit = await setupHit(c.req.param("token"));
+  if (!hit?.tenant || hit.state !== "open") return c.json({ error: "Link ungültig", state: hit?.state ?? "none" }, 410);
+  const origin = siteOrigin(c.req.url);
+  if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
+  await db.update(setupLinks).set({ finishedAt: new Date() }).where(eq(setupLinks.id, hit.link.id));
+  return c.json({ loginUrl: `${origin}/login`, bookUrl: `${origin}/b/${hit.tenant.slug}` });
+});
 
 api.get("/public/:slug/storno/:token/slots", async (c) => {
   const hit = await stornoHit(c.req.param("slug"), c.req.param("token"));

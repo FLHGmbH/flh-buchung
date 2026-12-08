@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useApi, type AdminFleet, type TenantRow, api } from "./api";
+import { useApi, type AdminFleet, type SetupStatus, type TenantRow, api } from "./api";
 import { Bars, vsLast } from "./Dashboard";
 import { Avatar, PageHead, Skel, euro } from "./ui";
 
@@ -9,7 +9,18 @@ type TenantDetail = {
   admins: { id: string; email: string; name: string }[];
   bookUrl: string;
   iframe: string;
+  setup: SetupStatus | null;
 };
+
+function setupLine(s: SetupStatus | null) {
+  if (!s) return "Noch kein Link";
+  const day = (iso: string) => new Date(iso).toLocaleDateString("de-DE");
+  if (s.state === "open" && s.chapter == null) return `Offen · noch nicht geöffnet · gültig bis ${day(s.expiresAt)}`;
+  if (s.state === "open") return `Offen · Kapitel ${Math.min(s.chapter ?? 4, 4)} von 4 · gültig bis ${day(s.expiresAt)}`;
+  if (s.state === "finished") return `Abgeschlossen am ${day(s.finishedAt || s.expiresAt)}`;
+  if (s.state === "expired") return "Abgelaufen";
+  return "Widerrufen";
+}
 
 export function AdminList() {
   const rows = useApi<{ tenants: TenantRow[] }>("/api/admin/tenants");
@@ -245,7 +256,10 @@ export function AdminDetail() {
   const { id } = useParams();
   const [data, setData] = useState<TenantDetail | null>(null);
   const [loadErr, setLoadErr] = useState("");
-  const [copied, setCopied] = useState<"iframe" | "url" | null>(null);
+  const [copied, setCopied] = useState<"iframe" | "url" | "setup" | null>(null);
+  const [setupUrl, setSetupUrl] = useState("");
+  const [setupErr, setSetupErr] = useState("");
+  const [setupBusy, setSetupBusy] = useState(false);
   const [frameOn, setFrameOn] = useState(false);
   const [pw, setPw] = useState({ userId: "", err: "", ok: false, pending: false });
   const [del, setDel] = useState({ confirm: "", err: "", pending: false });
@@ -257,6 +271,8 @@ export function AdminDetail() {
     setData(null);
     setLoadErr("");
     setFrameOn(false);
+    setSetupUrl("");
+    setSetupErr("");
     api.tenant(id).then(
       (d) => { if (on) setData(d); },
       (e) => { if (on) setLoadErr(e instanceof Error ? e.message : "Mandant nicht geladen."); },
@@ -278,7 +294,7 @@ export function AdminDetail() {
   const admins = data.admins ?? [];
   const adminId = pw.userId || admins[0]?.id || "";
   const kd = admins.find((a) => a.id === adminId) ?? admins[0];
-  function mark(kind: "iframe" | "url", text: string) {
+  function mark(kind: "iframe" | "url" | "setup", text: string) {
     navigator.clipboard.writeText(text).then(() => setCopied(kind));
   }
   return (
@@ -430,6 +446,76 @@ export function AdminDetail() {
               className={"preview-frame" + (frameOn ? "" : " is-wait")}
               onLoad={() => setFrameOn(true)}
             />
+          </div>
+        </div>
+      </article>
+      <article className="hours-card">
+        <div className="card-head">Einrichtungs-Chat</div>
+        <div className="card-body">
+          <p className="hint-line">{setupLine(data.setup ?? null)}</p>
+          {setupUrl ? (
+            <>
+              <div className="field">
+                <span>Link</span>
+                <div className="copy-row">
+                  <input readOnly aria-label="Einrichtungslink" value={setupUrl} />
+                  <button className="btn outline" type="button" onClick={() => mark("setup", setupUrl)}>
+                    {copied === "setup" ? "Kopiert" : "Kopieren"}
+                  </button>
+                </div>
+              </div>
+              <p className="hint-line">Nur jetzt sichtbar. Schick ihn direkt an den Salon.</p>
+            </>
+          ) : null}
+          {setupErr ? <p className="err" role="alert">{setupErr}</p> : null}
+          <div className="head-tools card-actions">
+            <button
+              className="btn"
+              type="button"
+              disabled={setupBusy}
+              onClick={() => {
+                if (data.setup?.state === "open" && !confirm("Der alte Link wird ungültig. Weiter?")) return;
+                setSetupBusy(true);
+                setSetupErr("");
+                api.adminSetupLink(data.tenant.id).then(
+                  (r) => {
+                    setSetupUrl(r.url);
+                    setData((d) => (d ? { ...d, setup: { state: "open", chapter: null, expiresAt: r.expiresAt, finishedAt: null } } : d));
+                    setSetupBusy(false);
+                  },
+                  (e) => {
+                    setSetupErr(e instanceof Error ? e.message : "Link nicht erzeugt.");
+                    setSetupBusy(false);
+                  },
+                );
+              }}
+            >
+              {data.setup ? "Neuen Link erzeugen" : "Link erzeugen"}
+            </button>
+            {data.setup?.state === "open" ? (
+              <button
+                className="btn outline"
+                type="button"
+                disabled={setupBusy}
+                onClick={() => {
+                  setSetupBusy(true);
+                  setSetupErr("");
+                  api.adminRevokeSetup(data.tenant.id).then(
+                    () => {
+                      setSetupUrl("");
+                      setData((d) => (d?.setup ? { ...d, setup: { ...d.setup, state: "revoked" } } : d));
+                      setSetupBusy(false);
+                    },
+                    (e) => {
+                      setSetupErr(e instanceof Error ? e.message : "Widerruf fehlgeschlagen.");
+                      setSetupBusy(false);
+                    },
+                  );
+                }}
+              >
+                Link widerrufen
+              </button>
+            ) : null}
           </div>
         </div>
       </article>

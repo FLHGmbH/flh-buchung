@@ -197,6 +197,7 @@ export type Actor = {
   role: "platform_admin" | "tenant_admin";
   tenantId: string | null;
   tenantName: string | null;
+  setup?: { linkId: string };
 };
 
 export async function actorFromEmail(email: string): Promise<Actor | null> {

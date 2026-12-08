@@ -99,6 +99,21 @@ export async function migrate() {
   `).catch(ignoreExists);
   await execSql(`ALTER TABLE google_links ADD COLUMN IF NOT EXISTS sync_token text NOT NULL DEFAULT ''`).catch(ignoreExists);
   await execSql(`
+    CREATE TABLE IF NOT EXISTS setup_links (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      token_hash text NOT NULL UNIQUE,
+      created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      expires_at timestamptz NOT NULL,
+      finished_at timestamptz,
+      revoked_at timestamptz,
+      progress jsonb NOT NULL DEFAULT '{}',
+      created jsonb NOT NULL DEFAULT '{"staff":[],"services":[],"categories":[]}',
+      last_seen_at timestamptz
+    )
+  `).catch(ignoreExists);
+  await execSql(`
     CREATE TABLE IF NOT EXISTS service_categories (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

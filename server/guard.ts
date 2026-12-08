@@ -58,7 +58,8 @@ export function priceQuote(cents: unknown, max: unknown, from: unknown) {
   const high = priceCents(max ?? null);
   if (high === false) return { error: "Preis ungültig." } as const;
   if (low == null) return { priceCents: null, priceMaxCents: null, priceFrom: false };
-  if (from === true) return { error: "„ab“ gibt es nicht." } as const;
+  if (from === true && high != null) return { error: "„ab“ und Spanne geht nicht zusammen." } as const;
+  if (from === true) return { priceCents: low, priceMaxCents: null, priceFrom: true };
   if (high != null && high <= low) return { error: "Der bis-Preis muss höher sein." } as const;
   return { priceCents: low, priceMaxCents: high, priceFrom: false };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { api, rememberedActor, type Actor } from "./api";
 import { AdminDashboard, AdminDetail, AdminList, AdminNew } from "./Admin";
@@ -9,6 +9,8 @@ import { BookingsPage, HoursPage, ServicesPage, StaffPage, TimeOffPage } from ".
 import { LegalPage, LoginPage, ResetPage } from "./Login";
 import { GuestPrivacyPage, PublicPrivacyPage } from "./privacy";
 import { Shell } from "./Shell";
+
+const SetupPage = lazy(() => import("./Setup"));
 
 export function App() {
   const loc = useLocation();
@@ -25,6 +27,14 @@ export function App() {
 
   if (loc.hash.includes("type=recovery") && loc.pathname !== "/reset") {
     return <Navigate to={{ pathname: "/reset", hash: loc.hash }} replace />;
+  }
+
+  if (loc.pathname.startsWith("/einrichtung/")) {
+    return (
+      <Routes>
+        <Route path="/einrichtung/:token" element={<Suspense fallback={null}><SetupPage /></Suspense>} />
+      </Routes>
+    );
   }
 
   const publicBook = loc.pathname.startsWith("/b/");

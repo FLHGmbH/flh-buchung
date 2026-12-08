@@ -40,6 +40,10 @@ app.use("*", async (c, next) => {
   }
   await next();
   applySecurity(c);
+  if (c.req.path.includes("/public/setup") || c.req.path.startsWith("/einrichtung") || c.req.header("x-setup-token")) {
+    c.header("X-Robots-Tag", "noindex");
+    c.header("Referrer-Policy", "no-referrer");
+  }
 });
 
 app.onError((err, c) => {

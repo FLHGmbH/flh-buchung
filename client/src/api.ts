@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { tickSaved } from "./motion";
 
-export type ApiErr = Error & { blocked?: boolean; phone?: string };
+export type ApiErr = Error & { blocked?: boolean; phone?: string; gone?: boolean; state?: string };
 
 export type StornoView = {
   salon: string;
@@ -213,6 +213,41 @@ async function mutate<T>(path: string, init: RequestInit, prefix = "/api/app"): 
   return r;
 }
 
+export type SetupInfo = {
+  tenant: { name: string; slug: string; logoUrl: string | null; brand: string; address: string; phone: string; contactEmail: string; website: string };
+  adminName: string;
+  hours: { weekday: number; startHm: string; endHm: string }[];
+  progress: Partial<SetupProgress>;
+  created: { staff: string[]; services: string[]; categories: string[] };
+  bookUrl: string;
+};
+
+export function setupApi(token: string) {
+  async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+    const res = await fetch(path, {
+      method,
+      credentials: "omit",
+      cache: "no-store",
+      body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+      headers: body instanceof FormData ? { "x-setup-token": token } : { "content-type": "application/json", "x-setup-token": token },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error((data as { error?: string }).error || res.statusText) as ApiErr;
+      if (res.status === 410) err.gone = true;
+      err.state = (data as { state?: string }).state;
+      throw err;
+    }
+    return data as T;
+  }
+  return {
+    info: () => call<SetupInfo>(`/api/public/setup/${encodeURIComponent(token)}`),
+    progress: (p: SetupProgress) => call<void>(`/api/public/setup/${encodeURIComponent(token)}/progress`, "PUT", { progress: p }),
+    finish: () => call<{ loginUrl: string; bookUrl: string }>(`/api/public/setup/${encodeURIComponent(token)}/finish`, "POST", {}),
+    app: <T,>(method: string, path: string, body?: unknown) => call<T>(`/api/app${path}`, method, body),
+  };
+}
+
 export const api = {
   me: () => inflight<{ actor: Actor | null }>("/api/me"),
   login: async (email: string, password: string) => {
@@ -240,7 +275,14 @@ export const api = {
     bump();
   },
   tenants: () => inflight<{ tenants: TenantRow[] }>("/api/admin/tenants"),
-  tenant: (id: string) => inflight<{ tenant: TenantRow; admins: { id: string; email: string; name: string }[]; bookUrl: string; iframe: string }>(`/api/admin/tenants/${id}`),
+  tenant: (id: string) =>
+    inflight<{ tenant: TenantRow; admins: { id: string; email: string; name: string }[]; bookUrl: string; iframe: string; setup: SetupStatus | null }>(
+      `/api/admin/tenants/${id}`,
+    ),
+  adminSetupLink: (id: string) =>
+    mutate<{ url: string; expiresAt: string }>(`/api/admin/tenants/${id}/setup-link`, { method: "POST", body: "{}" }, "/api/admin"),
+  adminRevokeSetup: (id: string) =>
+    mutate<{ ok: true }>(`/api/admin/tenants/${id}/setup-link`, { method: "DELETE" }, "/api/admin"),
   createTenant: (body: object) => mutate("/api/admin/tenants", { method: "POST", body: JSON.stringify(body) }, "/api/admin"),
   patchTenant: (id: string, body: object) =>
     mutate(`/api/admin/tenants/${id}`, { method: "PATCH", body: JSON.stringify(body) }, "/api/admin"),
@@ -366,6 +408,20 @@ export const api = {
     else if (to === "/admin/dashboard") warm("/api/admin/dashboard");
     else if (to === "/admin") warm("/api/admin/tenants");
   },
+};
+
+export type SetupProgress = {
+  chapter: 1 | 2 | 3 | 4 | 5;
+  node: string;
+  answers: Record<string, unknown>;
+  done: number[];
+};
+
+export type SetupStatus = {
+  state: "open" | "finished" | "expired" | "revoked";
+  chapter: number | null;
+  expiresAt: string;
+  finishedAt: string | null;
 };
 
 export type TenantRow = {

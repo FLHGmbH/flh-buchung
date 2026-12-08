@@ -127,6 +127,20 @@ CREATE TABLE IF NOT EXISTS bookings (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS setup_links (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  token_hash text NOT NULL UNIQUE,
+  created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  finished_at timestamptz,
+  revoked_at timestamptz,
+  progress jsonb NOT NULL DEFAULT '{}',
+  created jsonb NOT NULL DEFAULT '{"staff":[],"services":[],"categories":[]}',
+  last_seen_at timestamptz
+);
+
 CREATE TABLE IF NOT EXISTS google_links (
   tenant_id uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   refresh_token text NOT NULL,

@@ -1,7 +1,93 @@
-export type Tpl = { group: string; name: string; min: number; buffer: number; apply: number; process: number };
+export type Area = "Damen" | "Herren" | "Kinder" | "Farbe & Strähnen" | "Dauerwelle" | "Hochzeit & Anlass" | "Pflege & Bart";
+export const AREAS: Area[] = ["Damen", "Herren", "Kinder", "Farbe & Strähnen", "Dauerwelle", "Hochzeit & Anlass", "Pflege & Bart"];
+export type Tpl = { group: string; name: string; min: number; buffer: number; apply: number; process: number; area: Area[]; extra?: true };
+
+const EXTRA = new Set([
+  "Haarkur als Zusatzleistung",
+  "Intensivpflege als Zusatzleistung",
+  "Kopfhautbehandlung – klein",
+  "Kopfhautbehandlung – mittel",
+  "Kopfhautbehandlung – groß",
+  "Bart schneiden / trimmen",
+  "Bart trimmen plus Konturen rasieren",
+  "Augenbrauen zupfen / Fadentechnik",
+  "Augenbrauen färben",
+  "Wimpern färben",
+]);
+
+const AREA: Record<string, Area[]> = {
+  "Waschen, Schneiden & Föhnen – kurz": ["Damen"],
+  "Waschen, Schneiden & Föhnen – mittel": ["Damen"],
+  "Waschen, Schneiden & Föhnen – lang": ["Damen"],
+  "Waschen & Schneiden ohne Föhnen – kurz": ["Damen"],
+  "Waschen & Schneiden ohne Föhnen – mittel": ["Damen"],
+  "Waschen & Schneiden ohne Föhnen – lang": ["Damen"],
+  "Trockenhaarschnitt": ["Damen", "Herren"],
+  "Klassischer Herrenhaarschnitt mit Waschen und Styling": ["Herren"],
+  "Aufwendiger Schnitt, z. B. Fade / Mullet, mit Waschen und Finish": ["Herren"],
+  "Maschinenhaarschnitt – eine Länge": ["Herren"],
+  "Pony schneiden": ["Damen"],
+  "Kinderhaarschnitt – einfacher Schnitt": ["Kinder"],
+  "Kinderhaarschnitt mit Waschen & Föhnen": ["Kinder"],
+  "Waschen & Föhnen – kurz": ["Damen"],
+  "Waschen & Föhnen – mittel": ["Damen"],
+  "Waschen & Föhnen – lang": ["Damen"],
+  "Waschen & Legen – kurz": ["Damen"],
+  "Waschen & Legen – mittel / lang": ["Damen"],
+  "Föhnen plus Glätten / Lockeneisen": ["Damen"],
+  "Hochsteckfrisur – mittellang": ["Hochzeit & Anlass"],
+  "Hochsteckfrisur – lang": ["Hochzeit & Anlass"],
+  "Brautfrisur – mittellang, ohne Make-up": ["Hochzeit & Anlass"],
+  "Brautfrisur – lang, ohne Make-up": ["Hochzeit & Anlass"],
+  "Ansatzfarbe, separat": ["Farbe & Strähnen"],
+  "Ansatzfarbe mit Waschen, Schnitt & Föhnen – kurz": ["Farbe & Strähnen"],
+  "Ansatzfarbe mit Waschen, Schnitt & Föhnen – mittel": ["Farbe & Strähnen"],
+  "Ansatzfarbe mit Waschen, Schnitt & Föhnen – lang": ["Farbe & Strähnen"],
+  "Komplettfarbe, separat – kurz / mittel": ["Farbe & Strähnen"],
+  "Komplettfarbe, separat – lang": ["Farbe & Strähnen"],
+  "Farbe mit Glossing, Kur, Schnitt & Styling": ["Farbe & Strähnen"],
+  "Tönung, separat": ["Farbe & Strähnen"],
+  "Glossing / Abmattierung, separat": ["Farbe & Strähnen"],
+  "Ansatzblondierung bis 2 cm, separat": ["Farbe & Strähnen"],
+  "Foliensträhnen – Oberkopf, separat": ["Farbe & Strähnen"],
+  "Foliensträhnen – halber Kopf, separat": ["Farbe & Strähnen"],
+  "Foliensträhnen – ganzer Kopf, separat": ["Farbe & Strähnen"],
+  "Strähnen / Babylights – halber Kopf mit Kur, Schnitt & Styling": ["Farbe & Strähnen"],
+  "Balayage mit Glossing & Föhnen": ["Farbe & Strähnen"],
+  "Balayage mit Glossing, Schnitt & Föhnen": ["Farbe & Strähnen"],
+  "Dauerwelle – kurz, separat": ["Dauerwelle"],
+  "Dauerwelle – mittel, separat": ["Dauerwelle"],
+  "Dauerwelle – lang, separat": ["Dauerwelle"],
+  "Dauerwelle mit Föhnen & Intensivkur – kurz": ["Dauerwelle"],
+  "Dauerwelle mit Föhnen & Intensivkur – mittel": ["Dauerwelle"],
+  "Dauerwelle mit Föhnen & Intensivkur – lang": ["Dauerwelle"],
+  "Dauerwelle mit Schnitt & Föhnen / Legen – kurz": ["Dauerwelle"],
+  "Dauerwelle mit Schnitt & Föhnen / Legen – mittel": ["Dauerwelle"],
+  "Dauerwelle mit Schnitt & Föhnen / Legen – lang": ["Dauerwelle"],
+  "Volumenwelle mit Föhnen & Intensivkur – kurz / mittel": ["Dauerwelle"],
+  "Keratinbehandlung / Proteinbehandlung": ["Dauerwelle"],
+  "Haarkur als Zusatzleistung": ["Pflege & Bart"],
+  "Intensivpflege als Zusatzleistung": ["Pflege & Bart"],
+  "Kopfhautbehandlung – klein": ["Pflege & Bart"],
+  "Kopfhautbehandlung – mittel": ["Pflege & Bart"],
+  "Kopfhautbehandlung – groß": ["Pflege & Bart"],
+  "Bart schneiden / trimmen": ["Herren", "Pflege & Bart"],
+  "Bart trimmen plus Konturen rasieren": ["Herren", "Pflege & Bart"],
+  "Haarschnitt mit Waschen, Bart & Styling": ["Herren"],
+  "Augenbrauen zupfen / Fadentechnik": ["Damen", "Pflege & Bart"],
+  "Augenbrauen färben": ["Damen", "Pflege & Bart"],
+  "Wimpern färben": ["Damen", "Pflege & Bart"],
+  "Tages-Make-up": ["Hochzeit & Anlass"],
+  "Abend-Make-up": ["Hochzeit & Anlass"],
+  "Beratung für Extensions": ["Damen"],
+};
 
 function rows(group: string, items: [string, number, number, number?, number?][]): Tpl[] {
-  return items.map(([name, min, buffer, apply, process]) => ({ group, name, min, buffer, apply: apply ?? 0, process: process ?? 0 }));
+  return items.map(([name, min, buffer, apply, process]) => {
+    const area = AREA[name];
+    if (!area?.length) throw new Error(`Bereich fehlt: ${name}`);
+    return { group, name, min, buffer, apply: apply ?? 0, process: process ?? 0, area, ...(EXTRA.has(name) ? { extra: true as const } : {}) };
+  });
 }
 
 // Dauer aus veröffentlichten Buchungszeiten, Stand 02.10.2026. Puffer ist eine Schätzung, 5–15 Minuten.
