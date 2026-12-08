@@ -17,6 +17,49 @@ function wait(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function rand(min: number, max: number) {
+  return min + Math.random() * (max - min);
+}
+
+/** So lange bräuchte ein Mensch, um den Text zu tippen: 28–45 ms je Zeichen plus Anlauf, gedeckelt. */
+function typeMs(text: string) {
+  return Math.min(rand(600, 950) + text.length * rand(28, 45), 3200);
+}
+
+/** Große Eingaben öffnen sich als eigenes Fenster statt im Chat. */
+const SHEET: Record<string, { title: string; open: string }> = {
+  contact: { title: "Kontaktdaten", open: "Kontaktdaten eintragen" },
+  hours: { title: "Öffnungszeiten", open: "Uhrzeiten eintragen" },
+  staffHours: { title: "Arbeitszeiten", open: "Arbeitszeiten eintragen" },
+  services: { title: "Leistungen", open: "Leistungen auswählen" },
+  prices: { title: "Preise & Dauer", open: "Preise eintragen" },
+  who: { title: "Wer macht was?", open: "Zuordnen" },
+  cross: { title: "Zusammen buchbar", open: "Auswählen" },
+};
+
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>(".setup-sheet-body input, .setup-sheet-body select, .setup-sheet-body button")?.focus({ preventScroll: true });
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  return (
+    <div className="setup-sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="setup-sheet" role="dialog" aria-modal="true" aria-labelledby="setup-sheet-title" ref={box}>
+        <header>
+          <h2 id="setup-sheet-title">{title}</h2>
+          <button className="setup-sheet-x" type="button" aria-label="Schließen" onClick={onClose}>
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          </button>
+        </header>
+        <div className="setup-sheet-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 const EDIT_LABEL: Record<string, string> = {
   contact: "Kontaktdaten",
   hours: "Öffnungszeiten",
@@ -204,6 +247,7 @@ function HoursCard({ answers, onCommit }: { answers: Record<string, unknown>; on
         <div className="setup-dayrow" key={d}>
           <span>{DAYS.find((x) => x.v === d)?.short}</span>
           <input aria-label={`${DAYS.find((x) => x.v === d)?.long} von`} type="time" value={per[d]?.start ?? "09:00"} onChange={(e) => setPer((cur) => ({ ...cur, [d]: { start: e.target.value, end: cur[d]?.end ?? "18:00" } }))} />
+          <span className="setup-dash">–</span>
           <input aria-label={`${DAYS.find((x) => x.v === d)?.long} bis`} type="time" value={per[d]?.end ?? "18:00"} onChange={(e) => setPer((cur) => ({ ...cur, [d]: { start: cur[d]?.start ?? "09:00", end: e.target.value } }))} />
         </div>
       )) : (
@@ -463,6 +507,8 @@ export default function SetupPage() {
   const [urls, setUrls] = useState<{ loginUrl: string; bookUrl: string } | null>(null);
   const [color, setColor] = useState("#006478");
   const [cheer, setCheer] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const log = useRef<HTMLDivElement>(null);
   const hop = useRef<HTMLDivElement>(null);
   const answers = useRef<Record<string, unknown>>({});
   const busy = useRef(false);
@@ -474,6 +520,8 @@ export default function SetupPage() {
   bag.current = { info, boot };
 
   useEffect(() => {
+    // Nur der Chatverlauf scrollt, nie die ganze Seite.
+    document.documentElement.classList.add("setup-lock");
     meta("robots", "noindex");
     meta("referrer", "no-referrer");
     let on = true;
@@ -492,7 +540,10 @@ export default function SetupPage() {
       .catch((e: ApiErr) => {
         if (on) setGone(e.gone ? e.state || "gone" : "error");
       });
-    return () => { on = false; };
+    return () => {
+      on = false;
+      document.documentElement.classList.remove("setup-lock");
+    };
   }, [token]);
 
   useEffect(() => {
@@ -522,11 +573,26 @@ export default function SetupPage() {
       setAvatar("thinking");
       const lines = node.say(ctx());
       const still = reduced();
+      // Wie ein Mensch: erst lesen, dann tippen (Dauer nach Textlänge), bei langen Texten mal kurz absetzen.
+      if (!still && step.n > 1) await wait(rand(350, 900));
       for (let i = 0; i < lines.length; i++) {
+        if (stop) return;
+        if (!still && i > 0) await wait(rand(250, 650));
+        if (stop) return;
         setTyping(true);
-        // Erste Zeile 400–700 ms, Folgezeilen je nach Länge der vorigen (wirkt wie echtes Tippen).
-        const pause = i === 0 ? 400 + Math.floor(Math.random() * 301) : 300 + Math.min(lines[i - 1].length * 5, 600);
-        await wait(still ? 0 : pause);
+        const total = still ? 0 : typeMs(lines[i]);
+        if (!still && lines[i].length > 60 && Math.random() < 0.35) {
+          const part = total * rand(0.35, 0.6);
+          await wait(part);
+          if (stop) return;
+          setTyping(false);
+          await wait(rand(350, 800));
+          if (stop) return;
+          setTyping(true);
+          await wait(total - part);
+        } else {
+          await wait(total);
+        }
         if (stop) return;
         setTyping(false);
         const text = lines[i];
@@ -539,13 +605,22 @@ export default function SetupPage() {
   }, [step]);
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end", behavior: reduced() ? "auto" : "smooth" });
+    const el = log.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: reduced() ? "auto" : "smooth" });
   }, [bubbles, typing]);
 
   useEffect(() => {
     if (avatar !== "waiting" || working) return;
-    dock.current?.querySelector<HTMLElement>("button, input, textarea, select")?.focus();
+    dock.current?.querySelector<HTMLElement>("button, input, textarea, select")?.focus({ preventScroll: true });
   }, [avatar, working, step, shown]);
+
+  const card = shown && NODES[shown]?.ask?.kind === "card" ? (NODES[shown].ask as { card: string }).card : "";
+  const big = SHEET[card];
+  useEffect(() => {
+    if (!big || avatar !== "waiting" || working) return;
+    const t = setTimeout(() => setSheet(true), reduced() ? 0 : 450);
+    return () => clearTimeout(t);
+  }, [big, avatar, working, shown]);
 
   function bounce() {
     const el = hop.current;
@@ -561,6 +636,7 @@ export default function SetupPage() {
   async function commit(value: unknown) {
     if (!node || !info || !boot || busy.current) return;
     busy.current = true;
+    setSheet(false);
     last.current = value;
     const ctx: Ctx = {
       info,
@@ -679,7 +755,7 @@ export default function SetupPage() {
             ))}
           </ol>
         </header>
-        <div className="setup-log" role="log" aria-live="polite">
+        <div className="setup-log" role="log" aria-live="polite" ref={log}>
           {resume && !step ? (
             <div className="setup-resume">
               <Suspense fallback={null}><Bot state="waiting" color={brand} size={72} follow /></Suspense>
@@ -729,6 +805,15 @@ export default function SetupPage() {
               <a className="setup-btn" href={urls.bookUrl} target="_blank" rel="noreferrer">So sehen deine Kunden das ↗</a>
               <a className="setup-btn is-go" href={urls.loginUrl}>Zum Login</a>
             </div>
+          ) : node && avatar === "waiting" && !working && big ? (
+            <div className="setup-ask" key={shown ?? ""}>
+              <div className="setup-replies">
+                <button className="setup-reply is-first" type="button" onClick={() => setSheet(true)}>
+                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+                  {big.open}
+                </button>
+              </div>
+            </div>
           ) : node && avatar === "waiting" && !working ? (
             <div className="setup-ask" key={shown ?? ""}>
               <Ask node={node} info={info} boot={boot} answers={answers.current} onCommit={commit} onJump={(id) => {
@@ -740,6 +825,11 @@ export default function SetupPage() {
             </div>
           ) : null}
         </div>
+        {sheet && big && node && avatar === "waiting" && !working ? (
+          <Sheet title={big.title} onClose={() => setSheet(false)}>
+            <Ask node={node} info={info} boot={boot} answers={answers.current} onCommit={commit} onJump={() => {}} />
+          </Sheet>
+        ) : null}
       </main>
     </div>
   );
