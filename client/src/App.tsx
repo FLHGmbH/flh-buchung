@@ -1,16 +1,29 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { api, rememberedActor, type Actor } from "./api";
-import { AdminDashboard, AdminDetail, AdminList, AdminNew } from "./Admin";
 import { BookPage, CancelPage } from "./Book";
-import { CalendarPage } from "./Calendar";
-import { DashboardPage } from "./Dashboard";
-import { BookingsPage, HoursPage, ServicesPage, StaffPage, TimeOffPage } from "./Manage";
 import { LegalPage, LoginPage, ResetPage } from "./Login";
 import { GuestPrivacyPage, PublicPrivacyPage } from "./privacy";
-import { Shell } from "./Shell";
 
+// Verwaltung und Admin werden erst nach dem Login geladen: Gäste auf /b/ laden nur die Buchungsseite.
+function named<M, K extends keyof M>(load: () => Promise<M>, key: K) {
+  return lazy(() => load().then((m) => ({ default: m[key] as ComponentType<any> })));
+}
+const manage = () => import("./Manage");
+const admin = () => import("./Admin");
 const SetupPage = lazy(() => import("./Setup"));
+const Shell = named(() => import("./Shell"), "Shell");
+const CalendarPage = named(() => import("./Calendar"), "CalendarPage");
+const DashboardPage = named(() => import("./Dashboard"), "DashboardPage");
+const BookingsPage = named(manage, "BookingsPage");
+const HoursPage = named(manage, "HoursPage");
+const ServicesPage = named(manage, "ServicesPage");
+const StaffPage = named(manage, "StaffPage");
+const TimeOffPage = named(manage, "TimeOffPage");
+const AdminDashboard = named(admin, "AdminDashboard");
+const AdminDetail = named(admin, "AdminDetail");
+const AdminList = named(admin, "AdminList");
+const AdminNew = named(admin, "AdminNew");
 
 export function App() {
   const loc = useLocation();
@@ -52,6 +65,7 @@ export function App() {
   const flh = actor?.role === "platform_admin";
 
   return (
+    <Suspense fallback={null}>
     <Routes>
       <Route path="/reset" element={<ResetPage />} />
       <Route path="/datenschutz" element={<PublicPrivacyPage />} />
@@ -87,6 +101,7 @@ export function App() {
       </Route>
       <Route path="*" element={!known ? null : <Home actor={actor} />} />
     </Routes>
+    </Suspense>
   );
 }
 

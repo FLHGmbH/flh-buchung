@@ -27,7 +27,7 @@ const moved = readOutlookEvent({
   end: { dateTime: "2026-10-20T08:45:00.0000000", timeZone: "UTC" },
 });
 assert(moved && !moved.gone && moved.guestName === "Ada" && moved.serviceName === "Schnitt" && moved.staffName === "Anna", "moved");
-assert(moved && moved.start.toISOString() === "2026-10-20T08:00:00.000Z", "utc");
+assert(moved && moved.start?.toISOString() === "2026-10-20T08:00:00.000Z", "utc");
 assert(readOutlookEvent({ id: "e2", isCancelled: true })?.gone === true, "gone");
 assert(readOutlookEvent({ id: "e3", "@removed": { reason: "deleted" } })?.gone === true, "removed");
 assert(readOutlookEvent({ id: "e4", isAllDay: true, start: { dateTime: "2026-10-20T00:00:00.0000000", timeZone: "UTC" }, end: { dateTime: "2026-10-21T00:00:00.0000000", timeZone: "UTC" } }) === null, "all day");

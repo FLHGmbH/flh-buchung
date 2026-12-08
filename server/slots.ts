@@ -121,13 +121,32 @@ export function freeSlots(opts: {
 }): Slot[] {
   if (!Number.isFinite(opts.durationMin) || opts.durationMin <= 0) return [];
   const zone = opts.zone;
-  const duration = { minutes: opts.durationMin };
-  const earliest = DateTime.fromJSDate(opts.now, { zone }).plus({ minutes: opts.minNoticeMin });
+  // Innerhalb eines Tages wird in Epoch-Millisekunden gerechnet: luxon addiert
+  // Minuten ohnehin als feste Dauer, das Ergebnis ist also identisch, nur ohne
+  // teure DateTime-Objekte pro Slot. luxon bleibt fuer Tage und Uhrzeiten (Zeitzone/DST).
+  const stepMs = opts.durationMin * 60_000;
+  const applyMs = (opts.applyMin ?? 0) * 60_000;
+  const processMs = (opts.processMin ?? 0) * 60_000;
+  const bufferMs = Math.max(0, opts.bufferMin ?? 0) * 60_000;
+  const split = (opts.applyMin ?? 0) > 0 && (opts.processMin ?? 0) > 0;
+  const earliestMs = DateTime.fromJSDate(opts.now, { zone }).plus({ minutes: opts.minNoticeMin }).valueOf();
   const from = DateTime.fromJSDate(opts.from, { zone });
   const to = DateTime.fromJSDate(opts.to, { zone });
+  const fromMs = from.valueOf();
+  const toMs = to.valueOf();
   const startDay = from.startOf("day");
   const endDay = to.startOf("day");
   const out: Slot[] = [];
+
+  const busyByStaff = new Map<string, { s: number; e: number }[]>();
+  for (const staffId of opts.staffIds) busyByStaff.set(staffId, []);
+  for (const b of opts.busy ?? []) {
+    busyByStaff.get(b.staffId)?.push({ s: b.start.getTime(), e: b.end.getTime() });
+  }
+  const hits = (list: { s: number; e: number }[], s: number, e: number) => {
+    for (const b of list) if (s < b.e && b.s < e) return true;
+    return false;
+  };
 
   for (let day = startDay; day <= endDay; day = day.plus({ days: 1 })) {
     const shop = opts.hours.filter((h) => h.weekday === day.weekday);
@@ -140,23 +159,20 @@ export function freeSlots(opts: {
             return hit ? [hit] : [];
           }))
         : shop;
-      const occupied = (opts.busy ?? [])
-        .filter((b) => b.staffId === staffId)
-        .map((b) => ({
-          start: DateTime.fromJSDate(b.start, { zone }),
-          end: DateTime.fromJSDate(b.end, { zone }),
-        }));
+      const occupied = busyByStaff.get(staffId) ?? [];
       for (const w of windows) {
-        let t = atHm(day, w.startHm);
-        const close = atHm(day, w.endHm);
-        while (t.plus(duration) <= close) {
-          const slotEnd = t.plus(duration);
-          if (t >= earliest && t >= from && slotEnd <= to) {
-            const own = busySpans(t.toJSDate(), slotEnd.toJSDate(), opts.applyMin ?? 0, opts.processMin ?? 0, opts.bufferMin ?? 0);
-            const hit = spansHit(own, occupied.map((b) => ({ start: b.start.toJSDate(), end: b.end.toJSDate() })));
-            if (!hit) out.push({ start: t.toJSDate(), end: slotEnd.toJSDate(), staffId });
+        let t = atHm(day, w.startHm).valueOf();
+        const close = atHm(day, w.endHm).valueOf();
+        while (t + stepMs <= close) {
+          const slotEnd = t + stepMs;
+          if (t >= earliestMs && t >= fromMs && slotEnd <= toMs) {
+            const until = slotEnd + bufferMs;
+            const hit = split
+              ? hits(occupied, t, t + applyMs) || hits(occupied, t + applyMs + processMs, until)
+              : hits(occupied, t, until);
+            if (!hit) out.push({ start: new Date(t), end: new Date(slotEnd), staffId });
           }
-          t = t.plus(duration);
+          t += stepMs;
         }
       }
     }

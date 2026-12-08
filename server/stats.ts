@@ -4,7 +4,7 @@ const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", 
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 export type DashBooking = {
-  serviceId: string;
+  serviceId: string | null;
   startsAt: Date;
   guestName: string;
   guestEmail: string;
@@ -29,7 +29,7 @@ export function buildDashboard(
   const priced = (rows: DashBooking[], started: boolean) =>
     rows.reduce((sum, b) => {
       if (b.status !== "confirmed" || (when(b) <= now) !== started) return sum;
-      return sum + (price.get(b.serviceId) ?? 0);
+      return sum + (price.get(b.serviceId ?? "") ?? 0);
     }, 0);
 
   const prev = now.minus({ months: 1 });
@@ -52,7 +52,7 @@ export function buildDashboard(
   }
 
   const byService = new Map<string, number>();
-  for (const b of live) byService.set(b.serviceId, (byService.get(b.serviceId) ?? 0) + 1);
+  for (const b of live) byService.set(b.serviceId ?? "", (byService.get(b.serviceId ?? "") ?? 0) + 1);
   const ranked = [...byService.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const top = ranked.slice(0, 5).map(([id, count]) => ({ name: name.get(id) ?? "Leistung", count }));
   const rest = ranked.slice(5).reduce((n, [, count]) => n + count, 0);
@@ -110,7 +110,7 @@ export type FleetTenant = {
 
 export type FleetBooking = {
   tenantId: string;
-  serviceId: string;
+  serviceId: string | null;
   startsAt: Date;
   status: string;
 };
@@ -143,7 +143,7 @@ export function buildFleet(
       if (sameMonth(d, now)) slot.month++;
     }
     if (d.year === now.year && d.month >= 1 && d.month <= 12) monthCounts[d.month - 1]++;
-    const cents = b.status === "confirmed" ? (priceCents.get(b.serviceId) ?? 0) : 0;
+    const cents = b.status === "confirmed" ? (priceCents.get(b.serviceId ?? "") ?? 0) : 0;
     if (sameMonth(d, now)) {
       appointments++;
       revenueCents += cents;

@@ -1,12 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
-import "altcha";
-import "altcha/i18n/de";
 import { api, type ApiErr, type Pub, type StornoView } from "./api";
 import { guestVars } from "../../server/brand.ts";
 import { guestMail, guestPhone } from "../../server/guest.ts";
 import { Fold, gsap, reduced, StepPane, useGSAP } from "./motion";
 import { euro, Modal, priceLabel, serviceLine } from "./ui";
+
+// Spam-Schutz erst nach dem ersten Bild laden: <altcha-widget> wird aktiv, sobald das Skript da ist.
+let altchaLoad: Promise<unknown> | null = null;
+function loadAltcha() {
+  altchaLoad ??= import("altcha").then(() => import("altcha/i18n/de")).catch((e) => {
+    altchaLoad = null;
+    throw e;
+  });
+  return altchaLoad;
+}
 
 function berlinDay(iso: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
@@ -104,8 +112,14 @@ export function BookPage() {
   const phoneOk = guest.guestPhone.trim() !== "" && guestPhone(guest.guestPhone);
 
   useEffect(() => {
+    const idle = window.setTimeout(() => void loadAltcha().catch(() => {}), 1500);
+    return () => window.clearTimeout(idle);
+  }, []);
+
+  useEffect(() => {
     const parent = host.current;
     if (step !== 5 || !parent) return;
+    void loadAltcha().catch(() => {});
     setProof("");
     setChecking(true);
     const el = document.createElement("altcha-widget") as HTMLElement & { reset?: () => void; verify?: () => void };
@@ -213,7 +227,7 @@ export function BookPage() {
     if (!keepStaff) setStaffId("");
     setSlot(null);
   }
-  function svcRow(s: (typeof pub.services)[number], keepStaff = false) {
+  function svcRow(s: NonNullable<typeof pub>["services"][number], keepStaff = false) {
     const on = ids.includes(s.id);
     return (
     <div key={s.id} className="svc-row">
@@ -359,11 +373,11 @@ export function BookPage() {
                       </svg>
                     </button>
                     <Fold open={on}>
-                      {b.rows.map(svcRow)}
+                      {b.rows.map((s) => svcRow(s))}
                     </Fold>
                   </div>
                 );
-              }) : pub.services.map(svcRow)}
+              }) : pub.services.map((s) => svcRow(s))}
             </div>
             {cart({
               go: () => {

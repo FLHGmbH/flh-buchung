@@ -46,7 +46,7 @@ assert(clientIp({ get: (n) => (n === "x-real-ip" ? "198.51.100.9" : undefined) }
 assert(hoursWithin([{ weekday: 1 }, { weekday: 1 }]) && !hoursWithin([{ weekday: 1 }, { weekday: 1 }, { weekday: 1 }]), "two shifts a day");
 assert(withinBytes(0, LOGO_MAX) === LOGO_MAX && withinBytes(LOGO_MAX, 1) === null, "body cap");
 const supa = dbSsl("postgres://user:pass@db.supabase.co:6543/postgres", {});
-assert(!!supa && typeof supa === "object" && supa.rejectUnauthorized === true && "ca" in supa && supa.ca.includes("BEGIN CERTIFICATE"), "supabase ca pinned");
+assert(!!supa && typeof supa === "object" && supa.rejectUnauthorized === true && "ca" in supa && !!supa.ca?.includes("BEGIN CERTIFICATE"), "supabase ca pinned");
 const other = dbSsl("postgres://user:pass@db.example:5432/postgres", {});
 assert(!!other && typeof other === "object" && other.rejectUnauthorized === true && !("ca" in other), "other host verifies");
 assert(dbSsl("postgres://user:pass@db.supabase.co/db?sslmode=disable", {}) === false, "sslmode disable");

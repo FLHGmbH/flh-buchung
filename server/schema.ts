@@ -178,3 +178,11 @@ export const setupLinks = pgTable("setup_links", {
   created: jsonb("created").$type<{ staff: string[]; services: string[]; categories: string[] }>().notNull().default({ staff: [], services: [], categories: [] }),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
 });
+
+// Versuchszähler für Login, Buchung, PIN … (Schlüssel gehasht). In der DB, damit das Limit
+// auch über mehrere Serverless-Instanzen hinweg gilt.
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  n: integer("n").notNull(),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+});

@@ -2,7 +2,9 @@ process.env.ALTCHA_HMAC_KEY = "check-altcha-hmac-key";
 process.env.NODE_ENV = "production";
 delete process.env.VERCEL;
 
-function assert(cond: unknown, msg: string) {
+export {};
+
+function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
 }
 

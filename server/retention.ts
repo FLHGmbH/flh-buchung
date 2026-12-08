@@ -4,6 +4,7 @@ import { syncIds } from "./google.ts";
 import { syncOutlookIds } from "./outlook.ts";
 import { normalizeCancel } from "./guard.ts";
 import { phoneKey } from "./guest.ts";
+import { pruneLimits } from "./limit.ts";
 import { bookings, sessions, timeOff } from "./schema.ts";
 
 import { ABSENT, cutoffs, ERASED, KEEP, SICK } from "./retention-rules.ts";
@@ -67,6 +68,7 @@ export async function runRetention(now = new Date()) {
     .returning({ id: timeOff.id });
   const away = await db.delete(timeOff).where(lt(timeOff.endsAt, cut.timeOff)).returning({ id: timeOff.id });
   const sess = await db.delete(sessions).where(lt(sessions.expiresAt, now)).returning({ token: sessions.token });
+  await pruneLimits(now);
   return { bookings: old.length, sick: sick.length, timeOff: away.length, sessions: sess.length, hashed, google, outlook };
 }
 

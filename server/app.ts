@@ -46,9 +46,20 @@ app.use("*", async (c, next) => {
   }
 });
 
+// Ungültige Eingaben, die erst Postgres bemerkt (z. B. eine leere oder kaputte UUID), sind kein Serverausfall.
+const BAD_INPUT = new Set(["22P02", "22007", "22008", "22003"]);
+function pgCode(err: unknown): string {
+  for (let e: unknown = err, i = 0; e && typeof e === "object" && i < 4; e = (e as { cause?: unknown }).cause, i++) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return "";
+}
+
 app.onError((err, c) => {
-  console.error(err);
   applySecurity(c);
+  if (BAD_INPUT.has(pgCode(err))) return c.json({ error: "Ungültige Anfrage." }, 400);
+  console.error(err);
   return c.json({ error: "Datenbank nicht erreichbar." }, 503);
 });
 

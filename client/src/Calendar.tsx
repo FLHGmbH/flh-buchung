@@ -363,6 +363,7 @@ export function CalendarPage() {
   }
 
   if (!boot) return <Skel kind="cal" />;
+  const ready = boot; // Funktionsdeklarationen unten sehen die Null-Prüfung sonst nicht.
 
   const emptyStaff = boot.staff.length === 0;
   const monthKey = anchor.slice(0, 7);
@@ -389,14 +390,14 @@ export function CalendarPage() {
 
   function blocked(b: Booking, day: string) {
     const dur = Math.max(15, Math.round((new Date(b.endsAt).getTime() - new Date(b.startsAt).getTime()) / 60000));
-    const buf = boot.services.find((s) => s.id === b.serviceId)?.bufferMin ?? 0;
-    const open = b.staffId ? openWindows(day, boot.hours, boot.staffHours ?? [], b.staffId) : [];
+    const buf = ready.services.find((s) => s.id === b.serviceId)?.bufferMin ?? 0;
+    const open = b.staffId ? openWindows(day, ready.hours, ready.staffHours ?? [], b.staffId) : [];
     const busy: Span[] = [];
     if (b.staffId) {
       for (const o of books) {
         if (o.id === b.id || o.staffId !== b.staffId) continue;
         if (o.status !== "confirmed" && o.status !== "pending") continue;
-        const extra = boot.services.find((s) => s.id === o.serviceId)?.bufferMin ?? 0;
+        const extra = ready.services.find((s) => s.id === o.serviceId)?.bufferMin ?? 0;
         const span = daySpan(o.startsAt, o.endsAt, day, tz);
         if (!span) continue;
         const tail = extra ? daySpan(o.endsAt, new Date(new Date(o.endsAt).getTime() + extra * 60_000).toISOString(), day, tz) : null;

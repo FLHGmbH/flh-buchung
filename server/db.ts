@@ -88,6 +88,13 @@ export async function migrate() {
   await execSql(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS google_event_id text`).catch(ignoreExists);
   await execSql(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS google_dirty boolean NOT NULL DEFAULT false`).catch(ignoreExists);
   await execSql(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS reminded_at timestamptz`).catch(ignoreExists);
+  await execSql(`CREATE TABLE IF NOT EXISTS rate_limits (key text PRIMARY KEY, n integer NOT NULL, reset_at timestamptz NOT NULL)`).catch(ignoreExists);
+  // Nur der Server (Tabellen-Eigentümer) darf zählen; über die Supabase-REST-API bleibt die Tabelle zu.
+  await execSql(`ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY`).catch(ignoreExists);
+  // Abgelaufene Reservierungen und Abwesenheiten je Mitarbeiter schnell finden.
+  await execSql(`CREATE INDEX IF NOT EXISTS bookings_pending_expiry ON bookings (pin_expires_at) WHERE status = 'pending'`).catch(ignoreExists);
+  await execSql(`CREATE INDEX IF NOT EXISTS time_off_staff_time ON time_off (staff_id, ends_at)`).catch(ignoreExists);
+  await execSql(`CREATE INDEX IF NOT EXISTS bookings_staff_end ON bookings (staff_id, ends_at)`).catch(ignoreExists);
   await execSql(`
     CREATE TABLE IF NOT EXISTS google_links (
       tenant_id uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,

@@ -6,7 +6,9 @@
     "dev": "concurrently -n api,web -c cyan,magenta \"tsx watch server/index.ts\" \"vite\"",
     "dev:api": "tsx watch server/index.ts",
     "dev:web": "vite",
-    "build": "vite build",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
+    "check": "npm run typecheck && npm run check:slots && npm run check:mail && npm run check:sms && npm run check:remind && npm run check:guard && npm run check:setup && npm run check:google && npm run check:outlook && npm run check:altcha && npm run check:retention && npm run check:stats",
     "start": "node --experimental-strip-types server/index.ts",
     "seed": "tsx server/seed.ts",
     "check:slots": "tsx server/slots.check.ts",
@@ -18,12 +20,17 @@
     "check:google": "tsx server/google.check.ts",
     "check:outlook": "tsx server/outlook.check.ts",
     "check:altcha": "tsx server/altcha.check.ts",
-    "check:retention": "tsx server/retention.check.ts"
+    "check:retention": "tsx server/retention.check.ts",
+    "check:stats": "tsx server/stats.check.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",
     "@gsap/react": "^2.1.2",
     "@hono/node-server": "^1.19.0",
+    "@types/luxon": "^3.7.1",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.1.13",
+    "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^4.7.0",
     "altcha": "^3.5.0",
     "altcha-lib": "^2.7.0",
@@ -37,14 +44,11 @@
     "react-dom": "^19.1.1",
     "react-router-dom": "^7.8.2",
     "tsx": "^4.20.5",
+    "typescript": "^5.9.2",
     "vite": "^7.1.5"
   },
   "devDependencies": {
-    "@types/luxon": "^3.7.1",
-    "@types/react": "^19.1.13",
-    "@types/react-dom": "^19.1.9",
-    "concurrently": "^9.2.1",
-    "typescript": "^5.9.2"
+    "concurrently": "^9.2.1"
   },
   "allowScripts": {
     "esbuild@0.28.2": true

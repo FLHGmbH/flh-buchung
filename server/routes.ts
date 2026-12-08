@@ -3,18 +3,20 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { DateTime } from "luxon";
 import { altchaOk, altchaReady, newChallenge } from "./altcha.ts";
 import { actorFrom, actorFromEmail, actorFromUserId, createSession, destroySession, dropUserSessions, ensurePlatformAdmin, hashPassword, sbDeleteUser, sbEnsureUser, sbPassword, sbRecoveryLink, sbSetPassword, sbUser, verifyLogin, verifyPassword, type Actor } from "./auth.ts";
 import { db } from "./db.ts";
 import { cutoffs, eraseGuest, guestMatches, runRetention } from "./retention.ts";
 import { brandHex } from "./brand.ts";
-import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, limited, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
+import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
 import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type Created } from "./setup.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, markOutlookPending, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookReturn, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
 import { blockedGuest, guestMail, guestPhone, phoneKey } from "./guest.ts";
 import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendWelcomeMail } from "./mail.ts";
+import { tooMany } from "./limit.ts";
 import { runReminders } from "./remind.ts";
 import { confirmSms, sendConfirmSms } from "./sms.ts";
 import {
@@ -57,6 +59,12 @@ function embedSnippet(origin: string, slug: string) {
     `<iframe id="${id}" src="${origin}/b/${slug}" title="Termin buchen" style="display:block;width:100%;height:720px;border:0"></iframe>`,
     `<script>(function(){var f=document.getElementById("${id}");if(!f)return;window.addEventListener("message",function(e){var d=e.data;if(e.origin!=="${origin}"||e.source!==f.contentWindow||!d)return;if(d.type==="flh-book-height"&&d.h>0)f.style.height=Math.ceil(d.h)+"px";if(d.type==="flh-book-step"){var t=f.getBoundingClientRect().top;if(t<0)window.scrollBy({top:t-16,behavior:"smooth"});}});})();</script>`,
   ].join("\n");
+}
+
+class SlotTaken extends Error {}
+
+async function cancelMade(made: { id: string }[]) {
+  if (made.length) await db.update(bookings).set({ status: "cancelled" }).where(inArray(bookings.id, made.map((row) => row.id)));
 }
 
 function overlapError(e: unknown) {
@@ -180,11 +188,13 @@ async function ensureTenantDefaults(tenantId: string) {
       .returning();
     if (staffRows.length) await db.insert(serviceStaff).values(staffRows.map((s) => ({ serviceId: svc.id, staffId: s.id })));
   } else if (staffRows.length) {
-    for (const svc of serviceRows) {
-      const links = await db.select().from(serviceStaff).where(eq(serviceStaff.serviceId, svc.id));
-      if (!links.length) {
-        await db.insert(serviceStaff).values(staffRows.map((s) => ({ serviceId: svc.id, staffId: s.id })));
-      }
+    const linked = new Set(
+      (await db.select({ serviceId: serviceStaff.serviceId }).from(serviceStaff).where(inArray(serviceStaff.serviceId, serviceRows.map((svc) => svc.id))))
+        .map((row) => row.serviceId),
+    );
+    const missing = serviceRows.filter((svc) => !linked.has(svc.id));
+    if (missing.length) {
+      await db.insert(serviceStaff).values(missing.flatMap((svc) => staffRows.map((s) => ({ serviceId: svc.id, staffId: s.id }))));
     }
   }
   const hours = await db.select().from(openingHours).where(eq(openingHours.tenantId, tenantId));
@@ -196,12 +206,15 @@ async function ensureTenantDefaults(tenantId: string) {
   }
 }
 
-async function expireHolds(q: typeof db = db) {
+async function expireHolds(tenantId: string, q: typeof db = db) {
   await q
     .update(bookings)
     .set({ status: "cancelled" })
-    .where(and(eq(bookings.status, "pending"), lt(bookings.pinExpiresAt, new Date())));
+    .where(and(eq(bookings.tenantId, tenantId), eq(bookings.status, "pending"), lt(bookings.pinExpiresAt, new Date())));
 }
+
+// Puffer ist auf 120 min begrenzt (serviceMins): was mehr als 3 h vor `since` endet, kann nicht kollidieren.
+const BUSY_LOOKBACK_MS = 3 * 60 * 60_000;
 
 async function loadShifts(tenantId: string) {
   const hours = await db.select().from(openingHours).where(eq(openingHours.tenantId, tenantId));
@@ -212,22 +225,30 @@ async function loadShifts(tenantId: string) {
   };
 }
 
-async function busyFor(tenantId: string, staffIds: string[], bufferByService: Map<string, number>, exceptId?: string, q: typeof db = db) {
-  await expireHolds(q);
-  const off = await q.select().from(timeOff).where(eq(timeOff.tenantId, tenantId));
+async function busyFor(tenantId: string, staffIds: string[], bufferByService: Map<string, number>, since: Date, exceptId?: string, q: typeof db = db) {
+  await expireHolds(tenantId, q);
+  if (!staffIds.length) return [];
+  const after = new Date(since.getTime() - BUSY_LOOKBACK_MS);
+  const off = await q
+    .select()
+    .from(timeOff)
+    .where(and(eq(timeOff.tenantId, tenantId), inArray(timeOff.staffId, staffIds), gt(timeOff.endsAt, after)));
   const books = await q
     .select()
     .from(bookings)
     .where(
-      and(eq(bookings.tenantId, tenantId), or(eq(bookings.status, "confirmed"), eq(bookings.status, "pending"))),
+      and(
+        eq(bookings.tenantId, tenantId),
+        inArray(bookings.staffId, staffIds),
+        gt(bookings.endsAt, after),
+        or(eq(bookings.status, "confirmed"), eq(bookings.status, "pending")),
+      ),
     );
   // ponytail: GiST is not used. claimSlot serializes writers per staff row; this read is the overlap rule.
   const busy = [
-    ...off
-      .filter((o) => staffIds.includes(o.staffId))
-      .map((o) => ({ staffId: o.staffId, start: o.startsAt, end: o.endsAt })),
+    ...off.map((o) => ({ staffId: o.staffId, start: o.startsAt, end: o.endsAt })),
     ...books
-      .filter((b) => b.id !== exceptId && b.staffId && staffIds.includes(b.staffId))
+      .filter((b) => b.id !== exceptId && b.staffId)
       .flatMap((b) =>
         busySpans(b.startsAt, b.endsAt, b.applyMin, b.processMin, bufferByService.get(b.serviceId ?? "") ?? 0).map((span) => ({
           staffId: b.staffId as string,
@@ -255,7 +276,7 @@ async function denyIfTaken(
   if (!allowed.includes(fields.staffId)) return "Dieser Mitarbeiter macht die Leistung nicht.";
   const rows = await q.select({ id: services.id, bufferMin: services.bufferMin }).from(services).where(eq(services.tenantId, tid));
   const buffers = new Map(rows.map((s) => [s.id, s.bufferMin]));
-  const busy = await busyFor(tid, [fields.staffId], buffers, exceptId, q);
+  const busy = await busyFor(tid, [fields.staffId], buffers, fields.startsAt, exceptId, q);
   if (spansHit(busySpans(fields.startsAt, fields.endsAt, fields.applyMin, fields.processMin, buffers.get(fields.serviceId) ?? 0), busy)) {
     return `${who.name} ist zu der Zeit nicht frei.`;
   }
@@ -274,7 +295,7 @@ async function claimSlot<T>(staffIds: string[], run: (q: typeof db) => Promise<T
 }
 
 api.post("/auth/login", async (c) => {
-  if (limited(`login:${clientIp(c.req)}`, LOGIN_MAX, WINDOW_MS)) {
+  if (await tooMany(`login:${clientIp(c.req)}`, LOGIN_MAX, WINDOW_MS)) {
     return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   }
   if (!c.req.header("content-type")?.toLowerCase().startsWith("application/json")) {
@@ -313,7 +334,7 @@ api.post("/auth/logout", async (c) => {
 });
 
 api.post("/auth/recover", async (c) => {
-  if (limited(`recover:${clientIp(c.req)}`, LOGIN_MAX, WINDOW_MS)) {
+  if (await tooMany(`recover:${clientIp(c.req)}`, LOGIN_MAX, WINDOW_MS)) {
     return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   }
   if (!sbConfigured()) return c.json({ error: "Auth nicht konfiguriert." }, 503);
@@ -337,7 +358,7 @@ api.post("/auth/recover", async (c) => {
 });
 
 api.post("/auth/reset-context", async (c) => {
-  if (limited(`resetctx:${clientIp(c.req)}`, LOGIN_MAX, WINDOW_MS)) {
+  if (await tooMany(`resetctx:${clientIp(c.req)}`, LOGIN_MAX, WINDOW_MS)) {
     return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   }
   if (!sbConfigured()) return c.json({ error: "Auth nicht konfiguriert." }, 503);
@@ -358,7 +379,7 @@ api.post("/auth/reset-context", async (c) => {
 });
 
 api.post("/auth/reset", async (c) => {
-  if (limited(`reset:${clientIp(c.req)}`, LOGIN_MAX, WINDOW_MS)) {
+  if (await tooMany(`reset:${clientIp(c.req)}`, LOGIN_MAX, WINDOW_MS)) {
     return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   }
   if (!sbConfigured()) return c.json({ error: "Auth nicht konfiguriert." }, 503);
@@ -522,7 +543,7 @@ api.post("/admin/tenants", async (c) => {
   if (mailTaken) return c.json({ error: "Diese E-Mail hat schon einen Account." }, 409);
   if (sbConfigured()) {
     const created = await sbEnsureUser(adminEmail, adminPassword, adminName);
-    if (!created.ok) return c.json({ error: created.error }, created.status);
+    if (!created.ok) return c.json({ error: created.error }, created.status as ContentfulStatusCode);
   }
 
   const [tenant] = await db.insert(tenants).values({ name, slug, address: contact.address, contactEmail: contact.email, phone: contact.phone, website: contact.website }).returning();
@@ -864,7 +885,7 @@ async function storeImage(localStem: string, objectStem: string, localUrl: strin
         authorization: `Bearer ${sb.key}`,
         "content-type": kind.mime,
         "x-upsert": "true",
-        "cache-control": "3600",
+        "cache-control": "max-age=3600",
       },
       body: bytes,
     });
@@ -2063,7 +2084,7 @@ api.get("/public/:slug/slots", async (c) => {
     .where(and(eq(staff.tenantId, tenant.id), eq(staff.active, true)));
   const allow = new Set(active.map((s) => s.id));
   const involved = [...new Set(chain.flatMap((s) => s.staffIds))].filter((id) => allow.has(id));
-  const busy = await busyFor(tenant.id, involved, buffers);
+  const busy = await busyFor(tenant.id, involved, buffers, from.toJSDate());
   const openChain = chain.map((s) => ({ ...s, staffIds: s.staffIds.filter((id) => allow.has(id)) }));
   let slots = freeSlots({
     zone: tenant.timezone,
@@ -2202,7 +2223,7 @@ async function sealBookings(reqUrl: string, tenant: { id: string; name: string; 
 }
 
 api.get("/public/:slug/altcha", async (c) => {
-  if (limited(`altcha:${clientIp(c.req)}`, 30, WINDOW_MS)) {
+  if (await tooMany(`altcha:${clientIp(c.req)}`, 30, WINDOW_MS)) {
     return c.json({ error: "Zu viele Anfragen. Bitte später erneut." }, 429);
   }
   const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, c.req.param("slug"))).limit(1);
@@ -2215,7 +2236,7 @@ api.get("/public/:slug/altcha", async (c) => {
 
 api.post("/public/:slug/book", async (c) => {
   const ip = clientIp(c.req);
-  if (limited(`book:${ip}`, BOOK_MAX, WINDOW_MS)) {
+  if (await tooMany(`book:${ip}`, BOOK_MAX, WINDOW_MS)) {
     return c.json({ error: "Zu viele Buchungen. Bitte später erneut." }, 429);
   }
   const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, c.req.param("slug"))).limit(1);
@@ -2254,7 +2275,7 @@ api.post("/public/:slug/book", async (c) => {
   if (await guestBlocked(tenant.id, guestEmail, phone)) {
     return c.json(noshowBlock(tenant.phone), 403);
   }
-  if ((guestEmail && limited(`bookmail:${tenant.id}:${guestEmail}`, BOOK_MAX, WINDOW_MS)) || limited(`booktel:${tenant.id}:${phoneKey(phone)}`, BOOK_MAX, WINDOW_MS)) {
+  if ((guestEmail && await tooMany(`bookmail:${tenant.id}:${guestEmail}`, BOOK_MAX, WINDOW_MS)) || await tooMany(`booktel:${tenant.id}:${phoneKey(phone)}`, BOOK_MAX, WINDOW_MS)) {
     return c.json({ error: "Zu viele Buchungen. Bitte später erneut." }, 429);
   }
   const allowed = await bookableStaffIds(tenant.id, service.id, body.staffId);
@@ -2268,7 +2289,7 @@ api.post("/public/:slug/book", async (c) => {
   const end = new Date(start.getTime() + service.durationMin * 60_000);
   const { hours, staffHours: shifts } = await loadShifts(tenant.id);
   const buffers = new Map((await db.select().from(services).where(eq(services.tenantId, tenant.id))).map((s) => [s.id, s.bufferMin]));
-  const busy = await busyFor(tenant.id, allowed, buffers);
+  const busy = await busyFor(tenant.id, allowed, buffers, start);
   const [openHold] = await db
     .select({ id: bookings.id })
     .from(bookings)
@@ -2299,7 +2320,7 @@ api.post("/public/:slug/book", async (c) => {
   }).some((s) => s.start.getTime() === start.getTime() && s.staffId === body.staffId);
   if (!ok) return c.json({ error: "Dieser Termin ist nicht mehr frei." }, 409);
   const extraIds = Array.isArray(body.extraIds) ? body.extraIds.filter((id): id is string => typeof id === "string") : [];
-  let planned = [{ serviceId: service.id, staffId: body.staffId, start, end, name: service.name }];
+  let planned = [{ serviceId: service.id, staffId: body.staffId, start, end, applyMin: service.applyMin, processMin: service.processMin, name: service.name }];
   if (extraIds.length) {
     const chain = await publicChain(tenant.id, service.id, extraIds);
     if (!chain) return c.json({ error: "Leistung unbekannt." }, 400);
@@ -2309,7 +2330,7 @@ api.post("/public/:slug/book", async (c) => {
       .where(and(eq(staff.tenantId, tenant.id), eq(staff.active, true)));
     const allow = new Set(active.map((s) => s.id));
     const involved = [...new Set(chain.flatMap((s) => s.staffIds))].filter((id) => allow.has(id));
-    const wide = await busyFor(tenant.id, involved, buffers);
+    const wide = await busyFor(tenant.id, involved, buffers, start);
     const fit = planChain({
       zone: tenant.timezone,
       hours,
@@ -2327,7 +2348,7 @@ api.post("/public/:slug/book", async (c) => {
   if (note && body.noteConsent !== true) return c.json({ error: "Bitte die Einwilligung für die Notiz bestätigen." }, 400);
   const made: SealRow[] = [];
   try {
-    const taken = await claimSlot(planned.map((step) => step.staffId), async (q) => {
+    await claimSlot(planned.map((step) => step.staffId), async (q) => {
       for (const step of planned) {
         const deny = await denyIfTaken(tenant.id, {
           staffId: step.staffId,
@@ -2337,7 +2358,7 @@ api.post("/public/:slug/book", async (c) => {
           applyMin: step.applyMin,
           processMin: step.processMin,
         }, undefined, q);
-        if (deny) return deny;
+        if (deny) throw new SlotTaken(deny);
         const [row] = await q
           .insert(bookings)
           .values({
@@ -2358,32 +2379,29 @@ api.post("/public/:slug/book", async (c) => {
           .returning();
         made.push(row);
       }
-      return null;
     });
-    if (taken) {
-      for (const row of made) await db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.id, row.id));
-      return c.json({ error: taken }, 409);
-    }
   } catch (e) {
-    for (const row of made) await db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.id, row.id));
+    // Die Transaktion ist zurückgerollt; das Update ist nur Absicherung, falls ohne Transaktion gelaufen.
+    await cancelMade(made);
+    if (e instanceof SlotTaken) return c.json({ error: e.message }, 409);
     if (overlapError(e)) return c.json({ error: "Dieser Slot ist gerade vergeben. Bitte neu wählen." }, 409);
     throw e;
   }
   try {
     return c.json(await sealBookings(c.req.url, tenant, made), 201);
   } catch {
-    for (const row of made) await db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.id, row.id));
+    await cancelMade(made);
     return c.json({ error: "Bestätigung konnte nicht gesendet werden. Bitte später erneut buchen." }, 502);
   }
 });
 
 api.post("/public/:slug/bookings/:id/confirm", async (c) => {
-  if (limited(`pin:${clientIp(c.req)}:${c.req.param("id")}`, PIN_MAX, WINDOW_MS)) {
+  if (await tooMany(`pin:${clientIp(c.req)}:${c.req.param("id")}`, PIN_MAX, WINDOW_MS)) {
     return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   }
   const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, c.req.param("slug"))).limit(1);
   if (!tenant || !tenant.active) return c.json({ error: "Unbekannt." }, 404);
-  await expireHolds();
+  await expireHolds(tenant.id);
   const body = await readJson<{ pin?: string }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
   const pin = (body.pin ?? "").replace(/\s/g, "");
@@ -2478,7 +2496,7 @@ async function guestSlots(tenant: { id: string; timezone: string; minNoticeMin: 
   const { hours, staffHours: shifts } = await loadShifts(tenant.id);
   const { from, to } = bookWindow(tenant.timezone);
   const buffers = new Map((await db.select().from(services).where(eq(services.tenantId, tenant.id))).map((s) => [s.id, s.bufferMin]));
-  const busy = await busyFor(tenant.id, staffIds, buffers, exceptId);
+  const busy = await busyFor(tenant.id, staffIds, buffers, from.toJSDate(), exceptId);
   return freeSlots({
     zone: tenant.timezone,
     hours,
@@ -2499,7 +2517,7 @@ async function guestSlots(tenant: { id: string; timezone: string; minNoticeMin: 
 api.get("/public/setup/:token", async (c) => {
   c.header("X-Robots-Tag", "noindex");
   c.header("Referrer-Policy", "no-referrer");
-  if (limited(`setup:${clientIp(c.req)}`, 30, WINDOW_MS)) return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
+  if (await tooMany(`setup:${clientIp(c.req)}`, 30, WINDOW_MS)) return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   const hit = await setupHit(c.req.param("token"));
   if (!hit?.tenant || hit.state !== "open") return c.json({ error: "Link ungültig", state: hit?.state ?? "none" }, 410);
   await db.update(setupLinks).set({ lastSeenAt: new Date() }).where(eq(setupLinks.id, hit.link.id));
@@ -2553,7 +2571,7 @@ api.put("/public/setup/:token/progress", async (c) => {
 api.post("/public/setup/:token/finish", async (c) => {
   c.header("X-Robots-Tag", "noindex");
   c.header("Referrer-Policy", "no-referrer");
-  if (limited(`setup:${clientIp(c.req)}`, 30, WINDOW_MS)) return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
+  if (await tooMany(`setup:${clientIp(c.req)}`, 30, WINDOW_MS)) return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   const hit = await setupHit(c.req.param("token"));
   if (!hit?.tenant || hit.state !== "open") return c.json({ error: "Link ungültig", state: hit?.state ?? "none" }, 410);
   const origin = siteOrigin(c.req.url);
@@ -2570,7 +2588,7 @@ api.get("/public/:slug/storno/:token/slots", async (c) => {
 });
 
 api.post("/public/:slug/storno/:token/move", async (c) => {
-  if (limited(`move:${clientIp(c.req)}`, 20, WINDOW_MS)) {
+  if (await tooMany(`move:${clientIp(c.req)}`, 20, WINDOW_MS)) {
     return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   }
   const hit = await stornoHit(c.req.param("slug"), c.req.param("token"));
@@ -2580,13 +2598,14 @@ api.post("/public/:slug/storno/:token/move", async (c) => {
   const start = new Date(body?.start ?? "");
   if (Number.isNaN(start.getTime())) return c.json({ error: "Uhrzeit ungültig." }, 400);
   if (start.getTime() === hit.cur.startsAt.getTime()) return c.json(hit.view);
-  const slots = await guestSlots(hit.tenant, hit.cur.serviceId, hit.cur.staffId, hit.cur.id);
+  const serviceId = hit.cur.serviceId;
+  const slots = await guestSlots(hit.tenant, serviceId, hit.cur.staffId, hit.cur.id);
   const slot = slots.find((s) => s.start.getTime() === start.getTime());
   if (!slot) return c.json({ error: "Dieser Termin ist nicht mehr frei." }, 409);
   const endsAt = slot.end;
   const prev = { startsAt: hit.cur.startsAt, endsAt: hit.cur.endsAt, staffId: hit.cur.staffId };
   const deny = await claimSlot([slot.staffId, hit.cur.staffId ?? ""], async (q) => {
-    const taken = await denyIfTaken(hit.tenant.id, { staffId: slot.staffId, serviceId: hit.cur.serviceId, startsAt: slot.start, endsAt, applyMin: hit.cur.applyMin, processMin: hit.cur.processMin }, hit.cur.id, q);
+    const taken = await denyIfTaken(hit.tenant.id, { staffId: slot.staffId, serviceId, startsAt: slot.start, endsAt, applyMin: hit.cur.applyMin, processMin: hit.cur.processMin }, hit.cur.id, q);
     if (taken) return taken;
     await q.update(bookings).set({ startsAt: slot.start, endsAt, staffId: slot.staffId, remindedAt: null }).where(and(eq(bookings.id, hit.cur.id), eq(bookings.tenantId, hit.tenant.id), eq(bookings.status, "confirmed")));
     return null;
@@ -2605,7 +2624,7 @@ api.get("/public/:slug/storno/:token", async (c) => {
 });
 
 api.post("/public/:slug/storno/:token", async (c) => {
-  if (limited(`storno:${clientIp(c.req)}`, 20, WINDOW_MS)) {
+  if (await tooMany(`storno:${clientIp(c.req)}`, 20, WINDOW_MS)) {
     return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   }
   const hit = await stornoHit(c.req.param("slug"), c.req.param("token"));
@@ -2626,6 +2645,8 @@ api.get("/cron/remind", async (c) => {
   const secret = process.env.CRON_SECRET?.trim();
   const auth = c.req.header("authorization") ?? "";
   if (!secret || auth !== `Bearer ${secret}`) return c.json({ error: "Nicht erlaubt." }, 401);
+  // Abgelaufene Reservierungen aller Betriebe aufräumen (pro Anfrage nur noch je Betrieb).
+  await db.update(bookings).set({ status: "cancelled" }).where(and(eq(bookings.status, "pending"), lt(bookings.pinExpiresAt, new Date())));
   const sent = await runReminders(c.req.url);
   return c.json({ ok: true, sent });
 });
