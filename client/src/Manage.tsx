@@ -1483,10 +1483,13 @@ function OutlookSync() {
     ? "Outlook ist verbunden. Bestehende bestätigte Termine werden nachgetragen."
     : flag === "abgebrochen"
       ? "Outlook-Anmeldung abgebrochen."
-      : flag === "fehler"
-        ? "Outlook-Verbindung fehlgeschlagen."
-        : "";
+      : flag === "ausstehend"
+        ? "Die Freigabe ist angefragt und bleibt offen. Es geht keine neue Anfrage raus."
+        : flag === "fehler"
+          ? "Outlook-Verbindung fehlgeschlagen."
+          : "";
   const linked = Boolean(row.email || row.calendarId);
+  const waiting = row.consent === "pending";
   return (
     <>
       {note ? <p className="hint-line">{note}</p> : null}
@@ -1537,6 +1540,13 @@ function OutlookSync() {
             >
               Trennen
             </button>
+          </div>
+        </>
+      ) : waiting ? (
+        <>
+          <p className="hint-line">Freigabe ist bei eurer IT angefragt. Sobald sie bestätigt ist, verbindet dieser Knopf den Kalender.</p>
+          <div className="hours-foot">
+            <a className="btn" href="/api/app/outlook/start?check=1">Verbindung prüfen</a>
           </div>
         </>
       ) : row.configured ? (

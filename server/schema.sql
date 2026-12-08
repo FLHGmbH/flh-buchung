@@ -161,7 +161,8 @@ CREATE TABLE IF NOT EXISTS outlook_links (
   email text NOT NULL DEFAULT '',
   calendar_id text NOT NULL DEFAULT '',
   calendar_name text NOT NULL DEFAULT '',
-  sync_token text NOT NULL DEFAULT ''
+  sync_token text NOT NULL DEFAULT '',
+  consent text NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS bookings_staff_time ON bookings (staff_id, starts_at);

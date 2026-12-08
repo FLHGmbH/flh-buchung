@@ -38,7 +38,7 @@ export function outlookRedirect(origin: string) {
   return `${origin.replace(/\/$/, "")}/api/app/outlook/callback`;
 }
 
-export function outlookAuthUrl(origin: string, tid: string) {
+export function outlookAuthUrl(origin: string, tid: string, check = false) {
   const { id, secret } = cfg();
   const q = new URLSearchParams({
     client_id: id,
@@ -46,10 +46,18 @@ export function outlookAuthUrl(origin: string, tid: string) {
     redirect_uri: outlookRedirect(origin),
     response_mode: "query",
     scope: SCOPES,
-    prompt: "consent",
     state: signState(tid, secret),
   });
+  // prompt=consent legt bei einer Firmenfreigabe jedes Mal eine neue Anfrage an.
+  if (!check) q.set("prompt", "consent");
   return `${authBase()}/authorize?${q}`;
+}
+
+export function outlookReturn(error: string, subcode: string, description: string): "cancel" | "pending" | "fail" {
+  if (subcode === "cancel" || /AADSTS65004/i.test(description)) return "cancel";
+  if (error === "consent_required" || error === "interaction_required" || error === "access_denied") return "pending";
+  if (/AADSTS(65001|90094|650052)/i.test(description)) return "pending";
+  return "fail";
 }
 
 function utcStamp(iso: string) {
@@ -177,12 +185,22 @@ export async function outlookStatus(tid: string) {
     email: row?.email ?? "",
     calendarId: row?.calendarId ?? "",
     calendarName: row?.calendarName ?? "",
+    consent: row?.consent === "pending" && !row.refreshToken ? "pending" : "",
   };
+}
+
+export async function markOutlookPending(tid: string) {
+  const prev = await linkOf(tid);
+  if (prev?.refreshToken) return;
+  const { db } = await database();
+  const values = { refreshToken: "", email: "", calendarId: "", calendarName: "", syncToken: "", consent: "pending" };
+  if (prev) await db.update(outlookLinks).set(values).where(eq(outlookLinks.tenantId, tid));
+  else await db.insert(outlookLinks).values({ tenantId: tid, ...values });
 }
 
 export async function outlookCalendars(tid: string) {
   const row = await linkOf(tid);
-  if (!row) return [];
+  if (!row?.refreshToken) return [];
   const token = await accessToken(tid, openToken(row.refreshToken, cfg().secret));
   return (await calendars(token)).map((i) => ({ id: i.id as string, summary: i.name || (i.id as string) }));
 }
@@ -209,6 +227,7 @@ export async function connectOutlook(tid: string, code: string, origin: string) 
     calendarId: cal?.id ?? "",
     calendarName: cal?.name || cal?.id || "",
     syncToken: "",
+    consent: "",
   };
   const prev = await linkOf(tid);
   if (prev?.calendarId) await forgetEvents(tid, prev.refreshToken);
@@ -290,7 +309,7 @@ async function backlog(tid: string, limit: number) {
 export async function disconnectOutlook(tid: string) {
   const row = await linkOf(tid);
   fresh.delete(tid);
-  if (row && outlookConfigured()) await forgetEvents(tid, row.refreshToken);
+  if (row?.refreshToken && outlookConfigured()) await forgetEvents(tid, row.refreshToken);
   const { db } = await database();
   if (row) await db.update(bookings).set({ outlookEventId: null, outlookDirty: false }).where(eq(bookings.tenantId, tid));
   await db.delete(outlookLinks).where(eq(outlookLinks.tenantId, tid));

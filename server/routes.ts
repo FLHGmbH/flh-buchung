@@ -12,7 +12,7 @@ import { brandHex } from "./brand.ts";
 import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, limited, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
 import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type Created } from "./setup.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
-import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
+import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, markOutlookPending, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookReturn, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
 import { blockedGuest, guestMail, guestPhone, phoneKey } from "./guest.ts";
 import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendWelcomeMail } from "./mail.ts";
 import { runReminders } from "./remind.ts";
@@ -1094,17 +1094,26 @@ api.get("/app/outlook/start", (c) => {
   if (!outlookConfigured()) return c.json({ error: "Outlook ist auf dem Server nicht eingerichtet." }, 503);
   const origin = siteOrigin(c.req.url);
   if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 503);
-  return c.redirect(outlookAuthUrl(origin, tenantId(c)));
+  return c.redirect(outlookAuthUrl(origin, tenantId(c), c.req.query("check") === "1"));
 });
 
 api.get("/app/outlook/callback", async (c) => {
   const origin = siteOrigin(c.req.url);
   const back = (q: string) => c.redirect(`${origin}/app/zeiten?outlook=${q}`);
   if (!origin || !outlookConfigured()) return c.json({ error: "Outlook ist auf dem Server nicht eingerichtet." }, 503);
-  if (c.req.query("error")) return back("abgebrochen");
-  const code = c.req.query("code") ?? "";
   const secret = process.env.OUTLOOK_CLIENT_SECRET?.trim() ?? "";
   const tid = readState(c.req.query("state") ?? "", secret);
+  const error = c.req.query("error") ?? "";
+  if (error) {
+    if (!tid || tid !== tenantId(c)) return back("fehler");
+    const kind = outlookReturn(error, c.req.query("error_subcode") ?? "", c.req.query("error_description") ?? "");
+    if (kind === "pending") {
+      await markOutlookPending(tid).catch(() => {});
+      return back("ausstehend");
+    }
+    return back(kind === "cancel" ? "abgebrochen" : "fehler");
+  }
+  const code = c.req.query("code") ?? "";
   if (!code || tid !== tenantId(c)) return back("fehler");
   const ok = await connectOutlook(tid, code, origin).catch(() => false);
   return back(ok ? "verbunden" : "fehler");

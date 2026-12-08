@@ -110,6 +110,7 @@ export async function migrate() {
       sync_token text NOT NULL DEFAULT ''
     )
   `).catch(ignoreExists);
+  await execSql(`ALTER TABLE outlook_links ADD COLUMN IF NOT EXISTS consent text NOT NULL DEFAULT ''`).catch(ignoreExists);
   await execSql(`
     CREATE TABLE IF NOT EXISTS setup_links (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

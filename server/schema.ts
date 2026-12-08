@@ -38,6 +38,7 @@ export const outlookLinks = pgTable("outlook_links", {
   calendarId: text("calendar_id").notNull().default(""),
   calendarName: text("calendar_name").notNull().default(""),
   syncToken: text("sync_token").notNull().default(""),
+  consent: text("consent").notNull().default(""),
 });
 
 export const users = pgTable("users", {

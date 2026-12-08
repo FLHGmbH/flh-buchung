@@ -462,7 +462,7 @@ export type Booking = {
   status: string;
 };
 export type TimeOff = { id: string; staffId: string; startsAt: string; endsAt: string; reason: string };
-export type GoogleLink = { configured: boolean; email: string; calendarId: string; calendarName: string };
+export type GoogleLink = { configured: boolean; email: string; calendarId: string; calendarName: string; consent?: string };
 export type Bootstrap = {
   tenant: { id: string; name: string; slug?: string; timezone: string; logoUrl?: string | null; mailSign?: string | null; mailImageUrl?: string | null; address?: string; phone?: string; contactEmail?: string; website?: string; brand?: string; privacyMode?: string; privacyText?: string };
   staff: Staff[];
