@@ -34,7 +34,7 @@ const SHEET: Record<string, { title: string; open: string }> = {
   services: { title: "Leistungen", open: "Leistungen auswählen" },
   prices: { title: "Preise & Dauer", open: "Preise eintragen" },
   who: { title: "Wer macht was?", open: "Zuordnen" },
-  cross: { title: "Zusammen buchbar", open: "Auswählen" },
+  cross: { title: "Zusatzangebot", open: "Angebot auswählen" },
 };
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -73,7 +73,7 @@ const EDIT_LABEL: Record<string, string> = {
   picks: "Leistungen",
   prices: "Preise",
   whoDoes: "Wer macht was",
-  cross: "Zusammen buchbar",
+  cross: "Zusatzangebot",
   logo: "Logo",
   color: "Farbe",
 };
@@ -180,6 +180,7 @@ function CardAsk({ card, node, info, boot, answers, onCommit, onJump }: {
   if (card === "services") return <ServicesCard boot={boot} answers={answers} onCommit={onCommit} />;
   if (card === "prices") return <PricesCard answers={answers} onCommit={onCommit} />;
   if (card === "who") return <WhoCard boot={boot} answers={answers} onCommit={onCommit} />;
+  if (card === "photo") return <PhotoCard answers={answers} onCommit={onCommit} />;
   if (card === "logo") return <LogoCard onCommit={onCommit} />;
   if (card === "color") return <ColorCard onCommit={onCommit} />;
   if (card === "summary") return <SummaryCard node={node} boot={boot} answers={answers} onCommit={onCommit} onJump={onJump} />;
@@ -389,10 +390,7 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
             {options.map((o, i) => (
               <li key={"tpl" in o ? o.tpl.name : "custom"} id={`setup-hit-${i}`} role="option" aria-selected={i === hi} className={i === hi ? "is-hi" : ""} onMouseDown={(e) => { e.preventDefault(); choose(o); }} onMouseEnter={() => setHi(i)}>
                 {"tpl" in o ? (
-                  <>
-                    <span>{o.tpl.name}</span>
-                    <small>{o.tpl.min} Min.</small>
-                  </>
+                  <span>{o.tpl.name}</span>
                 ) : (
                   <span className="setup-hit-new">+ „{o.custom}“ als eigene Leistung hinzufügen</span>
                 )}
@@ -406,7 +404,7 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
           <p className="setup-label">Beliebt bei {area}</p>
           <div className="setup-days setup-chips">
             {shown.map((tpl) => (
-              <button key={tpl.name} type="button" aria-pressed={isOn(tpl.name)} onClick={() => toggle(tpl)}>{tpl.name}<small>{tpl.min} Min.</small></button>
+              <button key={tpl.name} type="button" aria-pressed={isOn(tpl.name)} onClick={() => toggle(tpl)}>{tpl.name}</button>
             ))}
             {popular.length > 6 ? <button type="button" className="setup-more" onClick={() => setAll((v) => !v)}>{all ? "Weniger" : `Alle anzeigen (${popular.length})`}</button> : null}
           </div>
@@ -419,7 +417,6 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
             {picked.map((p) => (
               <li key={p.name}>
                 <span>{p.name}{p.group === "Eigene" ? <em> · eigene</em> : null}</span>
-                <small>{p.min} Min.</small>
                 <button type="button" aria-label={`${p.name} entfernen`} onClick={() => setPicked((cur) => cur.filter((x) => x.name !== p.name))}>
                   <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
                 </button>
@@ -440,14 +437,19 @@ const PRICE_KINDS = [
 ];
 
 function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
-  const picks = (answers.picks as { name: string; min: number }[] | undefined) ?? [];
-  const before = (answers.priced as { name: string; min: number; kind: string; cents: number | null; max: number | null }[] | undefined) ?? [];
+  const picks = (answers.picks as { name: string; min: number; apply?: number; process?: number }[] | undefined) ?? [];
+  const before = (answers.priced as { name: string; min: number; kind: string; cents: number | null; max: number | null; apply?: number; process?: number }[] | undefined) ?? [];
   const names = [...new Map(picks.map((p) => [p.name, p])).values()];
   const euro = (c: number | null | undefined) => (c == null ? "" : String(c / 100).replace(".", ","));
   const [rows, setRows] = useState(() => names.map((p) => {
     const old = before.find((b) => b.name === p.name);
     const kind = old?.kind === "span" || old?.kind === "ohne" ? old.kind : "fest";
-    return { name: p.name, min: old?.min ?? p.min, kind, euro: euro(old?.cents), euroMax: euro(old?.max) };
+    const apply = old?.apply ?? p.apply ?? 0;
+    const process = old?.process ?? p.process ?? 0;
+    const base = old?.min ?? p.min;
+    const finish = Math.max(0, base - apply - process);
+    const soak = apply >= 5 && process >= 5 && finish >= 5;
+    return { name: p.name, min: soak ? apply + process + finish : base, kind, euro: euro(old?.cents), euroMax: euro(old?.max), soak, apply: soak ? apply : 0, process: soak ? process : 0, finish: soak ? finish : 0 };
   }));
   type Row = (typeof rows)[number];
   const patch = (i: number, next: Partial<Row>) => setRows((cur) => cur.map((r, j) => (j === i ? { ...r, ...next } : r)));
@@ -456,25 +458,69 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
     const n = Number(raw.trim().replace(",", "."));
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
   }
-  const bad = (r: Row) => r.kind === "span" && cents(r.euro) != null && cents(r.euroMax) != null && cents(r.euroMax)! <= cents(r.euro)!;
+  function soakOn(row: Row, on: boolean): Partial<Row> {
+    if (!on) return { soak: false, apply: 0, process: 0, finish: 0, min: row.apply + row.process + row.finish || row.min };
+    const total = row.min >= 15 ? row.min : 45;
+    const apply = total >= 60 ? 20 : 5;
+    const process = total >= 60 ? 30 : 5;
+    const finish = Math.max(5, total - apply - process);
+    return { soak: true, apply, process, finish, min: apply + process + finish };
+  }
+  function piece(row: Row, key: "apply" | "process" | "finish", delta: 5 | -5): Partial<Row> {
+    const next = { ...row, [key]: nudge(row[key], delta) };
+    next.min = next.apply + next.process + next.finish;
+    return next;
+  }
+  const bad = (r: Row) => (r.kind === "span" && cents(r.euro) != null && cents(r.euroMax) != null && cents(r.euroMax)! <= cents(r.euro)!) || (r.soak && (r.apply < 5 || r.process < 5 || r.finish < 5));
   return (
     <form className="setup-card" onSubmit={(e) => {
       e.preventDefault();
       if (rows.some(bad)) return;
-      onCommit(rows.map((r) => ({ name: r.name, min: r.min, kind: r.kind, cents: r.kind === "ohne" ? null : cents(r.euro), max: r.kind === "span" ? cents(r.euroMax) : null })));
+      onCommit(rows.map((r) => ({
+        name: r.name,
+        min: r.soak ? r.apply + r.process + r.finish : r.min,
+        kind: r.kind,
+        cents: r.kind === "ohne" ? null : cents(r.euro),
+        max: r.kind === "span" ? cents(r.euroMax) : null,
+        apply: r.soak ? r.apply : 0,
+        process: r.soak ? r.process : 0,
+      })));
     }}>
-      <p className="setup-hint">Preise und Dauer kannst du später jederzeit ändern. Leer lassen geht auch.</p>
+      <p className="setup-hint">Hier stellst du Dauer und Preis ein. Beides kannst du später ändern.</p>
       <div className="setup-people">
         {rows.map((row, i) => (
           <section key={row.name} className="setup-price" aria-label={row.name}>
             <div className="setup-price-head">
               <strong>{row.name}</strong>
-              <div className="setup-stepper" role="group" aria-label={`Dauer ${row.name}`}>
-                <button type="button" aria-label="5 Minuten weniger" onClick={() => patch(i, { min: nudge(row.min, -5) })}>−</button>
-                <span><small>Dauer</small>{row.min} Min.</span>
-                <button type="button" aria-label="5 Minuten mehr" onClick={() => patch(i, { min: nudge(row.min, 5) })}>+</button>
-              </div>
+              {row.soak ? null : (
+                <div className="setup-stepper" role="group" aria-label={`Dauer ${row.name}`}>
+                  <button type="button" aria-label="5 Minuten weniger" onClick={() => patch(i, { min: nudge(row.min, -5) })}>−</button>
+                  <span><small>Dauer</small>{row.min} Min.</span>
+                  <button type="button" aria-label="5 Minuten mehr" onClick={() => patch(i, { min: nudge(row.min, 5) })}>+</button>
+                </div>
+              )}
             </div>
+            <label className="setup-check">
+              <input type="checkbox" checked={row.soak} onChange={(e) => patch(i, soakOn(row, e.target.checked))} />
+              Mit Einwirkzeit
+            </label>
+            <p className="setup-hint">Die Zeit, in der Farbe oder Pflege einzieht. In der Zeit kann schon der nächste Gast starten.</p>
+            {row.soak ? (
+              <div className="setup-soak">
+                {([
+                  ["apply", "Auftragen"],
+                  ["process", "Einwirken"],
+                  ["finish", "Auswaschen"],
+                ] as const).map(([key, label]) => (
+                  <div key={key} className="setup-stepper" role="group" aria-label={`${label} ${row.name}`}>
+                    <button type="button" aria-label={`${label} 5 Minuten weniger`} onClick={() => patch(i, piece(row, key, -5))}>−</button>
+                    <span><small>{label}</small>{row[key]} Min.</span>
+                    <button type="button" aria-label={`${label} 5 Minuten mehr`} onClick={() => patch(i, piece(row, key, 5))}>+</button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {row.soak ? <p className="setup-muted">Gesamt {row.min} Min. Auftragen, Einwirken und Auswaschen.</p> : null}
             <div className="setup-price-row">
               <div className="setup-seg" role="group" aria-label={`Preisart ${row.name}`}>
                 {PRICE_KINDS.map((k) => (
@@ -543,16 +589,33 @@ function CrossCard({ answers, onCommit }: { answers: Record<string, unknown>; on
   }
   return (
     <div className="setup-card">
-      <p className="setup-hint">Diese Extras …</p>
+      <p className="setup-hint">Diese Extras werden vorgeschlagen.</p>
       <div className="setup-days">
         {extras.map((name) => <button key={name} type="button" aria-pressed={extraOn.includes(name)} onClick={() => toggle(extraOn, setExtraOn, name)}>{name}</button>)}
       </div>
-      <p className="setup-hint">… kann man zusammen buchen mit:</p>
+      <p className="setup-hint">Beim Buchen dieser Leistungen:</p>
       <div className="setup-days">
         {mains.map((name) => <button key={name} type="button" aria-pressed={mainOn.includes(name)} onClick={() => toggle(mainOn, setMainOn, name)}>{name}</button>)}
       </div>
-      <button className="is-go" type="button" disabled={!extraOn.length || !mainOn.length} onClick={() => onCommit({ extras: extraOn, mains: mainOn })}>Zusammen buchbar</button>
+      <button className="is-go" type="button" disabled={!extraOn.length || !mainOn.length} onClick={() => onCommit({ extras: extraOn, mains: mainOn })}>So vorschlagen</button>
       <button type="button" onClick={() => onCommit("no")}>Nein, danke</button>
+    </div>
+  );
+}
+
+function PhotoCard({ answers, onCommit }: { answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
+  const people = (answers.people as { name: string }[] | undefined) ?? [];
+  const name = people.at(-1)?.name ?? "diese Person";
+  const [file, setFile] = useState<File | null>(null);
+  return (
+    <div className="setup-card">
+      <p className="setup-hint">Bild von {name}. PNG, JPG oder WebP. Das geht auch später.</p>
+      <label className="setup-drop">
+        <input aria-label={`Bild von ${name}`} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <strong>{file ? file.name : "Bild auswählen"}</strong>
+      </label>
+      <button className="is-go" type="button" disabled={!file} onClick={() => file && onCommit(file)}>Hochladen</button>
+      <button type="button" onClick={() => onCommit("skip")}>Später</button>
     </div>
   );
 }
@@ -637,7 +700,7 @@ export default function SetupPage() {
   const [urls, setUrls] = useState<{ loginUrl: string; bookUrl: string } | null>(null);
   const [color, setColor] = useState("#006478");
   const [cheer, setCheer] = useState(false);
-  const [sheet, setSheet] = useState(false);
+  const [openFor, setOpenFor] = useState<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const hop = useRef<HTMLDivElement>(null);
   const answers = useRef<Record<string, unknown>>({});
@@ -700,6 +763,7 @@ export default function SetupPage() {
       if (!node || stop) return;
       if (node.id.startsWith("sum")) delete answers.current._back;
       setShown(node.id);
+      setOpenFor(null);
       setAvatar("thinking");
       const lines = node.say(ctx());
       const still = reduced();
@@ -746,11 +810,8 @@ export default function SetupPage() {
 
   const card = shown && NODES[shown]?.ask?.kind === "card" ? (NODES[shown].ask as { card: string }).card : "";
   const big = SHEET[card];
-  useEffect(() => {
-    if (!big || avatar !== "waiting" || working) return;
-    const t = setTimeout(() => setSheet(true), reduced() ? 0 : 450);
-    return () => clearTimeout(t);
-  }, [big, avatar, working, shown]);
+  const openKey = shown && step ? `${shown}:${step.n}` : "";
+  const sheet = openFor != null && openFor === openKey;
 
   function bounce() {
     const el = hop.current;
@@ -766,7 +827,7 @@ export default function SetupPage() {
   async function commit(value: unknown) {
     if (!node || !info || !boot || busy.current) return;
     busy.current = true;
-    setSheet(false);
+    setOpenFor(null);
     last.current = value;
     const ctx: Ctx = {
       info,
@@ -938,7 +999,7 @@ export default function SetupPage() {
           ) : node && avatar === "waiting" && !working && big ? (
             <div className="setup-ask" key={shown ?? ""}>
               <div className="setup-replies">
-                <button className="setup-reply is-first" type="button" onClick={() => setSheet(true)}>
+                <button className="setup-reply is-first" type="button" onClick={() => setOpenFor(openKey)}>
                   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
                   {big.open}
                 </button>
@@ -956,7 +1017,7 @@ export default function SetupPage() {
           ) : null}
         </div>
         {sheet && big && node && avatar === "waiting" && !working ? (
-          <Sheet title={big.title} onClose={() => setSheet(false)}>
+          <Sheet title={big.title} onClose={() => setOpenFor(null)}>
             <Ask node={node} info={info} boot={boot} answers={answers.current} onCommit={commit} onJump={() => {}} />
           </Sheet>
         ) : null}

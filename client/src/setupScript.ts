@@ -7,7 +7,7 @@ export type Ask =
   | { kind: "multi"; options: { label: string; value: string }[]; min?: number }
   | { kind: "text"; placeholder: string; prefill?: (c: Ctx) => string; required?: boolean }
   | { kind: "card"; card: CardId };
-export type CardId = "contact" | "hours" | "privacyPreview" | "names" | "staffHours" | "services" | "prices" | "who" | "logo" | "color" | "summary" | "existingTeam" | "existingServices" | "cross";
+export type CardId = "contact" | "hours" | "privacyPreview" | "names" | "staffHours" | "services" | "prices" | "who" | "logo" | "color" | "summary" | "existingTeam" | "existingServices" | "cross" | "photo";
 export type Ctx = {
   info: SetupInfo;
   boot: Bootstrap;
@@ -217,7 +217,7 @@ export const NODES: Record<string, Node> = {
   who: {
     id: "who",
     chapter: 2,
-    say: () => ["Wer kann bei dir gebucht werden?"],
+    say: () => ["Wer kann bei dir gebucht werden? (Wie viele Mitarbeiter?)"],
     ask: { kind: "choice", options: [{ label: "Nur ich", value: "solo" }, { label: "Wir sind mehrere", value: "many" }] },
     echo: (v) => (v === "solo" ? "Nur ich" : "Wir sind mehrere"),
     next: (_c, v) => (v === "solo" ? "solo" : "names"),
@@ -238,7 +238,7 @@ export const NODES: Record<string, Node> = {
     ask: { kind: "text", placeholder: "Dein Name", required: true, prefill: (c) => greetName(c.info.adminName, c.info.tenant.name) },
     echo: (v) => String(v),
     save: async (c, v) => { await addPerson(c, String(v)); },
-    next: go("sum2"),
+    next: () => "photo",
   },
   names: {
     id: "names",
@@ -247,7 +247,26 @@ export const NODES: Record<string, Node> = {
     ask: { kind: "text", placeholder: "Name", required: true },
     echo: (v) => String(v),
     save: async (c, v) => { await addPerson(c, String(v)); },
-    next: () => "more",
+    next: () => "photo",
+  },
+  photo: {
+    id: "photo",
+    chapter: 2,
+    say: (c) => {
+      const name = people(c).at(-1)?.name ?? "diese Person";
+      return [`Soll ein Bild von ${name} ins Buchungsfenster? Deine Kunden sehen es bei der Auswahl. Das geht auch später.`];
+    },
+    ask: { kind: "card", card: "photo" },
+    echo: (v) => (v === "skip" ? "Später" : "Bild gespeichert"),
+    save: async (c, v) => {
+      if (v === "skip" || !(v instanceof File)) return;
+      const person = people(c).at(-1);
+      if (!person) return;
+      const body = new FormData();
+      body.append("file", v);
+      await c.app("POST", `/staff/${person.id}/photo`, body);
+    },
+    next: (c) => (typeof c.answers._back === "string" ? String(c.answers._back) : c.answers.who === "solo" ? "sum2" : "more"),
   },
   more: {
     id: "more",
@@ -339,7 +358,7 @@ export const NODES: Record<string, Node> = {
     ask: { kind: "card", card: "prices" },
     echo: () => "Preise gespeichert",
     save: async (c, v) => {
-      const priced = v as { name: string; min: number; kind: string; cents: number | null; max: number | null }[];
+      const priced = v as { name: string; min: number; kind: string; cents: number | null; max: number | null; apply?: number; process?: number }[];
       c.answers.priced = priced;
       const boot = c.boot = await c.reload();
       const have = new Set(boot.services.map((s) => s.name.toLowerCase()));
@@ -356,8 +375,8 @@ export const NODES: Record<string, Node> = {
             name: pick.name,
             durationMin: price?.min ?? pick.min,
             bufferMin: pick.buffer,
-            applyMin: pick.apply,
-            processMin: pick.process,
+            applyMin: price?.apply ?? pick.apply,
+            processMin: price?.process ?? pick.process,
             staffIds,
             categoryId: id,
             priceCents: price?.kind === "ohne" ? null : price?.cents ?? null,
@@ -411,10 +430,13 @@ export const NODES: Record<string, Node> = {
     },
     say: (c) => {
       const sample = picksOf(c).find((p) => p.extra)?.name ?? "eine Pflege";
-      return [`Sollen Kunden Extras wie ${sample} direkt dazubuchen können?`];
+      return [
+        `Beim Buchen schlagen wir ein Extra vor, zum Beispiel ${sample}.`,
+        "Der Gast sieht das als Angebot und kann es dazunehmen. Soll das so sein?",
+      ];
     },
     ask: { kind: "card", card: "cross" },
-    echo: (v) => (v === "no" ? "Nein, danke" : "Zusammen buchbar"),
+    echo: (v) => (v === "no" ? "Nein, danke" : "Wird vorgeschlagen"),
     save: async (c, v) => {
       if (v === "no") return;
       const choice = v as { extras: string[]; mains: string[] };

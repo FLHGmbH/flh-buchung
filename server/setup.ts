@@ -26,6 +26,7 @@ const rules: [string, RegExp, { track?: keyof Created; guard?: keyof Created }?]
   ["POST", /^\/app\/logo$/],
   ["DELETE", /^\/app\/logo$/],
   ["POST", /^\/app\/staff$/, { track: "staff" }],
+  ["POST", /^\/app\/staff\/[^/]+\/photo$/],
   ["PATCH", /^\/app\/staff\/[^/]+$/],
   ["PUT", /^\/app\/staff\/[^/]+\/hours$/],
   ["DELETE", /^\/app\/staff\/([^/]+)$/, { guard: "staff" }],
