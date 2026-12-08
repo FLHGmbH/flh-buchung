@@ -1111,7 +1111,7 @@ api.get("/app/outlook/callback", async (c) => {
       await markOutlookPending(tid).catch(() => {});
       return back("ausstehend");
     }
-    return back(kind === "cancel" ? "abgebrochen" : "fehler");
+    return back("fehler");
   }
   const code = c.req.query("code") ?? "";
   if (!code || tid !== tenantId(c)) return back("fehler");

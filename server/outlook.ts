@@ -53,10 +53,11 @@ export function outlookAuthUrl(origin: string, tid: string, check = false) {
   return `${authBase()}/authorize?${q}`;
 }
 
-export function outlookReturn(error: string, subcode: string, description: string): "cancel" | "pending" | "fail" {
-  if (subcode === "cancel" || /AADSTS65004/i.test(description)) return "cancel";
+export function outlookReturn(error: string, subcode: string, description: string): "pending" | "fail" {
+  // Die Freigabe-Seite von Microsoft kommt als access_denied + cancel + AADSTS65004 zurück,
+  // derselbe Code wie ein echter Abbruch. Beides heißt hier: noch nicht verbunden.
   if (error === "consent_required" || error === "interaction_required" || error === "access_denied") return "pending";
-  if (/AADSTS(65001|90094|650052)/i.test(description)) return "pending";
+  if (subcode === "cancel" || /AADSTS(65004|65001|90094|650052)/i.test(description)) return "pending";
   return "fail";
 }
 

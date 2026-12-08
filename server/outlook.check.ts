@@ -34,8 +34,7 @@ assert(readOutlookEvent({ id: "e4", isAllDay: true, start: { dateTime: "2026-10-
 assert(readOutlookEvent({ id: "e5", type: "seriesMaster", subject: "Serie", start: { dateTime: "2026-10-20T08:00:00.0000000", timeZone: "UTC" }, end: { dateTime: "2026-10-20T09:00:00.0000000", timeZone: "UTC" } }) === null, "series");
 
 assert(outlookReturn("access_denied", "", "AADSTS90094: Admin consent is required") === "pending", "admin wait");
-assert(outlookReturn("access_denied", "cancel", "") === "cancel", "user cancel");
-assert(outlookReturn("access_denied", "", "AADSTS65004: User declined") === "cancel", "declined");
+assert(outlookReturn("access_denied", "cancel", "AADSTS65004: User declined") === "pending", "approval page");
 assert(outlookReturn("server_error", "", "boom") === "fail", "other");
 
 console.log("outlook ok");
