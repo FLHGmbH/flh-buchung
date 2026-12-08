@@ -1052,7 +1052,7 @@ api.get("/app/google/start", (c) => {
 
 api.get("/app/google/callback", async (c) => {
   const origin = siteOrigin(c.req.url);
-  const back = (q: string) => c.redirect(`${origin}/app/zeiten?google=${q}`);
+  const back = (q: string) => c.redirect(`${origin}/app?google=${q}`);
   if (!origin || !googleConfigured()) return c.json({ error: "Google ist auf dem Server nicht eingerichtet." }, 503);
   if (c.req.query("error")) return back("abgebrochen");
   const code = c.req.query("code") ?? "";
@@ -1120,7 +1120,7 @@ api.get("/app/outlook/start", (c) => {
 
 api.get("/app/outlook/callback", async (c) => {
   const origin = siteOrigin(c.req.url);
-  const back = (q: string) => c.redirect(`${origin}/app/zeiten?outlook=${q}`);
+  const back = (q: string) => c.redirect(`${origin}/app?outlook=${q}`);
   if (!origin || !outlookConfigured()) return c.json({ error: "Outlook ist auf dem Server nicht eingerichtet." }, 503);
   const secret = process.env.OUTLOOK_CLIENT_SECRET?.trim() ?? "";
   const tid = readState(c.req.query("state") ?? "", secret);

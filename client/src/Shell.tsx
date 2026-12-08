@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useSearchParams } from "react-router-dom";
 import { api, type Actor } from "./api";
 import { gsap, PageMotion, reduced, useGSAP } from "./motion";
-import { Avatar } from "./ui";
+import { Avatar, Modal } from "./ui";
+import { GoogleSync, OutlookSync } from "./CalendarSync";
 import { LiveBookings } from "./Live";
 import { Mark } from "./Mark";
 import { Tour } from "./Tour";
@@ -107,67 +107,57 @@ const THEMES: { id: ThemeChoice; label: string }[] = [
   { id: "dark", label: "Dunkel" },
 ];
 
-function UserChip({ name, sub, className }: { name: string; sub: string; className: string }) {
-  const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<ThemeChoice>(readTheme);
-  const btn = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<{ left: number; bottom: number; width: number } | null>(null);
-  useEffect(() => {
-    if (!open || !btn.current) return;
-    const place = () => {
-      const r = btn.current!.getBoundingClientRect();
-      setBox({ left: Math.max(8, r.left), bottom: window.innerHeight - r.top + 8, width: Math.max(240, r.width) });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (btn.current?.contains(t) || panel.current?.contains(t)) return;
-      setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
+const GEAR = (
+  <svg className="who-gear" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+function UserChip({ name, sub, className, onOpen }: { name: string; sub: string; className: string; onOpen: () => void }) {
   return (
-    <>
-      <button ref={btn} type="button" className={className} aria-expanded={open} aria-haspopup="dialog" aria-label="Einstellungen" onClick={() => setOpen((v) => !v)}>
-        <Avatar name={name} size={40} />
-        <div>
-          <strong>{name}</strong>
-          <span>{sub}</span>
-        </div>
-      </button>
-      {open && box ? createPortal(
-        <div ref={panel} className="user-menu" role="dialog" aria-label="Einstellungen" style={{ left: box.left, bottom: box.bottom, width: box.width }}>
-          <strong>Einstellungen</strong>
-          <fieldset>
-            <legend>Darstellung</legend>
+    <button type="button" className={className} aria-haspopup="dialog" aria-label={`${name}: Einstellungen öffnen`} onClick={onOpen}>
+      <Avatar name={name} size={40} />
+      <div>
+        <strong>{name}</strong>
+        <span>{sub}</span>
+      </div>
+      {GEAR}
+    </button>
+  );
+}
+
+function SettingsModal({ calendars, onClose }: { calendars: boolean; onClose: () => void }) {
+  const [choice, setChoice] = useState<ThemeChoice>(readTheme);
+  return (
+    <Modal title="Einstellungen" onClose={onClose}>
+      <div className="settings">
+        <section>
+          <h3>Darstellung</h3>
+          <div className="settings-theme" role="radiogroup" aria-label="Darstellung">
             {THEMES.map((t) => (
-              <label key={t.id}>
+              <label key={t.id} className={choice === t.id ? "on" : ""}>
                 <input type="radio" name="flh-theme" checked={choice === t.id} onChange={() => { setChoice(t.id); saveTheme(t.id); }} />
                 {t.label}
               </label>
             ))}
-          </fieldset>
-          <p>System folgt der Einstellung deines Geräts.</p>
-        </div>,
-        document.body,
-      ) : null}
-    </>
+          </div>
+          <p className="hint-line">System folgt der Einstellung deines Geräts.</p>
+        </section>
+        {calendars ? (
+          <>
+            <section>
+              <h3>Google Kalender</h3>
+              <GoogleSync />
+            </section>
+            <section>
+              <h3>Outlook Kalender</h3>
+              <OutlookSync />
+            </section>
+          </>
+        ) : null}
+      </div>
+    </Modal>
   );
 }
 
@@ -178,6 +168,19 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
   const [narrow, setNarrow] = useState(false);
   const [more, setMore] = useState(false);
   const loc = useLocation();
+  const [params, setParams] = useSearchParams();
+  // Rückkehr von der Google-/Outlook-Anmeldung (?google=… / ?outlook=…) öffnet die Einstellungen.
+  const [settings, setSettings] = useState(() => params.has("google") || params.has("outlook"));
+  const openSettings = () => { setMore(false); setNav(false); setSettings(true); };
+  const closeSettings = () => {
+    setSettings(false);
+    if (params.has("google") || params.has("outlook")) {
+      const next = new URLSearchParams(params);
+      next.delete("google");
+      next.delete("outlook");
+      setParams(next, { replace: true });
+    }
+  };
   const side = useRef<HTMLElement>(null);
   useEffect(() => { api.prefetch(kd ? "/app" : "/admin"); }, [kd]);
   useLayoutEffect(() => {
@@ -272,7 +275,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
           )}
         </nav>
         <div className="grow" />
-        <UserChip className="who" name={actor.name} sub={actor.tenantName || "FLH DIGITAL"} />
+        <UserChip className="who" name={actor.name} sub={actor.tenantName || "FLH DIGITAL"} onOpen={openSettings} />
         {kd ? (
           <button type="button" className="tour-launch" onClick={startTour} title={tourTitle}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -322,7 +325,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
             <>
               <button type="button" className={"more-scrim" + (tour ? " is-tour" : "")} aria-label="Menü schließen" onClick={() => setMore(false)} />
               <div className="more-sheet" id="more-sheet" role="dialog" aria-label="Mehr">
-                <UserChip className="more-who" name={actor.name} sub={actor.tenantName || "FLH DIGITAL"} />
+                <UserChip className="more-who" name={actor.name} sub={actor.tenantName || "FLH DIGITAL"} onOpen={openSettings} />
                 <nav>
                   {link("/app/mitarbeiter", "Mitarbeiter", "nav-staff")}
                   {link("/app/abwesenheit", "Abwesenheit")}
@@ -338,6 +341,7 @@ export function Shell({ actor, onLogout }: { actor: Actor; onLogout: () => void 
           ) : null}
         </>
       ) : null}
+      {settings ? <SettingsModal calendars={kd} onClose={closeSettings} /> : null}
       {kd ? <LiveBookings /> : null}
       {kd ? <PrivacyPrompt /> : null}
       {tour ? <Tour key={tour} onClose={() => setTour(0)} /> : null}

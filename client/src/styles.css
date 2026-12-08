@@ -113,24 +113,26 @@ svg[width="28"] { width: 1.75rem; height: 1.75rem; }
   text-align: left;
   cursor: pointer;
 }
-.sidebar button.who:hover,
-.sidebar button.who[aria-expanded="true"] { background: var(--side-hover); }
-.user-menu {
-  position: fixed;
-  z-index: 80;
-  background: #fff;
-  color: var(--ink);
-  border: 0.0625rem solid #e5e7eb;
-  border-radius: 0.75rem;
-  box-shadow: 0 1rem 2.5rem rgba(15, 23, 32, 0.18);
-  padding: 0.9rem 1rem 0.85rem;
+.sidebar button.who:hover { background: var(--side-hover); }
+.sidebar .who > div { flex: 1; }
+.who-gear { flex-shrink: 0; margin-left: auto; color: #94a3b8; transition: transform 0.25s ease, color 0.15s ease; }
+.sidebar button.who:hover .who-gear,
+.sidebar button.who:focus-visible .who-gear { color: #fff; transform: rotate(45deg); }
+button.more-who .who-gear { color: #6b7280; }
+button.more-who > div { flex: 1; min-width: 0; }
+.settings { display: flex; flex-direction: column; gap: 1.1rem; }
+.settings section + section { border-top: 0.0625rem solid #edf1f3; padding-top: 1.1rem; }
+.settings h3 { margin: 0 0 0.6rem; font-size: 0.875rem; font-weight: 700; color: var(--ink); }
+.settings .hint-line { margin-bottom: 0.6rem; }
+.settings .hours-foot { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.25rem; }
+.settings-theme { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; margin-bottom: 0.5rem; }
+.settings-theme label {
+  display: flex; align-items: center; justify-content: center; gap: 0.45rem;
+  min-height: 2.5rem; border: 0.0625rem solid #e5e7eb; border-radius: 0.6rem;
+  font-size: 0.875rem; cursor: pointer;
 }
-.user-menu > strong { display: block; font-size: 0.95rem; margin: 0 0 0.75rem; }
-.user-menu fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; }
-.user-menu legend { font-size: 0.75rem; font-weight: 700; color: #64748b; margin-bottom: 0.25rem; }
-.user-menu label { display: flex; align-items: center; gap: 0.55rem; min-height: 2.25rem; font-size: 0.875rem; cursor: pointer; }
-.user-menu input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--petrol); }
-.user-menu p { margin: 0.55rem 0 0; color: #64748b; font-size: 0.75rem; }
+.settings-theme label.on { border-color: var(--petrol); box-shadow: inset 0 0 0 0.0625rem var(--petrol); font-weight: 600; }
+.settings-theme input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--petrol); }
 .sidebar .who > div { min-width: 0; }
 .sidebar .who strong,
 .sidebar .who strong + span {
@@ -3203,7 +3205,7 @@ html[data-theme="dark"] body[data-app] .topbar { background: var(--paper); color
 html[data-theme="dark"] body[data-app] :is(
   .stat, .dash-card, .hours-card, .set-fold, .staff-card, .card-table, .modal, .hint,
   .cal-bar, .week-cal, .live-toast, .cat-chip, .btn.outline, .shift-day, .tpl-hit,
-  .preview-empty, .user-menu, .week-head, .week-arrow, .donut span, .search input,
+  .preview-empty, .week-head, .week-arrow, .donut span, .search input,
   .copy-row input, .hm-field, .pick, .nav-toggle, .tabbar, .more-sheet
 ) {
   background: var(--white);
@@ -3212,7 +3214,7 @@ html[data-theme="dark"] body[data-app] :is(
 }
 html[data-theme="dark"] body[data-app] :is(
   .table th, .table td, .hours-row, .card-head, .week-head, .week-time, .week-cell, .month-cell,
-  .set-fold summary, .set-fold[open] summary, .modal-foot, .svc-form .modal-foot, .more-who, .more-sheet nav a
+  .set-fold summary, .set-fold[open] summary, .modal-foot, .svc-form .modal-foot, .more-who, .more-sheet nav a, .settings section + section, .settings-theme label
 ) { border-color: #2a3642; }
 html[data-theme="dark"] body[data-app] .table tbody tr:nth-child(even) { background: #202a33; }
 html[data-theme="dark"] body[data-app] .table.quiet tbody tr:hover,
@@ -3224,10 +3226,10 @@ html[data-theme="dark"] body[data-app] .month-cell.off,
 html[data-theme="dark"] body[data-app] button.week-head:hover { background: #24303a; }
 html[data-theme="dark"] body[data-app] :is(
   .table th, .page .lead, .hint-line, .mono-url, .field span, .when-day, .week-head, .week-switch span,
-  .cal-who, .month-num, .abs strong, .tpl-hit b, .svc-step, .btn.outline, .user-menu legend, .user-menu p,
+  .cal-who, .month-num, .abs strong, .tpl-hit b, .svc-step, .btn.outline,
   .view-switch button, .tabbar a, .tabbar button, .more-who span, .more-foot button
 ) { color: #b7c3cd; }
-html[data-theme="dark"] body[data-app] :is(.page h1, .page-head h1, .dash-card h2, .stat strong, .modal-head h2, .pick-title, .user-menu > strong, .more-who strong, .topbar strong) { color: var(--ink); }
+html[data-theme="dark"] body[data-app] :is(.page h1, .page-head h1, .dash-card h2, .stat strong, .modal-head h2, .pick-title, .settings h3, .more-who strong, .topbar strong) { color: var(--ink); }
 html[data-theme="dark"] body[data-app] :is(.view-switch, .week-switch, .cal-who, .shift-week, .shift-wd, .live-x, .cat-head .gear) { background: #24303a; color: var(--ink); border-color: #2a3642; }
 html[data-theme="dark"] body[data-app] .view-switch button.on,
 html[data-theme="dark"] body[data-app] .cat-chip.on { background: var(--petrol); color: #fff; }
