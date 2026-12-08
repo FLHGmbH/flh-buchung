@@ -556,3 +556,129 @@ html.setup-lock, html.setup-lock body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Arbeitszeiten je Person */
+.setup-people { display: flex; flex-direction: column; gap: 0.625rem; }
+.setup-person {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--white);
+  transition: border-color 200ms, box-shadow 200ms;
+}
+.setup-person.is-open { border-color: var(--brand-line); box-shadow: 0 6px 20px -12px color-mix(in srgb, var(--brand) 50%, transparent); }
+.setup-person-head { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0.625rem 0.625rem 0.75rem; }
+.setup-initial {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--white);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+.setup-person-name { flex: 1; min-width: 0; }
+.setup-person-name strong { display: block; line-height: 1.25; }
+.setup-person-name small { display: block; font-size: 0.8125rem; color: var(--graphite-75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.setup-seg { flex: none; display: inline-flex; padding: 0.1875rem; border-radius: 999px; background: var(--paper); }
+.setup .setup-seg button {
+  min-height: 2.375rem;
+  padding: 0.25rem 0.8rem;
+  border: 0;
+  background: transparent;
+  color: var(--graphite-75);
+  font-size: 0.875rem;
+}
+.setup .setup-seg button[aria-pressed="true"],
+.setup .setup-seg button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--white);
+  color: var(--brand-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
+}
+.setup .setup-seg button::before { display: none; }
+.setup-person-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.25rem 0.75rem 0.875rem;
+  animation: setup-rise 320ms var(--ease-out) both;
+}
+.setup .setup-days-sm { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.375rem; max-width: 26rem; }
+.setup .setup-days-sm button { min-width: 0; padding-inline: 0; font-size: 0.875rem; }
+.setup .setup-days-sm button::before { display: none; }
+.setup-range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0.5rem; align-items: center; }
+.setup-error { margin: 0; font-size: 0.8125rem; color: var(--danger); }
+@media (max-width: 30rem) {
+  .setup-person-head { flex-wrap: wrap; }
+  .setup-seg { width: 100%; }
+  .setup .setup-seg button { flex: 1; }
+}
+
+/* Leistungen: Suche mit Vorschlägen */
+.setup-label { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--graphite-75); }
+.setup-search { position: relative; }
+.setup-search > svg { position: absolute; left: 0.9rem; top: 0.9rem; color: var(--graphite-50); pointer-events: none; }
+.setup .setup-search input { padding-left: 2.6rem; border-radius: 999px; min-height: 3rem; }
+.setup-hits {
+  list-style: none;
+  margin: 0.375rem 0 0;
+  padding: 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--white);
+  box-shadow: 0 12px 32px -12px rgb(15 23 42 / 0.25);
+  animation: setup-fade 180ms var(--ease-out) both;
+}
+.setup-hits li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.625rem;
+  cursor: pointer;
+}
+.setup-hits li.is-hi { background: var(--brand-soft); }
+.setup-hits small { flex: none; color: var(--graphite-50); font-size: 0.8125rem; }
+.setup-hit-new { color: var(--brand-ink); font-weight: 600; }
+.setup .setup-more { border-style: dashed; color: var(--graphite-75); }
+.setup .setup-more::before { display: none; }
+.setup-picked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.375rem; }
+.setup-picked li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--brand-soft);
+  animation: setup-pop 300ms var(--ease-spring) both;
+  transform-origin: 0 50%;
+}
+.setup-picked span { flex: 1; min-width: 0; }
+.setup-picked em { font-style: normal; color: var(--graphite-50); font-size: 0.8125rem; }
+.setup-picked small { flex: none; color: var(--graphite-75); font-size: 0.8125rem; }
+.setup .setup-picked button { flex: none; width: 2.25rem; min-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; padding: 0; border: 0; background: transparent; color: var(--graphite-75); }
+.setup .setup-picked button:hover:not(:disabled) { background: var(--white); color: var(--danger); }
+.setup-empty { margin: 0; padding: 0.75rem 0.875rem; border: 1px dashed var(--line); border-radius: 0.75rem; font-size: 0.875rem; color: var(--graphite-50); }
+
+/* Preise */
+.setup-price { border: 1px solid var(--line); border-radius: 1rem; padding: 0.75rem 0.875rem; display: flex; flex-direction: column; gap: 0.625rem; }
+.setup-price-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.setup-price-head strong { min-width: 0; line-height: 1.3; }
+.setup-price-head .setup-stepper { flex: none; align-self: center; }
+.setup-stepper span { display: flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: 0.875rem; font-weight: 600; }
+.setup-stepper span small { font-size: 0.6875rem; font-weight: 400; color: var(--graphite-50); }
+.setup .setup-stepper button { min-width: 2.25rem; min-height: 2.25rem; }
+.setup-price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.setup-moneys { flex: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 10rem; }
+.setup-money { position: relative; flex: 1; }
+.setup .setup-money input { padding-right: 2rem; text-align: right; }
+.setup-money span { position: absolute; right: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--graphite-50); pointer-events: none; }
+.setup-muted { flex: 1; font-size: 0.875rem; color: var(--graphite-50); }
+@media (max-width: 30rem) {
+  .setup-price-row .setup-seg { width: 100%; }
+  .setup-price-row .setup-seg button { flex: 1; padding-inline: 0.4rem; }
+}

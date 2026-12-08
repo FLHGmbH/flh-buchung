@@ -362,7 +362,7 @@ export const NODES: Record<string, Node> = {
             categoryId: id,
             priceCents: price?.kind === "ohne" ? null : price?.cents ?? null,
             priceMaxCents: price?.kind === "span" ? price.max : null,
-            priceFrom: price?.kind === "ab",
+            priceFrom: false,
           });
           have.add(pick.name.toLowerCase());
           if (first) {

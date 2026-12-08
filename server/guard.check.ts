@@ -26,7 +26,7 @@ assert(priceCents(0) === 0, "zero ok");
 assert(priceCents(-1) === false, "neg price");
 assert(priceCents(29.5) === false, "float cents");
 assert(priceQuote(null, null, false).priceCents === null, "no quote");
-assert(priceQuote(2500, null, true).priceFrom === true && priceQuote(2500, null, true).priceCents === 2500, "ab");
+assert("error" in priceQuote(2500, null, true), "ab rejected");
 assert(priceQuote(2500, 4000, false).priceMaxCents === 4000, "span");
 assert("error" in priceQuote(4000, 2500, false), "span order");
 assert("error" in priceQuote(2500, 4000, true), "ab and span");

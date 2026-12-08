@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { setupApi, type ApiErr, type Bootstrap, type SetupInfo, type SetupProgress } from "./api";
-import type { Area, Tpl } from "./catalog";
+import { CATALOG, type Area, type Tpl } from "./catalog";
 import { reduced } from "./motion";
 import { GuestPrivacy } from "./privacy";
 import { extrasFor, hoursFrom, nudge, STAFF_COLORS } from "./setupFlow";
@@ -274,106 +274,236 @@ function PrivacyCard({ info, onCommit }: { info: SetupInfo; onCommit: (value: un
   const [open, setOpen] = useState(false);
   return (
     <div className="setup-card">
+      <button className="is-go" type="button" onClick={() => onCommit("template")}>Vorlage übernehmen (Empfohlen)</button>
       <button type="button" aria-pressed={open} onClick={() => setOpen((v) => !v)}>Vorlage ansehen</button>
       {open ? <div className="setup-preview"><GuestPrivacy tenant={{ name: info.tenant.name, address: info.tenant.address, email: info.tenant.contactEmail, phone: info.tenant.phone, website: info.tenant.website }} /></div> : null}
-      <button className="is-go" type="button" onClick={() => onCommit("template")}>Vorlage übernehmen</button>
       <button type="button" onClick={() => onCommit("own")}>Eigenen Text</button>
     </div>
   );
 }
 
 function StaffHoursCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
-  const people = (answers.people as { id: string; name: string }[] | undefined) ?? [];
+  const people = (answers.people as { id: string; name: string; color?: string }[] | undefined) ?? [];
   const openDays = [...new Set(boot.hours.map((h) => h.weekday))];
-  const [rows, setRows] = useState(() => people.map((p) => ({ id: p.id, name: p.name, days: openDays, start: "09:00", end: "18:00", custom: false })));
+  const first = boot.hours[0];
+  const [rows, setRows] = useState(() => people.map((p) => ({ id: p.id, name: p.name, days: openDays, start: first?.startHm.slice(0, 5) ?? "09:00", end: first?.endHm.slice(0, 5) ?? "18:00", custom: false })));
+  type Row = (typeof rows)[number];
+  const patch = (i: number, next: Partial<Row>) => setRows((cur) => cur.map((r, j) => (j === i ? { ...r, ...next } : r)));
+  const bad = rows.some((r) => r.custom && (!r.days.length || r.start >= r.end));
+  const color = (i: number) => people[i]?.color ?? boot.staff.find((s) => s.id === rows[i].id)?.color ?? STAFF_COLORS[i % STAFF_COLORS.length];
   return (
-    <form className="setup-card" onSubmit={(e) => { e.preventDefault(); onCommit(rows); }}>
-      {rows.map((row, i) => (
-        <fieldset key={row.id}>
-          <legend>{row.name}</legend>
-          <label className="setup-check"><input type="checkbox" checked={row.custom} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, custom: e.target.checked } : r))} /> Eigene Zeiten</label>
-          {row.custom ? (
-            <>
-              <div className="setup-days">
-                {DAYS.map((d) => (
-                  <button key={d.v} type="button" aria-pressed={row.days.includes(d.v)} aria-label={`${row.name} ${d.long}`} onClick={() => setRows((cur) => cur.map((r, j) => j === i ? { ...r, days: r.days.includes(d.v) ? r.days.filter((x) => x !== d.v) : [...r.days, d.v] } : r))}>{d.short}</button>
-                ))}
+    <form className="setup-card" onSubmit={(e) => { e.preventDefault(); if (!bad) onCommit(rows); }}>
+      <div className="setup-people">
+        {rows.map((row, i) => (
+          <section key={row.id} className={"setup-person" + (row.custom ? " is-open" : "")} aria-label={row.name}>
+            <div className="setup-person-head">
+              <span className="setup-initial" style={{ background: color(i) }} aria-hidden="true">{row.name.trim().slice(0, 1).toUpperCase()}</span>
+              <div className="setup-person-name">
+                <strong>{row.name}</strong>
+                <small>{row.custom ? (row.days.length ? `${row.days.slice().sort((x, y) => x - y).map((d) => DAYS.find((x) => x.v === d)?.short).join(", ")} · ${row.start}–${row.end}` : "Noch keine Tage gewählt") : hoursLabel(boot.hours)}</small>
               </div>
-              <div className="setup-grid">
-                <Field label="Von"><input aria-label={`${row.name} von`} type="time" value={row.start} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, start: e.target.value } : r))} /></Field>
-                <Field label="Bis"><input aria-label={`${row.name} bis`} type="time" value={row.end} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, end: e.target.value } : r))} /></Field>
+              <div className="setup-seg" role="group" aria-label={`Arbeitszeit ${row.name}`}>
+                <button type="button" aria-pressed={!row.custom} onClick={() => patch(i, { custom: false })}>Wie geöffnet</button>
+                <button type="button" aria-pressed={row.custom} onClick={() => patch(i, { custom: true })}>Eigene</button>
               </div>
-            </>
-          ) : null}
-        </fieldset>
-      ))}
-      <button className="is-go" type="submit">Speichern</button>
+            </div>
+            {row.custom ? (
+              <div className="setup-person-body">
+                <div className="setup-days setup-days-sm">
+                  {DAYS.map((d) => (
+                    <button key={d.v} type="button" aria-pressed={row.days.includes(d.v)} aria-label={`${row.name} ${d.long}`} onClick={() => patch(i, { days: row.days.includes(d.v) ? row.days.filter((x) => x !== d.v) : [...row.days, d.v] })}>{d.short}</button>
+                  ))}
+                </div>
+                <div className="setup-range">
+                  <input aria-label={`${row.name} von`} type="time" value={row.start} onChange={(e) => patch(i, { start: e.target.value })} />
+                  <span className="setup-dash">–</span>
+                  <input aria-label={`${row.name} bis`} type="time" value={row.end} onChange={(e) => patch(i, { end: e.target.value })} />
+                </div>
+                {row.custom && row.start >= row.end ? <p className="setup-error">Ende muss nach dem Beginn liegen.</p> : null}
+              </div>
+            ) : null}
+          </section>
+        ))}
+      </div>
+      <button className="is-go" type="submit" disabled={bad}>Speichern</button>
     </form>
   );
 }
 
 function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
   const area = ((answers.areas as Area[]) ?? [])[(answers._ai as number) ?? 0];
-  const names = [...boot.services.map((s) => s.name), ...((answers.picks as { name: string }[] | undefined) ?? []).map((p) => p.name)];
-  const suggested = area ? suggestFor({ boot, answers } as Ctx, area) : [];
-  const extras = area ? extrasFor([area], names) : [];
-  const [picked, setPicked] = useState<Tpl[]>([]);
-  const [custom, setCustom] = useState("");
-  const [mins, setMins] = useState(30);
-  function toggle(tpl: Tpl) {
-    setPicked((cur) => cur.some((p) => p.name === tpl.name) ? cur.filter((p) => p.name !== tpl.name) : [...cur, tpl]);
+  const earlier = ((answers.picks as (Omit<Tpl, "area"> & { area?: string })[] | undefined) ?? []);
+  const mine = earlier.filter((p) => p.area === area);
+  const taken = new Set([...boot.services.map((s) => s.name), ...earlier.filter((p) => p.area !== area).map((p) => p.name)].map((n) => n.toLowerCase()));
+  const popular = area ? [...suggestFor({ boot, answers: { ...answers, picks: earlier.filter((p) => p.area !== area) } } as unknown as Ctx, area), ...extrasFor([area], [...taken])] : [];
+  const [picked, setPicked] = useState<Tpl[]>(() => mine.map((p) => ({ ...p, area: area ? [area] : [] })));
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const [all, setAll] = useState(false);
+  const isOn = (name: string) => picked.some((p) => p.name.toLowerCase() === name.toLowerCase());
+  const query = q.trim().toLowerCase();
+  const hits = query
+    ? CATALOG.filter((t) => !taken.has(t.name.toLowerCase()) && t.name.toLowerCase().includes(query))
+      .sort((x, y) => Number(!x.area.includes(area)) - Number(!y.area.includes(area)) || x.name.toLowerCase().indexOf(query) - y.name.toLowerCase().indexOf(query))
+      .slice(0, 6)
+    : [];
+  const exact = hits.some((h) => h.name.toLowerCase() === query) || isOn(query) || taken.has(query);
+  const options: ({ tpl: Tpl } | { custom: string })[] = query ? [...hits.map((tpl) => ({ tpl })), ...(exact ? [] : [{ custom: q.trim() }])] : [];
+  function add(tpl: Tpl) {
+    if (!isOn(tpl.name)) setPicked((cur) => [...cur, tpl]);
+    setQ("");
+    setHi(0);
   }
+  function choose(o: { tpl: Tpl } | { custom: string }) {
+    if ("tpl" in o) add(o.tpl);
+    else add({ group: "Eigene", name: o.custom, min: 30, buffer: 0, apply: 0, process: 0, area: area ? [area] : [] });
+  }
+  function toggle(tpl: Tpl) {
+    if (isOn(tpl.name)) setPicked((cur) => cur.filter((p) => p.name !== tpl.name));
+    else add(tpl);
+  }
+  const shown = all ? popular : popular.slice(0, 6);
   return (
     <div className="setup-card">
-      <div className="setup-days setup-chips">
-        {[...suggested, ...extras, ...picked.filter((p) => p.group === "Eigene")].map((tpl) => (
-          <button key={tpl.name} type="button" aria-pressed={picked.some((p) => p.name === tpl.name)} onClick={() => toggle(tpl)}>{tpl.name}<small>{tpl.min} Min.</small></button>
-        ))}
+      <div className="setup-search">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M14 14l4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+        <input
+          role="combobox"
+          aria-expanded={options.length > 0}
+          aria-controls="setup-hits"
+          aria-activedescendant={options.length ? `setup-hit-${hi}` : undefined}
+          aria-label="Leistung suchen oder eintippen"
+          placeholder="Leistung suchen oder eintippen …"
+          value={q}
+          onChange={(e) => { setQ(e.target.value); setHi(0); }}
+          onKeyDown={(e) => {
+            if (!options.length) return;
+            if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => (h + 1) % options.length); }
+            if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => (h - 1 + options.length) % options.length); }
+            if (e.key === "Enter") { e.preventDefault(); choose(options[hi] ?? options[0]); }
+            if (e.key === "Escape") { e.stopPropagation(); setQ(""); }
+          }}
+        />
+        {options.length ? (
+          <ul className="setup-hits" id="setup-hits" role="listbox">
+            {options.map((o, i) => (
+              <li key={"tpl" in o ? o.tpl.name : "custom"} id={`setup-hit-${i}`} role="option" aria-selected={i === hi} className={i === hi ? "is-hi" : ""} onMouseDown={(e) => { e.preventDefault(); choose(o); }} onMouseEnter={() => setHi(i)}>
+                {"tpl" in o ? (
+                  <>
+                    <span>{o.tpl.name}</span>
+                    <small>{o.tpl.min} Min.</small>
+                  </>
+                ) : (
+                  <span className="setup-hit-new">+ „{o.custom}“ als eigene Leistung hinzufügen</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
-      <div className="setup-inline">
-        <input aria-label="Eigene Leistung" placeholder="Fehlt etwas? Eigene Leistung" value={custom} onChange={(e) => setCustom(e.target.value)} />
-        <input className="setup-mins" aria-label="Dauer in Minuten" type="number" min={5} max={480} value={mins} onChange={(e) => setMins(Number(e.target.value) || 30)} />
-        <span className="setup-unit">Min.</span>
-        <button type="button" disabled={!custom.trim() || !area} onClick={() => { toggle({ group: "Eigene", name: custom.trim(), min: mins, buffer: 0, apply: 0, process: 0, area: area ? [area] : [] }); setCustom(""); }}>+ Dazu</button>
+      {popular.length ? (
+        <div className="setup-group">
+          <p className="setup-label">Beliebt bei {area}</p>
+          <div className="setup-days setup-chips">
+            {shown.map((tpl) => (
+              <button key={tpl.name} type="button" aria-pressed={isOn(tpl.name)} onClick={() => toggle(tpl)}>{tpl.name}<small>{tpl.min} Min.</small></button>
+            ))}
+            {popular.length > 6 ? <button type="button" className="setup-more" onClick={() => setAll((v) => !v)}>{all ? "Weniger" : `Alle anzeigen (${popular.length})`}</button> : null}
+          </div>
+        </div>
+      ) : null}
+      <div className="setup-group">
+        <p className="setup-label">Deine Auswahl{picked.length ? ` (${picked.length})` : ""}</p>
+        {picked.length ? (
+          <ul className="setup-picked">
+            {picked.map((p) => (
+              <li key={p.name}>
+                <span>{p.name}{p.group === "Eigene" ? <em> · eigene</em> : null}</span>
+                <small>{p.min} Min.</small>
+                <button type="button" aria-label={`${p.name} entfernen`} onClick={() => setPicked((cur) => cur.filter((x) => x.name !== p.name))}>
+                  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="setup-empty">Noch nichts ausgewählt. Such oben oder tipp einen Vorschlag an.</p>}
       </div>
       <button className="is-go" type="button" disabled={!picked.length} onClick={() => onCommit(picked)}>{picked.length ? `${picked.length} übernehmen` : "Weiter"}</button>
     </div>
   );
 }
 
+const PRICE_KINDS = [
+  { v: "fest", label: "Festpreis" },
+  { v: "span", label: "von–bis" },
+  { v: "ohne", label: "ohne Preis" },
+];
+
 function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
   const picks = (answers.picks as { name: string; min: number }[] | undefined) ?? [];
+  const before = (answers.priced as { name: string; min: number; kind: string; cents: number | null; max: number | null }[] | undefined) ?? [];
   const names = [...new Map(picks.map((p) => [p.name, p])).values()];
-  const [rows, setRows] = useState(() => names.map((p) => ({ name: p.name, min: p.min, kind: "fest", cents: null as number | null, max: null as number | null, euro: "", euroMax: "" })));
-  function euros(raw: string) {
+  const euro = (c: number | null | undefined) => (c == null ? "" : String(c / 100).replace(".", ","));
+  const [rows, setRows] = useState(() => names.map((p) => {
+    const old = before.find((b) => b.name === p.name);
+    const kind = old?.kind === "span" || old?.kind === "ohne" ? old.kind : "fest";
+    return { name: p.name, min: old?.min ?? p.min, kind, euro: euro(old?.cents), euroMax: euro(old?.max) };
+  }));
+  type Row = (typeof rows)[number];
+  const patch = (i: number, next: Partial<Row>) => setRows((cur) => cur.map((r, j) => (j === i ? { ...r, ...next } : r)));
+  function cents(raw: string) {
     if (!raw.trim()) return null;
     const n = Number(raw.trim().replace(",", "."));
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
   }
+  const bad = (r: Row) => r.kind === "span" && cents(r.euro) != null && cents(r.euroMax) != null && cents(r.euroMax)! <= cents(r.euro)!;
   return (
     <form className="setup-card" onSubmit={(e) => {
       e.preventDefault();
-      onCommit(rows.map((r) => ({ name: r.name, min: r.min, kind: r.kind, cents: r.kind === "ohne" ? null : euros(r.euro), max: r.kind === "span" ? euros(r.euroMax) : null })));
+      if (rows.some(bad)) return;
+      onCommit(rows.map((r) => ({ name: r.name, min: r.min, kind: r.kind, cents: r.kind === "ohne" ? null : cents(r.euro), max: r.kind === "span" ? cents(r.euroMax) : null })));
     }}>
-      {rows.map((row, i) => (
-        <fieldset key={row.name}>
-          <legend>{row.name}</legend>
-          <div className="setup-stepper">
-            <button type="button" aria-label="5 Minuten weniger" onClick={() => setRows((cur) => cur.map((r, j) => j === i ? { ...r, min: nudge(r.min, -5) } : r))}>−</button>
-            <span>{row.min} Min.</span>
-            <button type="button" aria-label="5 Minuten mehr" onClick={() => setRows((cur) => cur.map((r, j) => j === i ? { ...r, min: nudge(r.min, 5) } : r))}>+</button>
-          </div>
-          <select aria-label={`Preisart ${row.name}`} value={row.kind} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, kind: e.target.value } : r))}>
-            <option value="fest">Festpreis</option>
-            <option value="ab">ab</option>
-            <option value="span">von–bis</option>
-            <option value="ohne">ohne Preis</option>
-          </select>
-          {row.kind === "ohne" ? null : <input aria-label={`Preis ${row.name}`} inputMode="decimal" placeholder={row.kind === "ab" ? "ab" : "Preis"} value={row.euro} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, euro: e.target.value } : r))} />}
-          {row.kind === "span" ? <input aria-label={`Preis bis ${row.name}`} inputMode="decimal" placeholder="bis" value={row.euroMax} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, euroMax: e.target.value } : r))} /> : null}
-        </fieldset>
-      ))}
-      <button className="is-go" type="submit">Speichern</button>
+      <p className="setup-hint">Preise und Dauer kannst du später jederzeit ändern. Leer lassen geht auch.</p>
+      <div className="setup-people">
+        {rows.map((row, i) => (
+          <section key={row.name} className="setup-price" aria-label={row.name}>
+            <div className="setup-price-head">
+              <strong>{row.name}</strong>
+              <div className="setup-stepper" role="group" aria-label={`Dauer ${row.name}`}>
+                <button type="button" aria-label="5 Minuten weniger" onClick={() => patch(i, { min: nudge(row.min, -5) })}>−</button>
+                <span><small>Dauer</small>{row.min} Min.</span>
+                <button type="button" aria-label="5 Minuten mehr" onClick={() => patch(i, { min: nudge(row.min, 5) })}>+</button>
+              </div>
+            </div>
+            <div className="setup-price-row">
+              <div className="setup-seg" role="group" aria-label={`Preisart ${row.name}`}>
+                {PRICE_KINDS.map((k) => (
+                  <button key={k.v} type="button" aria-pressed={row.kind === k.v} onClick={() => patch(i, { kind: k.v })}>{k.label}</button>
+                ))}
+              </div>
+              {row.kind === "ohne" ? <span className="setup-muted">Preis wird nicht angezeigt</span> : (
+                <div className="setup-moneys">
+                  <label className="setup-money">
+                    <input aria-label={row.kind === "span" ? `Preis von ${row.name}` : `Preis ${row.name}`} inputMode="decimal" placeholder={row.kind === "span" ? "von" : "0,00"} value={row.euro} onChange={(e) => patch(i, { euro: e.target.value })} />
+                    <span>€</span>
+                  </label>
+                  {row.kind === "span" ? (
+                    <>
+                      <span className="setup-dash">–</span>
+                      <label className="setup-money">
+                        <input aria-label={`Preis bis ${row.name}`} inputMode="decimal" placeholder="bis" value={row.euroMax} onChange={(e) => patch(i, { euroMax: e.target.value })} />
+                        <span>€</span>
+                      </label>
+                    </>
+                  ) : null}
+                </div>
+              )}
+            </div>
+            {bad(row) ? <p className="setup-error">„bis“ muss größer sein als „von“.</p> : null}
+          </section>
+        ))}
+      </div>
+      <button className="is-go" type="submit" disabled={rows.some(bad)}>Speichern</button>
     </form>
   );
 }
