@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { setupApi, type ApiErr, type Bootstrap, type SetupInfo, type SetupProgress } from "./api";
 import type { Area, Tpl } from "./catalog";
@@ -45,6 +45,15 @@ function meta(name: string, content: string) {
   el.setAttribute("content", content);
 }
 
+function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
+  return (
+    <label className={"setup-field" + (wide ? " is-wide" : "")}>
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
 function Ask({ node, info, boot, answers, onCommit, onJump }: {
   node: Node;
   info: SetupInfo;
@@ -57,9 +66,13 @@ function Ask({ node, info, boot, answers, onCommit, onJump }: {
   if (!ask) return null;
   const ctx = { info, boot, answers } as Ctx;
   if (ask.kind === "choice") {
-    return choiceOptions(node, ctx).map((o) => (
-      <button key={o.value} className="is-go" type="button" onClick={() => onCommit(o.value)}>{o.label}</button>
-    ));
+    return (
+      <div className="setup-replies">
+        {choiceOptions(node, ctx).map((o, i) => (
+          <button key={o.value} className={"setup-reply" + (i === 0 ? " is-first" : "")} type="button" onClick={() => onCommit(o.value)}>{o.label}</button>
+        ))}
+      </div>
+    );
   }
   if (ask.kind === "multi") return <MultiAsk ask={ask} answers={answers} nodeId={node.id} onCommit={onCommit} />;
   if (ask.kind === "text") return <TextAsk ask={ask} ctx={ctx} onCommit={onCommit} />;
@@ -90,6 +103,7 @@ function MultiAsk({ ask, answers, nodeId, onCommit }: {
   );
 }
 
+
 function TextAsk({ ask, ctx, onCommit }: {
   ask: { placeholder: string; prefill?: (c: Ctx) => string; required?: boolean };
   ctx: Ctx;
@@ -98,9 +112,11 @@ function TextAsk({ ask, ctx, onCommit }: {
   const [value, setValue] = useState(ask.prefill?.(ctx) ?? "");
   const blocked = !!ask.required && !value.trim();
   return (
-    <form className="setup-card" onSubmit={(e) => { e.preventDefault(); if (!blocked) onCommit(value.trim()); }}>
+    <form className="setup-card setup-compose" onSubmit={(e) => { e.preventDefault(); if (!blocked) onCommit(value.trim()); }}>
       <input value={value} placeholder={ask.placeholder} aria-label={ask.placeholder} onChange={(e) => setValue(e.target.value)} />
-      <button className="is-go" type="submit" disabled={blocked}>Weiter</button>
+      <button className="is-go setup-send" type="submit" disabled={blocked} aria-label="Senden">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
     </form>
   );
 }
@@ -150,10 +166,12 @@ function ContactCard({ info, answers, onCommit }: { info: SetupInfo; answers: Re
   const known = !!(info.tenant.address && info.tenant.contactEmail);
   return (
     <form className="setup-card" onSubmit={(e) => { e.preventDefault(); if (ready) onCommit({ address: address.trim(), phone: phone.trim(), email: email.trim(), website: website.trim() }); }}>
-      <input aria-label="Adresse" placeholder="Adresse" value={address} onChange={(e) => setAddress(e.target.value)} required />
-      <input aria-label="Telefon" placeholder="Telefon" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      <input aria-label="E-Mail" placeholder="E-Mail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <input aria-label="Website" placeholder="Website" value={website} onChange={(e) => setWebsite(e.target.value)} />
+      <div className="setup-grid">
+        <Field label="Adresse *" wide><input placeholder="Straße Nr., PLZ Ort" autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} required /></Field>
+        <Field label="E-Mail *"><input type="email" autoComplete="email" placeholder="hallo@salon.de" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+        <Field label="Telefon"><input type="tel" autoComplete="tel" placeholder="optional" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Field label="Website" wide><input inputMode="url" placeholder="optional" value={website} onChange={(e) => setWebsite(e.target.value)} /></Field>
+      </div>
       <button className="is-go" type="submit" disabled={!ready}>{known ? "Passt" : "Weiter"}</button>
     </form>
   );
@@ -183,20 +201,22 @@ function HoursCard({ answers, onCommit }: { answers: Record<string, unknown>; on
   return (
     <form className="setup-card" onSubmit={save}>
       {split ? days.map((d) => (
-        <div className="setup-days" key={d}>
+        <div className="setup-dayrow" key={d}>
           <span>{DAYS.find((x) => x.v === d)?.short}</span>
           <input aria-label={`${DAYS.find((x) => x.v === d)?.long} von`} type="time" value={per[d]?.start ?? "09:00"} onChange={(e) => setPer((cur) => ({ ...cur, [d]: { start: e.target.value, end: cur[d]?.end ?? "18:00" } }))} />
           <input aria-label={`${DAYS.find((x) => x.v === d)?.long} bis`} type="time" value={per[d]?.end ?? "18:00"} onChange={(e) => setPer((cur) => ({ ...cur, [d]: { start: cur[d]?.start ?? "09:00", end: e.target.value } }))} />
         </div>
       )) : (
         <>
-          <input aria-label="Von" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
-          <input aria-label="Bis" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
-          <label className="setup-days"><input type="checkbox" checked={lunch} onChange={(e) => setLunch(e.target.checked)} /> Mittagspause</label>
+          <div className="setup-grid">
+            <Field label="Öffnet um"><input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
+            <Field label="Schließt um"><input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
+          </div>
+          <label className="setup-check"><input type="checkbox" checked={lunch} onChange={(e) => setLunch(e.target.checked)} /> Mittagspause</label>
           {lunch ? (
-            <div className="setup-days">
-              <input aria-label="Pause von" type="time" value={lunchStart} onChange={(e) => setLunchStart(e.target.value)} />
-              <input aria-label="Pause bis" type="time" value={lunchEnd} onChange={(e) => setLunchEnd(e.target.value)} />
+            <div className="setup-grid">
+              <Field label="Pause ab"><input type="time" value={lunchStart} onChange={(e) => setLunchStart(e.target.value)} /></Field>
+              <Field label="Pause bis"><input type="time" value={lunchEnd} onChange={(e) => setLunchEnd(e.target.value)} /></Field>
             </div>
           ) : null}
         </>
@@ -227,7 +247,7 @@ function StaffHoursCard({ boot, answers, onCommit }: { boot: Bootstrap; answers:
       {rows.map((row, i) => (
         <fieldset key={row.id}>
           <legend>{row.name}</legend>
-          <label><input type="checkbox" checked={row.custom} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, custom: e.target.checked } : r))} /> Eigene Zeiten</label>
+          <label className="setup-check"><input type="checkbox" checked={row.custom} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, custom: e.target.checked } : r))} /> Eigene Zeiten</label>
           {row.custom ? (
             <>
               <div className="setup-days">
@@ -235,8 +255,10 @@ function StaffHoursCard({ boot, answers, onCommit }: { boot: Bootstrap; answers:
                   <button key={d.v} type="button" aria-pressed={row.days.includes(d.v)} aria-label={`${row.name} ${d.long}`} onClick={() => setRows((cur) => cur.map((r, j) => j === i ? { ...r, days: r.days.includes(d.v) ? r.days.filter((x) => x !== d.v) : [...r.days, d.v] } : r))}>{d.short}</button>
                 ))}
               </div>
-              <input aria-label={`${row.name} von`} type="time" value={row.start} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, start: e.target.value } : r))} />
-              <input aria-label={`${row.name} bis`} type="time" value={row.end} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, end: e.target.value } : r))} />
+              <div className="setup-grid">
+                <Field label="Von"><input aria-label={`${row.name} von`} type="time" value={row.start} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, start: e.target.value } : r))} /></Field>
+                <Field label="Bis"><input aria-label={`${row.name} bis`} type="time" value={row.end} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, end: e.target.value } : r))} /></Field>
+              </div>
             </>
           ) : null}
         </fieldset>
@@ -259,15 +281,18 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
   }
   return (
     <div className="setup-card">
-      <div className="setup-days">
-        {[...suggested, ...extras].map((tpl) => (
-          <button key={tpl.name} type="button" aria-pressed={picked.some((p) => p.name === tpl.name)} onClick={() => toggle(tpl)}>{tpl.name}</button>
+      <div className="setup-days setup-chips">
+        {[...suggested, ...extras, ...picked.filter((p) => p.group === "Eigene")].map((tpl) => (
+          <button key={tpl.name} type="button" aria-pressed={picked.some((p) => p.name === tpl.name)} onClick={() => toggle(tpl)}>{tpl.name}<small>{tpl.min} Min.</small></button>
         ))}
       </div>
-      <input aria-label="Eigene Leistung" placeholder="Eigene Leistung" value={custom} onChange={(e) => setCustom(e.target.value)} />
-      <input aria-label="Dauer in Minuten" type="number" min={5} max={480} value={mins} onChange={(e) => setMins(Number(e.target.value) || 30)} />
-      <button type="button" disabled={!custom.trim() || !area} onClick={() => { toggle({ group: "Eigene", name: custom.trim(), min: mins, buffer: 0, apply: 0, process: 0, area: area ? [area] : [] }); setCustom(""); }}>Dazu</button>
-      <button className="is-go" type="button" disabled={!picked.length} onClick={() => onCommit(picked)}>Weiter</button>
+      <div className="setup-inline">
+        <input aria-label="Eigene Leistung" placeholder="Fehlt etwas? Eigene Leistung" value={custom} onChange={(e) => setCustom(e.target.value)} />
+        <input className="setup-mins" aria-label="Dauer in Minuten" type="number" min={5} max={480} value={mins} onChange={(e) => setMins(Number(e.target.value) || 30)} />
+        <span className="setup-unit">Min.</span>
+        <button type="button" disabled={!custom.trim() || !area} onClick={() => { toggle({ group: "Eigene", name: custom.trim(), min: mins, buffer: 0, apply: 0, process: 0, area: area ? [area] : [] }); setCustom(""); }}>+ Dazu</button>
+      </div>
+      <button className="is-go" type="button" disabled={!picked.length} onClick={() => onCommit(picked)}>{picked.length ? `${picked.length} übernehmen` : "Weiter"}</button>
     </div>
   );
 }
@@ -289,10 +314,10 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
       {rows.map((row, i) => (
         <fieldset key={row.name}>
           <legend>{row.name}</legend>
-          <div className="setup-days">
-            <button type="button" onClick={() => setRows((cur) => cur.map((r, j) => j === i ? { ...r, min: nudge(r.min, -5) } : r))}>−5</button>
+          <div className="setup-stepper">
+            <button type="button" aria-label="5 Minuten weniger" onClick={() => setRows((cur) => cur.map((r, j) => j === i ? { ...r, min: nudge(r.min, -5) } : r))}>−</button>
             <span>{row.min} Min.</span>
-            <button type="button" onClick={() => setRows((cur) => cur.map((r, j) => j === i ? { ...r, min: nudge(r.min, 5) } : r))}>+5</button>
+            <button type="button" aria-label="5 Minuten mehr" onClick={() => setRows((cur) => cur.map((r, j) => j === i ? { ...r, min: nudge(r.min, 5) } : r))}>+</button>
           </div>
           <select aria-label={`Preisart ${row.name}`} value={row.kind} onChange={(e) => setRows((cur) => cur.map((r, j) => j === i ? { ...r, kind: e.target.value } : r))}>
             <option value="fest">Festpreis</option>
@@ -316,7 +341,7 @@ function WhoCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: Record
     <div className="setup-card">
       <button className="is-go" type="button" onClick={() => onCommit("all")}>Ja, alle</button>
       {areas.map((area) => (
-        <div key={area}>
+        <div key={area} className="setup-group">
           <strong>{area}</strong>
           <div className="setup-days">
             {boot.staff.map((s) => (
@@ -344,9 +369,11 @@ function CrossCard({ answers, onCommit }: { answers: Record<string, unknown>; on
   }
   return (
     <div className="setup-card">
+      <p className="setup-hint">Diese Extras …</p>
       <div className="setup-days">
         {extras.map((name) => <button key={name} type="button" aria-pressed={extraOn.includes(name)} onClick={() => toggle(extraOn, setExtraOn, name)}>{name}</button>)}
       </div>
+      <p className="setup-hint">… kann man zusammen buchen mit:</p>
       <div className="setup-days">
         {mains.map((name) => <button key={name} type="button" aria-pressed={mainOn.includes(name)} onClick={() => toggle(mainOn, setMainOn, name)}>{name}</button>)}
       </div>
@@ -360,7 +387,11 @@ function LogoCard({ onCommit }: { onCommit: (value: unknown) => void }) {
   const [file, setFile] = useState<File | null>(null);
   return (
     <div className="setup-card">
-      <input aria-label="Logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      <label className="setup-drop">
+        <input aria-label="Logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <strong>{file ? file.name : "Logo auswählen"}</strong>
+        <small>PNG, JPG oder WebP</small>
+      </label>
       <button className="is-go" type="button" disabled={!file} onClick={() => file && onCommit(file)}>Logo speichern</button>
       <button type="button" onClick={() => onCommit("skip")}>Habe keins</button>
     </div>
@@ -372,9 +403,11 @@ function ColorCard({ onCommit }: { onCommit: (value: unknown) => void }) {
   return (
     <div className="setup-card">
       <div className="setup-days">
-        {STAFF_COLORS.map((c) => <button key={c} type="button" aria-label={c} style={{ background: c }} onClick={() => onCommit(c)} />)}
+        {STAFF_COLORS.map((c) => <button key={c} className="setup-swatch" type="button" aria-label={`Farbe ${c}`} style={{ background: c }} onClick={() => onCommit(c)} />)}
+        <label className="setup-swatch is-custom" style={{ background: hex }}>
+          <input aria-label="Eigene Farbe" type="color" value={hex} onChange={(e) => setHex(e.target.value)} />
+        </label>
       </div>
-      <input aria-label="Eigene Farbe" type="color" value={hex} onChange={(e) => setHex(e.target.value)} />
       <button type="button" onClick={() => onCommit(hex)}>Diese Farbe</button>
       <button type="button" onClick={() => onCommit("keep")}>So lassen</button>
     </div>
@@ -399,12 +432,16 @@ function SummaryCard({ node, boot, answers, onCommit, onJump }: {
       : [`${((answers.picks as unknown[]) ?? []).length || boot.services.length} Leistungen`];
   return (
     <div className="setup-card">
-      {lines.map((line) => <p key={line}>{line}</p>)}
+      <ul className="setup-sum">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
       <button className="is-go" type="button" onClick={() => onCommit("ok")}>Weiter</button>
       <button type="button" aria-pressed={edit} onClick={() => setEdit((v) => !v)}>Etwas ändern</button>
-      {edit ? (CHAPTER_NODES[chapter] ?? []).map((id) => (
-        <button key={id} type="button" onClick={() => onJump(id)}>{EDIT_LABEL[id] ?? id}</button>
-      )) : null}
+      {edit ? (
+        <div className="setup-days setup-jump">
+          {(CHAPTER_NODES[chapter] ?? []).map((id) => (
+            <button key={id} type="button" onClick={() => onJump(id)}>{EDIT_LABEL[id] ?? id}</button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -425,6 +462,8 @@ export default function SetupPage() {
   const [shown, setShown] = useState<string | null>(null);
   const [urls, setUrls] = useState<{ loginUrl: string; bookUrl: string } | null>(null);
   const [color, setColor] = useState("#006478");
+  const [cheer, setCheer] = useState(false);
+  const hop = useRef<HTMLDivElement>(null);
   const answers = useRef<Record<string, unknown>>({});
   const busy = useRef(false);
   const last = useRef<unknown>(undefined);
@@ -481,12 +520,19 @@ export default function SetupPage() {
       if (node.id.startsWith("sum")) delete answers.current._back;
       setShown(node.id);
       setAvatar("thinking");
-      setTyping(true);
-      await wait(reduced() ? 0 : 400 + Math.floor(Math.random() * 301));
-      if (stop) return;
-      setTyping(false);
       const lines = node.say(ctx());
-      setBubbles((prev) => [...prev, ...lines.map((text) => ({ id: ++seq.current, who: "bot" as const, text }))]);
+      const still = reduced();
+      for (let i = 0; i < lines.length; i++) {
+        setTyping(true);
+        // Erste Zeile 400–700 ms, Folgezeilen je nach Länge der vorigen (wirkt wie echtes Tippen).
+        const pause = i === 0 ? 400 + Math.floor(Math.random() * 301) : 300 + Math.min(lines[i - 1].length * 5, 600);
+        await wait(still ? 0 : pause);
+        if (stop) return;
+        setTyping(false);
+        const text = lines[i];
+        setBubbles((prev) => [...prev, { id: ++seq.current, who: "bot", text }]);
+        bounce();
+      }
       setAvatar(node.ask ? "waiting" : "idle");
     })();
     return () => { stop = true; };
@@ -500,6 +546,14 @@ export default function SetupPage() {
     if (avatar !== "waiting" || working) return;
     dock.current?.querySelector<HTMLElement>("button, input, textarea, select")?.focus();
   }, [avatar, working, step, shown]);
+
+  function bounce() {
+    const el = hop.current;
+    if (!el || reduced()) return;
+    el.classList.remove("is-hop");
+    void el.offsetWidth;
+    el.classList.add("is-hop");
+  }
 
   const node = shown ? NODES[shown] : undefined;
   const chapter = node?.chapter && node.chapter < 5 ? node.chapter : resume ? (NODES[resume]?.chapter ?? 1) : 1;
@@ -551,8 +605,12 @@ export default function SetupPage() {
         done: [...done],
       };
       await api.current.progress(progress);
-      setBubbles((prev) => prev.map((b, i) => (i === prev.length - 1 && b.who === "me" ? { ...b, saved: true } : b)));
+      if (node.save) setBubbles((prev) => prev.map((b, i) => (i === prev.length - 1 && b.who === "me" ? { ...b, saved: true } : b)));
       setAvatar("idle");
+      if (node.save) {
+        setCheer(true);
+        setTimeout(() => setCheer(false), 1400);
+      }
       setStep({ id: nextId, n: (step?.n ?? 0) + 1 });
     } catch (e) {
       const err = e as ApiErr;
@@ -569,76 +627,120 @@ export default function SetupPage() {
   }
 
   const brand = color || "#006478";
+  const vars = { "--brand": brand } as CSSProperties;
   if (gone) {
     const finished = gone === "finished";
     return (
-      <main className="setup">
-        <div className="setup-end">
-          <p>{finished ? "Deine Einrichtung ist fertig. Hier geht's zum Login." : "Dieser Link ist nicht mehr gültig. Melde dich bei uns, dann schicken wir dir einen neuen."}</p>
+      <div className="setup-page" style={vars}>
+        <main className="setup setup-end">
+          <Suspense fallback={<span className="setup-fallback" />}>
+            <Bot state={finished ? "done" : "blocked"} color={brand} size={96} mood={finished ? "happy" : undefined} follow />
+          </Suspense>
+          <h1>{finished ? "Alles erledigt!" : "Link nicht mehr gültig"}</h1>
+          <p>{finished ? "Deine Einrichtung ist fertig. Hier geht's zum Login." : "Melde dich bei uns, dann schicken wir dir einen neuen."}</p>
           {finished ? <a className="is-go" href="/login">Zum Login</a> : null}
-        </div>
-      </main>
+        </main>
+      </div>
     );
   }
-  if (!info || !boot) return <main className="setup" aria-busy="true" />;
+  if (!info || !boot) {
+    return (
+      <div className="setup-page" style={vars}>
+        <main className="setup" aria-busy="true"><div className="setup-loading"><i /><i /><i /></div></main>
+      </div>
+    );
+  }
+
+  const status = urls ? "Fertig 🎉" : working ? "speichert …" : typing ? "schreibt …" : failed ? "Hoppla" : "Dein Einrichtungs-Assistent";
+  const look = typing ? { x: 0.6, y: -0.55 } : avatar === "working" ? { x: 0, y: 0.8 } : null;
+  const done = info.progress?.done ?? [];
+  const lastBot = (i: number) => bubbles[i].who === "bot" && (i === bubbles.length - 1 ? !typing : bubbles[i + 1].who !== "bot");
+  const firstOf = (i: number) => i === 0 || bubbles[i - 1].who !== bubbles[i].who;
 
   return (
-    <main className="setup">
-      <header className="setup-top">
-        <Suspense fallback={<span className="setup-fallback" style={{ background: brand }} />}>
-          <Bot state={avatar} color={brand} size={56} mood={avatar === "done" ? "happy" : undefined} />
-        </Suspense>
-        <div>
-          <strong>Kalli</strong>
-          <small>{info.tenant.name}</small>
-        </div>
-        <div className="setup-dots" aria-hidden="true">
-          {[1, 2, 3, 4].map((n) => (
-            <i key={n} className={n === chapter ? "is-on" : (info.progress?.done ?? []).includes(n) ? "is-done" : ""} />
+    <div className="setup-page" style={vars}>
+      <main className="setup">
+        <header className="setup-top">
+          <div className="setup-bot" ref={hop}>
+            <Suspense fallback={<span className="setup-fallback" />}>
+              <Bot state={avatar === "thinking" || avatar === "waiting" ? "idle" : avatar} color={brand} size={52} mood={avatar === "done" || cheer ? "happy" : undefined} follow lookAt={look} />
+            </Suspense>
+          </div>
+          <div className="setup-who">
+            <strong>Kalli <span className="setup-salon">· {info.tenant.name}</span></strong>
+            <small className={working || typing ? "is-busy" : ""}>{status}</small>
+          </div>
+          <ol className="setup-steps" aria-label={`Kapitel ${chapter} von 4`}>
+            {[1, 2, 3, 4].map((n) => (
+              <li key={n} className={n === chapter && !urls ? "is-on" : done.includes(n) || urls || n < chapter ? "is-done" : ""}>
+                <i />
+                <span>{chapterName(n as 1 | 2 | 3 | 4)}</span>
+              </li>
+            ))}
+          </ol>
+        </header>
+        <div className="setup-log" role="log" aria-live="polite">
+          {resume && !step ? (
+            <div className="setup-resume">
+              <Suspense fallback={null}><Bot state="waiting" color={brand} size={72} follow /></Suspense>
+              <h2>Willkommen zurück!</h2>
+              <p>Du warst bei Kapitel {NODES[resume]?.chapter ?? 1}: {chapterName(NODES[resume]?.chapter ?? 1)}.</p>
+              <div className="setup-replies is-center">
+                <button className="is-go" type="button" onClick={() => setStep({ id: resume, n: 1 })}>Weitermachen</button>
+                <button type="button" onClick={() => { setResume(null); setStep({ id: START, n: 1 }); }}>Von vorn anschauen</button>
+              </div>
+            </div>
+          ) : null}
+          {bubbles.map((b, i) => (
+            <div key={b.id} className={"setup-row" + (b.who === "me" ? " is-me" : " is-bot") + (firstOf(i) ? " is-first" : "") + (lastBot(i) || (b.who === "me" && (i === bubbles.length - 1 || bubbles[i + 1].who !== "me")) ? " is-last" : "")}>
+              {b.who === "bot" ? (
+                <span className="setup-face">
+                  {lastBot(i) ? <Suspense fallback={null}><Bot state="idle" color={brand} size={28} still /></Suspense> : null}
+                </span>
+              ) : null}
+              <div className="setup-msg">
+                <p className="setup-bubble">{b.text}</p>
+                {b.saved ? (
+                  <small className="setup-saved">
+                    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    Gespeichert
+                  </small>
+                ) : null}
+              </div>
+            </div>
           ))}
+          {typing ? (
+            <div className={"setup-row is-bot is-last" + (bubbles.length && bubbles[bubbles.length - 1].who === "bot" ? "" : " is-first")} aria-hidden="true">
+              <span className="setup-face"><Suspense fallback={null}><Bot state="idle" color={brand} size={28} still /></Suspense></span>
+              <p className="setup-bubble setup-typing"><i /><i /><i /></p>
+            </div>
+          ) : null}
+          {failed ? (
+            <div className="setup-replies is-start">
+              <button className="setup-reply" type="button" onClick={() => commit(last.current)}>↻ Nochmal versuchen</button>
+            </div>
+          ) : null}
+          <div ref={end} className="setup-end-anchor" />
         </div>
-      </header>
-      <div className="setup-log" role="log" aria-live="polite">
-        {resume && !step ? (
-          <div className="setup-resume">
-            <p>Willkommen zurück! Du warst bei Kapitel {NODES[resume]?.chapter ?? 1}: {chapterName(NODES[resume]?.chapter ?? 1)}.</p>
-            <button className="is-go" type="button" onClick={() => setStep({ id: resume, n: 1 })}>Weitermachen</button>
-            <button type="button" onClick={() => { setResume(null); setStep({ id: START, n: 1 }); }}>Von vorn anschauen</button>
-          </div>
-        ) : null}
-        {bubbles.map((b) => (
-          <div key={b.id} className={"setup-row" + (b.who === "me" ? " is-me" : "")}>
-            {b.who === "bot" ? (
-              <Suspense fallback={null}>
-                <Bot state="idle" color={brand} size={24} />
-              </Suspense>
-            ) : null}
-            <p className="setup-bubble">
-              {b.text}
-              {b.saved ? <small className="setup-saved">Gespeichert ✓</small> : null}
-            </p>
-          </div>
-        ))}
-        {typing ? <p className="setup-bubble setup-typing" aria-hidden="true">···</p> : null}
-        {failed ? <button type="button" onClick={() => commit(last.current)}>Nochmal</button> : null}
-        <div ref={end} />
-      </div>
-      <div className="setup-dock" ref={dock}>
-        {urls ? (
-          <div className="setup-card">
-            <a className="is-go" href={urls.bookUrl} target="_blank" rel="noreferrer">So sehen deine Kunden das</a>
-            <a href={urls.loginUrl}>Zum Login</a>
-            <p>Deine Zugangsdaten bekommst du von uns.</p>
-          </div>
-        ) : node && avatar === "waiting" && !working ? (
-          <Ask node={node} info={info} boot={boot} answers={answers.current} onCommit={commit} onJump={(id) => {
-            answers.current._back = node.id;
-            if (id === "areas" || id === "picks") answers.current._ai = 0;
-            setShown(null);
-            setStep({ id, n: (step?.n ?? 0) + 1 });
-          }} />
-        ) : null}
-      </div>
-    </main>
+        <div className={"setup-dock" + (node && avatar === "waiting" && !working ? " is-open" : "") + (urls ? " is-open" : "")} ref={dock}>
+          {urls ? (
+            <div className="setup-card setup-ask setup-finish">
+              <p className="setup-hint">Deine Zugangsdaten bekommst du von uns.</p>
+              <a className="setup-btn" href={urls.bookUrl} target="_blank" rel="noreferrer">So sehen deine Kunden das ↗</a>
+              <a className="setup-btn is-go" href={urls.loginUrl}>Zum Login</a>
+            </div>
+          ) : node && avatar === "waiting" && !working ? (
+            <div className="setup-ask" key={shown ?? ""}>
+              <Ask node={node} info={info} boot={boot} answers={answers.current} onCommit={commit} onJump={(id) => {
+                answers.current._back = node.id;
+                if (id === "areas" || id === "picks") answers.current._ai = 0;
+                setShown(null);
+                setStep({ id, n: (step?.n ?? 0) + 1 });
+              }} />
+            </div>
+          ) : null}
+        </div>
+      </main>
+    </div>
   );
 }
