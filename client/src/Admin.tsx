@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi, type AdminFleet, type SetupStatus, type TenantRow, api } from "./api";
 import { Bars, vsLast } from "./Dashboard";
@@ -112,8 +112,13 @@ export function AdminList() {
   );
 }
 
+function slugify(s: string) {
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+}
+
 export function AdminNew() {
   const nav = useNavigate();
+  const slugOwn = useRef(false);
   const [form, setForm] = useState({ name: "", slug: "", adminName: "", adminEmail: "", adminPassword: "", address: "", contactEmail: "", phone: "", website: "" });
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
@@ -147,14 +152,21 @@ export function AdminNew() {
           <div className="fields-2">
             <label className="field">
               <span>Betriebsname</span>
-              <input name="tenant-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoComplete="organization" placeholder="Musterbetrieb" />
+              <input name="tenant-name" value={form.name} onChange={(e) => {
+                const name = e.target.value;
+                setForm((f) => ({ ...f, name, slug: slugOwn.current ? f.slug : slugify(name) }));
+              }} required autoComplete="organization" placeholder="Musterbetrieb" />
             </label>
             <label className="field">
               <span>Slug (URL)</span>
-              <input name="tenant-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} autoComplete="off" spellCheck={false} inputMode="url" />
+              <input name="tenant-slug" value={form.slug} onChange={(e) => {
+                const slug = e.target.value;
+                slugOwn.current = slug !== "" && slug !== slugify(form.name);
+                setForm((f) => ({ ...f, slug: slugOwn.current ? slug : slugify(f.name) }));
+              }} autoComplete="off" spellCheck={false} inputMode="url" />
             </label>
           </div>
-          <p className="hint-line">Slug leer lassen, dann wird er aus dem Namen gebaut — z. B. muster-salon.</p>
+          <p className="hint-line">Der Slug füllt sich aus dem Namen. Du kannst ihn danach noch ändern.</p>
         </div>
         <div className="card-head">Kontakt des Betriebs</div>
         <div className="card-body">
