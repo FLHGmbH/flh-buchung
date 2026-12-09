@@ -849,7 +849,7 @@ export default function SetupPage() {
         if (node.id.startsWith("sum") && i === 0 && !still) {
           setCheer(true);
           setYuhuu((n) => n + 1);
-          setTimeout(() => setCheer(false), 1600);
+          setTimeout(() => setCheer(false), 1900);
         }
         bounce();
       }
@@ -1059,7 +1059,12 @@ export default function SetupPage() {
   return (
     <div className="setup-page" style={vars}>
       <main className="setup">
-        {yuhuu ? <p key={yuhuu} className="setup-yuhuu" aria-hidden="true">Yuhuu</p> : null}
+        {cheer ? (
+          <div key={yuhuu} className="setup-party" aria-hidden="true">
+            <Suspense fallback={null}><Bot state="idle" color={brand} size={112} mood="happy" still /></Suspense>
+            <p>Yuhuu!</p>
+          </div>
+        ) : null}
         <header className="setup-top">
           <div className="setup-bot" ref={hop}>
             <Suspense fallback={<span className="setup-fallback" />}>
