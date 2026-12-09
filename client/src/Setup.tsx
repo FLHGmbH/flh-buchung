@@ -15,6 +15,18 @@ type BubbleMark = { ai?: number; photoQ?: string[] };
 type Bubble = { id: number; who: "bot" | "me"; text: string; saved?: boolean; node?: string; at?: number; mark?: BubbleMark; leaving?: boolean };
 type Step = { id: string; n: number };
 
+const CONFETTI: CSSProperties[] = Array.from({ length: 22 }, (_, i) => {
+  const a = (i / 22) * Math.PI * 2 + (i % 3) * 0.17;
+  const d = 150 + ((i * 37) % 90);
+  return {
+    "--dx": `${Math.round(Math.cos(a) * d)}px`,
+    "--dy": `${Math.round(Math.sin(a) * d * 0.8)}px`,
+    "--r": `${(i * 83) % 360}deg`,
+    "--c": ["#eab308", "#f472b6", "#34d399", "#60a5fa", "#fb923c"][i % 5],
+    animationDelay: `${180 + (i % 5) * 40}ms`,
+  } as CSSProperties;
+});
+
 function wait(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -849,7 +861,7 @@ export default function SetupPage() {
         if (node.id.startsWith("sum") && i === 0 && !still) {
           setCheer(true);
           setYuhuu((n) => n + 1);
-          setTimeout(() => setCheer(false), 1900);
+          setTimeout(() => setCheer(false), 2500);
         }
         bounce();
       }
@@ -1061,7 +1073,12 @@ export default function SetupPage() {
       <main className="setup">
         {cheer ? (
           <div key={yuhuu} className="setup-party" aria-hidden="true">
-            <Suspense fallback={null}><Bot state="idle" color={brand} size={112} mood="happy" still /></Suspense>
+            <div className="setup-confetti">
+              {CONFETTI.map((c, i) => <i key={i} style={c} />)}
+            </div>
+            <div className="setup-party-bot">
+              <Suspense fallback={null}><Bot state="idle" color={brand} size={170} mood="happy" still /></Suspense>
+            </div>
             <p>Yuhuu!</p>
           </div>
         ) : null}
