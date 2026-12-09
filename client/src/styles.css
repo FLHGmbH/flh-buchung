@@ -3305,3 +3305,6 @@ html[data-theme="dark"] body[data-app] .tour-segs i.is-done,
 html[data-theme="dark"] body[data-app] .tour-segs i.is-on { background: var(--btn); }
 html[data-theme="dark"] body[data-app] .tour-actions .tour-next.is-skip { background: #1a222b; color: #7ec4d2; border-color: #31404c; }
 html[data-theme="dark"] body[data-app] .tour-actions .tour-next.is-skip:hover { background: #24303a; }
+
+.storno-lines { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
+.storno-lines li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; justify-content: space-between; }

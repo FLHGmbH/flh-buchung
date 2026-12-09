@@ -225,7 +225,7 @@ async function loadShifts(tenantId: string) {
   };
 }
 
-async function busyFor(tenantId: string, staffIds: string[], bufferByService: Map<string, number>, since: Date, exceptId?: string, q: typeof db = db) {
+async function busyFor(tenantId: string, staffIds: string[], bufferByService: Map<string, number>, since: Date, exceptId?: string | string[], q: typeof db = db) {
   await expireHolds(tenantId, q);
   if (!staffIds.length) return [];
   const after = new Date(since.getTime() - BUSY_LOOKBACK_MS);
@@ -244,11 +244,12 @@ async function busyFor(tenantId: string, staffIds: string[], bufferByService: Ma
         or(eq(bookings.status, "confirmed"), eq(bookings.status, "pending")),
       ),
     );
+  const skip = new Set(Array.isArray(exceptId) ? exceptId : exceptId ? [exceptId] : []);
   // ponytail: GiST is not used. claimSlot serializes writers per staff row; this read is the overlap rule.
   const busy = [
     ...off.map((o) => ({ staffId: o.staffId, start: o.startsAt, end: o.endsAt })),
     ...books
-      .filter((b) => b.id !== exceptId && b.staffId)
+      .filter((b) => !skip.has(b.id) && b.staffId)
       .flatMap((b) =>
         busySpans(b.startsAt, b.endsAt, b.applyMin, b.processMin, bufferByService.get(b.serviceId ?? "") ?? 0).map((span) => ({
           staffId: b.staffId as string,
@@ -263,7 +264,7 @@ async function busyFor(tenantId: string, staffIds: string[], bufferByService: Ma
 async function denyIfTaken(
   tid: string,
   fields: { staffId: string; serviceId: string; startsAt: Date; endsAt: Date; applyMin: number; processMin: number },
-  exceptId?: string,
+  exceptId?: string | string[],
   q: typeof db = db,
 ) {
   const [who] = await q
@@ -1075,15 +1076,15 @@ async function tellGuest(reqUrl: string, tid: string, kind: "move" | "cancel", r
   staffId: string | null;
   startsAt: Date;
   endsAt: Date;
-}, before?: { startsAt: Date; endsAt: Date }) {
+}, before?: { startsAt: Date; endsAt: Date }, label?: { service: string; staff: string }) {
   if (!guestMail(row.guestEmail)) return;
   try {
     const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tid)).limit(1);
     if (!tenant) return;
-    const [svc] = row.serviceId
+    const [svc] = row.serviceId && !label
       ? await db.select({ name: services.name }).from(services).where(eq(services.id, row.serviceId)).limit(1)
       : [];
-    const [who] = row.staffId
+    const [who] = row.staffId && !label
       ? await db.select({ name: staff.name }).from(staff).where(eq(staff.id, row.staffId)).limit(1)
       : [];
     const zone = tenant.timezone || "Europe/Berlin";
@@ -1091,8 +1092,8 @@ async function tellGuest(reqUrl: string, tid: string, kind: "move" | "cancel", r
       to: row.guestEmail,
       guestName: row.guestName,
       tenantName: tenant.name,
-      serviceName: svc?.name || "Termin",
-      staffName: who?.name || "",
+      serviceName: label?.service || svc?.name || "Termin",
+      staffName: label ? label.staff : who?.name || "",
       when: whenLabel(row.startsAt, row.endsAt, zone),
       before: before ? whenLabel(before.startsAt, before.endsAt, zone) : undefined,
       ...mailFootOf(tenant, reqUrl),
@@ -2309,11 +2310,12 @@ async function sealBookings(reqUrl: string, tenant: { id: string; name: string; 
       end: m.endsAt,
     };
   };
-  const tokens = ordered.map(() => newCancelToken());
+  // Ein Link für die ganze Buchung: alle Termine tragen denselben Schlüssel, Verschieben und Absagen gelten für alle zusammen.
+  const token = newCancelToken();
   const origin = siteOrigin(reqUrl);
-  const linked = ordered.map((m, i) => ({
+  const linked = ordered.map((m) => ({
     ...line(m),
-    cancelUrl: origin ? `${origin}/b/${tenant.slug}/storno/${tokens[i]}` : "",
+    cancelUrl: origin ? `${origin}/b/${tenant.slug}/storno/${token}` : "",
   }));
   const [head, ...rest] = linked;
   if (!head) throw new Error("leer");
@@ -2339,7 +2341,7 @@ async function sealBookings(reqUrl: string, tenant: { id: string; name: string; 
   for (let i = 0; i < ordered.length; i++) {
     const [saved] = await db
       .update(bookings)
-      .set({ status: "confirmed", pinHash: "", pinExpiresAt: null, cancelToken: hashToken(tokens[i]) })
+      .set({ status: "confirmed", pinHash: "", pinExpiresAt: null, cancelToken: hashToken(token) })
       .where(and(eq(bookings.id, ordered[i].id), eq(bookings.tenantId, tenant.id), eq(bookings.status, "pending")))
       .returning();
     if (saved) updated.push(saved);
@@ -2584,37 +2586,42 @@ async function stornoHit(slug: string, token: string) {
   const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, slug)).limit(1);
   if (!tenant || !tenant.active) return null;
   const hash = hashToken(token);
-  const [cur] = await db
+  // Gruppe = alle Termine mit diesem Schlüssel (eine Buchung mit mehreren Leistungen teilt sich einen Link).
+  const rows = (await db
     .select()
     .from(bookings)
     .where(and(
       eq(bookings.tenantId, tenant.id),
       or(eq(bookings.cancelToken, hash), eq(bookings.cancelToken, token), sql`strpos(${bookings.cancelToken}, ${hash}) > 0`),
-    ))
-    .limit(1);
-  if (!cur) return null;
-  if (cur.cancelToken === token) {
-    await db.update(bookings).set({ cancelToken: normalizeCancel(token) }).where(eq(bookings.id, cur.id));
+    )))
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  if (!rows.length) return null;
+  for (const r of rows) {
+    if (r.cancelToken === token) await db.update(bookings).set({ cancelToken: normalizeCancel(token) }).where(eq(bookings.id, r.id));
   }
-  const [svc] = cur.serviceId
-    ? await db.select({ name: services.name }).from(services).where(eq(services.id, cur.serviceId)).limit(1)
-    : [];
-  const [who] = cur.staffId
-    ? await db.select({ name: staff.name }).from(staff).where(eq(staff.id, cur.staffId)).limit(1)
-    : [];
-  const service = who?.name ? `${svc?.name || "Termin"} bei ${who.name}` : (svc?.name || "Termin");
+  const live = rows.filter((r) => r.status === "confirmed");
+  const cur = live[0] ?? rows[0];
+  const shown = live.length ? live : rows;
+  const label = await groupNames(shown);
   const zone = tenant.timezone || "Europe/Berlin";
-  const a = DateTime.fromJSDate(cur.startsAt).setZone(zone).setLocale("de");
-  const b = DateTime.fromJSDate(cur.endsAt).setZone(zone);
-  const state = cur.status === "confirmed" ? "open" : cur.status === "cancelled" ? "gone" : "closed";
+  const a = DateTime.fromJSDate(shown[0].startsAt).setZone(zone).setLocale("de");
+  const b = DateTime.fromJSDate(shown[shown.length - 1].endsAt).setZone(zone);
+  const state = live.length ? "open" : cur.status === "cancelled" ? "gone" : "closed";
+  const lines = shown.map((r, i) => ({
+    service: label.each[i],
+    when: `${DateTime.fromJSDate(r.startsAt).setZone(zone).toFormat("HH:mm")}–${DateTime.fromJSDate(r.endsAt).setZone(zone).toFormat("HH:mm")}`,
+  }));
   return {
     tenant,
     cur,
+    live,
+    rows,
     view: {
       salon: tenant.name,
       logoUrl: tenant.logoUrl || null,
-      service,
+      service: label.each.join(" + "),
       when: `${a.toFormat("cccc, d. LLLL yyyy")}, ${a.toFormat("HH:mm")}–${b.toFormat("HH:mm")}`,
+      ...(shown.length > 1 ? { lines } : {}),
       state,
       website: tenant.website || "",
       address: tenant.address || "",
@@ -2625,34 +2632,81 @@ async function stornoHit(slug: string, token: string) {
   };
 }
 
-async function guestSlots(tenant: { id: string; timezone: string; minNoticeMin: number }, serviceId: string, staffId: string | null, exceptId: string) {
-  const [service] = await db
-    .select()
-    .from(services)
-    .where(and(eq(services.id, serviceId), eq(services.tenantId, tenant.id), eq(services.active, true)))
-    .limit(1);
-  if (!service) return [];
-  const staffIds = await bookableStaffIds(tenant.id, service.id, staffId);
-  if (!staffIds.length) return [];
+type Stored = typeof bookings.$inferSelect;
+
+// Namen der Leistungen und Personen einer Gruppe, je Termin („Schnitt bei Anna“) und für die Mail zusammengefasst.
+async function groupNames(rows: { serviceId: string | null; staffId: string | null }[]) {
+  const sIds = [...new Set(rows.map((r) => r.serviceId).filter((x): x is string => Boolean(x)))];
+  const wIds = [...new Set(rows.map((r) => r.staffId).filter((x): x is string => Boolean(x)))];
+  const svc = new Map((sIds.length ? await db.select({ id: services.id, name: services.name }).from(services).where(inArray(services.id, sIds)) : []).map((x) => [x.id, x.name]));
+  const who = new Map((wIds.length ? await db.select({ id: staff.id, name: staff.name }).from(staff).where(inArray(staff.id, wIds)) : []).map((x) => [x.id, x.name]));
+  const each = rows.map((r) => {
+    const name = (r.serviceId && svc.get(r.serviceId)) || "Termin";
+    const by = r.staffId ? who.get(r.staffId) : "";
+    return by ? `${name} bei ${by}` : name;
+  });
+  return {
+    each,
+    service: rows.map((r) => (r.serviceId && svc.get(r.serviceId)) || "Termin").join(" + "),
+    staff: [...new Set(rows.map((r) => (r.staffId && who.get(r.staffId)) || "").filter(Boolean))].join(", "),
+  };
+}
+
+// Die Leistungen der Gruppe in Reihenfolge als Kette, mit den gespeicherten Dauern. null, wenn eine Leistung nicht mehr existiert.
+async function groupChain(tenantId: string, live: Stored[]) {
+  const ids = live.map((r) => r.serviceId);
+  if (!live.length || ids.some((id) => !id)) return null;
+  const uniq = [...new Set(ids as string[])];
+  const rows = await db.select().from(services).where(and(eq(services.tenantId, tenantId), inArray(services.id, uniq)));
+  const byId = new Map(rows.map((x) => [x.id, x]));
+  const links = await staffLinks(uniq);
+  const active = await db.select({ id: staff.id }).from(staff).where(and(eq(staff.tenantId, tenantId), eq(staff.active, true)));
+  const allow = new Set(active.map((x) => x.id));
+  const chain = live.map((r) => {
+    const svc = byId.get(r.serviceId as string);
+    if (!svc) return null;
+    return {
+      id: svc.id,
+      durationMin: Math.round((r.endsAt.getTime() - r.startsAt.getTime()) / 60_000),
+      bufferMin: svc.bufferMin,
+      applyMin: r.applyMin,
+      processMin: r.processMin,
+      staffIds: links.filter((l) => l.serviceId === svc.id).map((l) => l.staffId).filter((id) => allow.has(id)),
+    };
+  });
+  return chain.every((x) => x !== null) ? (chain as NonNullable<(typeof chain)[number]>[]) : null;
+}
+
+// Nur Zeiten, zu denen die ganze Gruppe passt: erste Leistung bei derselben Person, jede weitere bei einer passenden Person, alles ohne Lücke, in den Arbeitszeiten und ohne Überschneidung mit fremden Terminen. Die eigenen Termine zählen nicht als belegt.
+async function groupSlots(tenant: { id: string; timezone: string; minNoticeMin: number }, live: Stored[]) {
+  const chain = await groupChain(tenant.id, live);
+  if (!chain) return null;
+  const primary = live[0].staffId;
+  const staffIds = await bookableStaffIds(tenant.id, chain[0].id, primary);
+  if (!staffIds.length) return null;
   const { hours, staffHours: shifts } = await loadShifts(tenant.id);
   const { from, to } = bookWindow(tenant.timezone);
-  const buffers = new Map((await db.select().from(services).where(eq(services.tenantId, tenant.id))).map((s) => [s.id, s.bufferMin]));
-  const busy = await busyFor(tenant.id, staffIds, buffers, from.toJSDate(), exceptId);
-  return freeSlots({
+  const buffers = new Map((await db.select().from(services).where(eq(services.tenantId, tenant.id))).map((x) => [x.id, x.bufferMin]));
+  const involved = [...new Set([...staffIds, ...chain.flatMap((x) => x.staffIds)])];
+  const busy = await busyFor(tenant.id, involved, buffers, from.toJSDate(), live.map((r) => r.id));
+  let slots = freeSlots({
     zone: tenant.timezone,
     hours,
     staffHours: shifts,
     busy,
     staffIds,
-    durationMin: service.durationMin,
-    applyMin: service.applyMin,
-    processMin: service.processMin,
-    bufferMin: service.bufferMin,
+    durationMin: chain[0].durationMin,
+    applyMin: chain[0].applyMin,
+    processMin: chain[0].processMin,
+    bufferMin: chain[0].bufferMin,
     from: from.toJSDate(),
     to: to.toJSDate(),
     now: new Date(),
     minNoticeMin: tenant.minNoticeMin,
   });
+  const plan = (start: Date, staffId: string) => planChain({ zone: tenant.timezone, hours, staffHours: shifts, busy, start, primaryStaffId: staffId, chain });
+  if (chain.length > 1) slots = slots.filter((x) => plan(x.start, x.staffId));
+  return { slots, plan };
 }
 
 api.get("/public/setup/:token", async (c) => {
@@ -2736,9 +2790,10 @@ api.post("/public/setup/:token/finish", async (c) => {
 
 api.get("/public/:slug/storno/:token/slots", async (c) => {
   const hit = await stornoHit(c.req.param("slug"), c.req.param("token"));
-  if (!hit || hit.cur.status !== "confirmed" || !hit.cur.serviceId) return c.json({ slots: [] });
-  const slots = await guestSlots(hit.tenant, hit.cur.serviceId, hit.cur.staffId, hit.cur.id);
-  return c.json({ slots: slots.map((s) => ({ start: s.start.toISOString(), end: s.end.toISOString(), staffId: s.staffId })) });
+  if (!hit || !hit.live.length) return c.json({ slots: [] });
+  const found = await groupSlots(hit.tenant, hit.live);
+  if (!found) return c.json({ slots: [] });
+  return c.json({ slots: found.slots.map((s) => ({ start: s.start.toISOString(), end: s.end.toISOString(), staffId: s.staffId })) });
 });
 
 api.post("/public/:slug/storno/:token/move", async (c) => {
@@ -2747,26 +2802,33 @@ api.post("/public/:slug/storno/:token/move", async (c) => {
   }
   const hit = await stornoHit(c.req.param("slug"), c.req.param("token"));
   if (!hit) return c.json({ error: "Dieser Link ist ungültig." }, 404);
-  if (hit.cur.status !== "confirmed" || !hit.cur.serviceId) return c.json(hit.view);
+  const live = hit.live;
+  if (!live.length) return c.json(hit.view);
   const body = await readJson<{ start?: string }>(c);
   const start = new Date(body?.start ?? "");
   if (Number.isNaN(start.getTime())) return c.json({ error: "Uhrzeit ungültig." }, 400);
-  if (start.getTime() === hit.cur.startsAt.getTime()) return c.json(hit.view);
-  const serviceId = hit.cur.serviceId;
-  const slots = await guestSlots(hit.tenant, serviceId, hit.cur.staffId, hit.cur.id);
-  const slot = slots.find((s) => s.start.getTime() === start.getTime());
-  if (!slot) return c.json({ error: "Dieser Termin ist nicht mehr frei." }, 409);
-  const endsAt = slot.end;
-  const prev = { startsAt: hit.cur.startsAt, endsAt: hit.cur.endsAt, staffId: hit.cur.staffId };
-  const deny = await claimSlot([slot.staffId, hit.cur.staffId ?? ""], async (q) => {
-    const taken = await denyIfTaken(hit.tenant.id, { staffId: slot.staffId, serviceId, startsAt: slot.start, endsAt, applyMin: hit.cur.applyMin, processMin: hit.cur.processMin }, hit.cur.id, q);
-    if (taken) return taken;
-    await q.update(bookings).set({ startsAt: slot.start, endsAt, staffId: slot.staffId, remindedAt: null }).where(and(eq(bookings.id, hit.cur.id), eq(bookings.tenantId, hit.tenant.id), eq(bookings.status, "confirmed")));
+  if (start.getTime() === live[0].startsAt.getTime()) return c.json(hit.view);
+  const found = await groupSlots(hit.tenant, live);
+  const slot = found?.slots.find((s) => s.start.getTime() === start.getTime());
+  const steps = found && slot ? found.plan(slot.start, slot.staffId) : null;
+  if (!steps || steps.length !== live.length) return c.json({ error: "Dieser Termin ist nicht mehr frei." }, 409);
+  const ids = live.map((r) => r.id);
+  const prev = { startsAt: live[0].startsAt, endsAt: live[live.length - 1].endsAt };
+  const deny = await claimSlot([...steps.map((x) => x.staffId), ...live.map((r) => r.staffId ?? "")], async (q) => {
+    for (const step of steps) {
+      const taken = await denyIfTaken(hit.tenant.id, { staffId: step.staffId, serviceId: step.serviceId, startsAt: step.start, endsAt: step.end, applyMin: step.applyMin, processMin: step.processMin }, ids, q);
+      if (taken) return taken;
+    }
+    for (let i = 0; i < live.length; i++) {
+      await q.update(bookings).set({ startsAt: steps[i].start, endsAt: steps[i].end, staffId: steps[i].staffId, remindedAt: null }).where(and(eq(bookings.id, live[i].id), eq(bookings.tenantId, hit.tenant.id), eq(bookings.status, "confirmed")));
+    }
     return null;
   });
   if (deny) return c.json({ error: deny }, 409);
-  await tellGuest(c.req.url, hit.tenant.id, "move", { ...hit.cur, startsAt: slot.start, endsAt, staffId: slot.staffId }, { startsAt: prev.startsAt, endsAt: prev.endsAt });
-  await mirror(hit.cur.id, hit.tenant.id);
+  const after = live.map((r, i) => ({ ...r, staffId: steps[i].staffId }));
+  const names = await groupNames(after);
+  await tellGuest(c.req.url, hit.tenant.id, "move", { ...live[0], startsAt: steps[0].start, endsAt: steps[steps.length - 1].end }, prev, { service: names.service, staff: names.staff });
+  for (const r of live) await mirror(r.id, hit.tenant.id);
   const next = await stornoHit(c.req.param("slug"), c.req.param("token"));
   return c.json(next?.view ?? hit.view);
 });
@@ -2783,9 +2845,20 @@ api.post("/public/:slug/storno/:token", async (c) => {
   }
   const hit = await stornoHit(c.req.param("slug"), c.req.param("token"));
   if (!hit) return c.json({ error: "Dieser Link ist ungültig." }, 404);
-  if (hit.cur.status !== "confirmed") return c.json(hit.view);
-  const row = await dropBooking(c.req.url, hit.tenant.id, hit.cur.id);
-  return c.json(row ? { ...hit.view, state: "gone" } : hit.view);
+  if (!hit.live.length) return c.json(hit.view);
+  // Alle Termine der Buchung zusammen absagen, mit einer einzigen Mail.
+  const dropped = (await db
+    .update(bookings)
+    .set({ status: "cancelled" })
+    .where(and(inArray(bookings.id, hit.live.map((r) => r.id)), eq(bookings.tenantId, hit.tenant.id), eq(bookings.status, "confirmed")))
+    .returning(bookingCols))
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  if (dropped.length) {
+    const names = await groupNames(dropped);
+    await tellGuest(c.req.url, hit.tenant.id, "cancel", { ...dropped[0], endsAt: dropped[dropped.length - 1].endsAt }, undefined, { service: names.service, staff: names.staff });
+    for (const r of dropped) await mirror(r.id, hit.tenant.id);
+  }
+  return c.json(dropped.length ? { ...hit.view, state: "gone" } : hit.view);
 });
 
 api.get("/cron/retention", async (c) => {

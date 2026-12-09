@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lte } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte } from "drizzle-orm";
 import { DateTime } from "luxon";
 import { db } from "./db.ts";
 import { guestMail } from "./guest.ts";
@@ -24,8 +24,7 @@ function abs(origin: string | null, raw: string | null) {
 // Hourly cron. Bookings made inside the last 24 hours before the start get no reminder; the confirmation just went out.
 export async function runReminders(reqUrl: string, now = new Date()) {
   const origin = siteOrigin(reqUrl);
-  const rows = await db
-    .select({
+  const cols = {
       id: bookings.id,
       status: bookings.status,
       remindedAt: bookings.remindedAt,
@@ -46,11 +45,14 @@ export async function runReminders(reqUrl: string, now = new Date()) {
       brand: tenants.brand,
       serviceName: services.name,
       staffName: staff.name,
-    })
+  };
+  const load = () => db
+    .select(cols)
     .from(bookings)
     .innerJoin(tenants, eq(tenants.id, bookings.tenantId))
     .leftJoin(services, eq(services.id, bookings.serviceId))
-    .leftJoin(staff, eq(staff.id, bookings.staffId))
+    .leftJoin(staff, eq(staff.id, bookings.staffId));
+  const rows = await load()
     .where(and(
       eq(bookings.status, "confirmed"),
       isNull(bookings.remindedAt),
@@ -60,13 +62,22 @@ export async function runReminders(reqUrl: string, now = new Date()) {
     .orderBy(bookings.startsAt)
     .limit(40);
   let sent = 0;
+  const handled = new Set<string>();
   for (const row of rows) {
-    if (!shouldRemind(row, now) || sent >= 12) continue;
-    const when = whenLabel(row.startsAt, row.endsAt, row.timezone || "Europe/Berlin");
-    const serviceName = row.serviceName || "Termin";
-    const staffName = row.staffName || "";
+    if (handled.has(row.id) || !shouldRemind(row, now) || sent >= 12) continue;
+    // Eine Buchung mit mehreren Leistungen teilt sich einen Link: eine Erinnerung für alle, nicht eine je Termin.
+    const mates = row.cancelToken
+      ? await load().where(and(eq(bookings.status, "confirmed"), eq(bookings.cancelToken, row.cancelToken), eq(tenants.slug, row.slug), gt(bookings.startsAt, now))).orderBy(bookings.startsAt)
+      : [];
+    const group = mates.length ? mates : [row];
+    const ids = group.map((m) => m.id);
+    for (const id of ids) handled.add(id);
+    const zone = row.timezone || "Europe/Berlin";
+    const when = whenLabel(group[0].startsAt, group[group.length - 1].endsAt, zone);
+    const serviceName = group.map((m) => m.serviceName || "Termin").join(" + ");
+    const staffName = [...new Set(group.map((m) => m.staffName || "").filter(Boolean))].join(", ");
     const raw = origin ? newCancelToken() : "";
-    if (raw) await db.update(bookings).set({ cancelToken: addCancelHash(row.cancelToken, raw) }).where(eq(bookings.id, row.id));
+    if (raw) await db.update(bookings).set({ cancelToken: addCancelHash(row.cancelToken, raw) }).where(inArray(bookings.id, ids));
     const cancelUrl = origin && raw ? `${origin}/b/${row.slug}/storno/${raw}` : "";
     const text = remindSms({ tenantName: row.tenantName, serviceName, staffName, when, cancelUrl });
     if (smsTo(row.guestPhone)) {
@@ -93,7 +104,7 @@ export async function runReminders(reqUrl: string, now = new Date()) {
         console.error("remind mail", e instanceof Error ? e.message : e);
       }
     }
-    await db.update(bookings).set({ remindedAt: now }).where(eq(bookings.id, row.id));
+    await db.update(bookings).set({ remindedAt: now }).where(inArray(bookings.id, ids));
     sent += 1;
   }
   return sent;

@@ -552,19 +552,25 @@ export function confirmMail(opts: {
     start: ev.start,
     end: ev.end,
   }));
+  // Ein gemeinsamer Link für alle Termine steht nur einmal am Ende, getrennte Links (ältere Buchungen) je Termin.
+  const urls = [...new Set(lines.map((l) => l.cancelUrl).filter(Boolean))];
+  const shared = urls.length === 1 && lines.length > 1;
+  const sharedLabel = "Alle Termine verschieben/stornieren";
   const block = lines
-    .map((l) => `${l.summary}\n${l.when}${l.cancelUrl ? `\nTermin verschieben/stornieren: ${l.cancelUrl}` : ""}`)
-    .join("\n\n");
+    .map((l) => `${l.summary}\n${l.when}${!shared && l.cancelUrl ? `\nTermin verschieben/stornieren: ${l.cancelUrl}` : ""}`)
+    .join("\n\n") + (shared ? `\n\n${sharedLabel}: ${urls[0]}` : "");
   const end = mailEnding(opts.sign ?? "", opts.imageUrl ?? "");
   const home = siteLine(opts.site);
   const rows = lines.flatMap((l) => [
     { label: "Leistung", value: l.summary },
     { label: "Zeit", value: l.when },
   ]);
-  const links = lines.filter((l) => l.cancelUrl).map((l) => ({
-    href: l.cancelUrl,
-    label: lines.length > 1 ? `${l.summary} verschieben/stornieren` : "Termin verschieben/stornieren",
-  }));
+  const links = shared
+    ? [{ href: urls[0], label: sharedLabel }]
+    : lines.filter((l) => l.cancelUrl).map((l) => ({
+        href: l.cancelUrl,
+        label: lines.length > 1 ? `${l.summary} verschieben/stornieren` : "Termin verschieben/stornieren",
+      }));
   const calNote = "Mit einem Klick auf termin.ics im Anhang trägst du den Termin in deinen Kalender ein.";
   return {
     subject: `Termin bestätigt – ${opts.tenantName}`,

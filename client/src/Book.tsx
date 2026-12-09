@@ -862,13 +862,14 @@ export function CancelPage() {
     gsap.fromTo(box.current, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.42, ease: "power3.out" });
   }, { scope: box });
 
+  const multi = (row?.lines?.length ?? 0) > 1;
   const title = !row && err
     ? "Link ungültig"
     : row?.state === "gone"
       ? "Termin abgesagt"
       : row?.state === "closed"
         ? "Absagen nicht möglich"
-        : "Termin ändern?";
+        : multi ? "Termine ändern?" : "Termin ändern?";
   const lead = !row && err
     ? err
     : row?.state === "gone"
@@ -890,20 +891,31 @@ export function CancelPage() {
         <p className={err && !row ? "err" : undefined}>{lead}</p>
         {row ? (
           <div className="storno-when">
-            <strong>{row.service}</strong>
-            <span>{row.when}</span>
+            {row.lines && row.lines.length > 1 ? (
+              <>
+                <span>{row.when}</span>
+                <ul className="storno-lines">
+                  {row.lines.map((l, i) => <li key={i}><strong>{l.service}</strong> <span>{l.when}</span></li>)}
+                </ul>
+              </>
+            ) : (
+              <>
+                <strong>{row.service}</strong>
+                <span>{row.when}</span>
+              </>
+            )}
           </div>
         ) : null}
         {err && row ? <p className="err" role="alert">{err}</p> : null}
         {row && row.state === "open" ? (
           <div className="storno-split">
             <section className="storno-block" aria-labelledby="move-title">
-              <h2 id="move-title">Termin verschieben</h2>
-              <p>Tag und Uhrzeit neu wählen. Leistung und Person bleiben.</p>
+              <h2 id="move-title">{multi ? "Termine verschieben" : "Termin verschieben"}</h2>
+              <p>{multi ? "Tag und Uhrzeit neu wählen. Es werden nur Zeiten gezeigt, zu denen alle Leistungen nacheinander passen." : "Tag und Uhrzeit neu wählen. Leistung und Person bleiben."}</p>
               <MoveCal key={row.when} slug={slug} token={token} onMoved={(next) => { setRow(next); setMoved(true); }} />
             </section>
             <section className="storno-block is-stop" aria-labelledby="stop-title">
-              <h2 id="stop-title">Termin absagen</h2>
+              <h2 id="stop-title">{multi ? "Termine absagen" : "Termin absagen"}</h2>
               <p>{askDrop ? "Wirklich absagen? Das lässt sich nicht rückgängig machen." : "Der Platz wird sofort frei."}</p>
               {askDrop ? (
                 <div className="storno-confirm">
@@ -925,7 +937,7 @@ export function CancelPage() {
                   </button>
                 </div>
               ) : (
-                <button className="btn danger-line" type="button" onClick={() => setAskDrop(true)}>Termin absagen</button>
+                <button className="btn danger-line" type="button" onClick={() => setAskDrop(true)}>{multi ? "Alle Termine absagen" : "Termin absagen"}</button>
               )}
             </section>
           </div>

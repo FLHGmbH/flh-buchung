@@ -112,6 +112,20 @@ const dyed = confirmMail({
 });
 const dyedBase = brandOf("#be185d").base;
 assert(dyed.html.includes(`background:${dyedBase}`) && !dyed.html.includes("background:#006478") && dyed.html.includes(`color:${dyedBase}`) && !dyed.html.includes("color:#9b2c2c"), "branded mail");
+const one = confirmMail({
+  guestName: "Lea",
+  tenantName: "Salon",
+  serviceName: "Schnitt",
+  staffName: "Anna",
+  when: "20.10.2026 14:00–15:00",
+  uid: "b1@flh-kalender",
+  start: new Date("2026-10-20T12:00:00.000Z"),
+  end: new Date("2026-10-20T13:00:00.000Z"),
+  cancelUrl: stop,
+  also: [{ serviceName: "Farbe", staffName: "Berta", when: "20.10.2026 15:00–15:30", uid: "b2@flh-kalender", start: new Date("2026-10-20T13:00:00.000Z"), end: new Date("2026-10-20T13:30:00.000Z"), cancelUrl: stop }],
+});
+assert(one.html.split(`href="${escHtml(stop)}"`).length === 2 && one.html.includes("Alle Termine verschieben/stornieren"), "gemeinsamer Link steht nur einmal in der Mail");
+assert(one.text.split(stop).length === 2, "gemeinsamer Link steht nur einmal im Text");
 const coded = pinMail({ pin: "123456", tenantName: "Salon", when: "20.10.2026 14:00", logoUrl: "https://cdn.example/logo.png", sign: "Bis bald" });
 assert(coded.html.includes("123456") && coded.html.includes("https://cdn.example/logo.png") && coded.html.includes("Bis bald") && coded.text.includes("123456"), "pin card");
 const prevOrigin = process.env.PUBLIC_ORIGIN;

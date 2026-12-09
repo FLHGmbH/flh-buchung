@@ -574,7 +574,7 @@ export const NODES: Record<string, Node> = {
   look: {
     id: "look",
     chapter: 4,
-    say: (c) => [formal(c) ? "Fast fertig! Möchten Sie Ihr Buchungsfenster noch an Ihren Salon anpassen?" : "Fast fertig! Magst du dein Buchungsfenster noch an deinen Salon anpassen?"],
+    say: (c) => [formal(c) ? "Fast fertig! Möchten Sie Ihr Buchungsfenster noch an Ihren Salon anpassen? (Logos, Farben und mehr)" : "Fast fertig! Magst du dein Buchungsfenster noch an deinen Salon anpassen? (Logos, Farben und mehr)"],
     ask: { kind: "choice", options: [{ label: "Ja", value: "ja" }, { label: "Später", value: "later" }] },
     echo: (v) => (v === "ja" ? "Ja" : "Später"),
     next: (_c, v) => (v === "ja" ? "logo" : "fertig"),

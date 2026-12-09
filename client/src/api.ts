@@ -8,6 +8,7 @@ export type StornoView = {
   logoUrl: string | null;
   service: string;
   when: string;
+  lines?: { service: string; when: string }[];
   state: "open" | "gone" | "closed";
   website?: string;
   address?: string;
