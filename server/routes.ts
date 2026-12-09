@@ -912,7 +912,7 @@ async function storeImage(localStem: string, objectStem: string, localUrl: strin
           allowed_mime_types: ["image/png", "image/jpeg", "image/webp"],
         }),
       });
-      if (made.ok || made.status === 409) logosBucket = true;
+      if (made.ok || made.status === 409 || (made.status === 400 && /duplicate|already exists/i.test(await made.text()))) logosBucket = true;
     }
     const object = `${objectStem}.${kind.ext}`;
     const up = await fetch(`${sb.base}/storage/v1/object/logos/${object}`, {
@@ -995,7 +995,7 @@ async function storePriceList(tenant: { id: string; slug: string }, mime: string
           allowed_mime_types: Object.values(LIST_TYPES),
         }),
       });
-      if (made.ok || made.status === 409) listBucket = true;
+      if (made.ok || made.status === 409 || (made.status === 400 && /duplicate|already exists/i.test(await made.text()))) listBucket = true;
     }
     const object = `${tenant.id}/preisliste.${kind.ext}`;
     const up = await fetch(`${sb.base}/storage/v1/object/pricelists/${object}`, {
