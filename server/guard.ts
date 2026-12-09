@@ -72,6 +72,24 @@ export function logoKind(type: unknown, size: unknown) {
   return ext ? { ext, mime: type } : null;
 }
 
+// Preisliste: PDF oder Bild. 4 MB, weil Vercel Anfragen über 4,5 MB ablehnt.
+export const LIST_MAX = 4_000_000;
+const LIST_MIME: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+
+// Typ und Dateianfang müssen zusammenpassen, sonst wird die Datei nicht gespeichert.
+export function listKind(type: unknown, bytes: Uint8Array) {
+  if (typeof type !== "string" || bytes.length < 1 || bytes.length > LIST_MAX) return null;
+  const ext = LIST_MIME[type];
+  if (!ext) return null;
+  const at = (from: number, to: number) => Buffer.from(bytes.subarray(from, to)).toString("latin1");
+  const fits =
+    ext === "pdf" ? at(0, 5) === "%PDF-"
+    : ext === "png" ? bytes[0] === 0x89 && at(1, 4) === "PNG"
+    : ext === "jpg" ? bytes[0] === 0xff && bytes[1] === 0xd8
+    : at(0, 4) === "RIFF" && at(8, 12) === "WEBP";
+  return fits ? { ext, mime: type } : null;
+}
+
 export function inIntRange(n: unknown, min: number, max: number) {
   return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
 }

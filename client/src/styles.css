@@ -1043,6 +1043,12 @@ button.more-who > div { flex: 1; min-width: 0; }
 }
 .set-fold[open] summary { border-bottom: 0.0625rem solid #f3f4f6; }
 .set-fold[open] summary::after { transform: rotate(-135deg); margin-top: 0.15rem; }
+/* Unternehmen: Pfeil dreht schon beim Klick, nicht erst nach der Zuklapp-Animation. */
+.set-fold summary::after { transition: transform 0.28s ease, margin-top 0.28s ease; }
+.firm .set-fold[open] summary:not(.is-open)::after { transform: rotate(45deg); margin-top: -0.2rem; }
+.firm .set-fold summary { transition: background-color 0.15s ease; }
+.firm .set-fold summary:hover { background: rgba(100, 116, 139, 0.06); border-radius: 0.625rem; }
+.firm .set-fold[open] summary:hover { border-radius: 0.625rem 0.625rem 0 0; }
 .set-fold .card-body { padding: 1rem 1.5rem 1.15rem; }
 .set-fold .card-body .hours-foot { padding: 0.35rem 0 0; }
 .hours-card {
@@ -1826,6 +1832,14 @@ button.week-head.today {
 .book-cart-sum { margin: 0.45rem 0 0 !important; font-weight: 700; color: var(--ink) !important; font-size: 0.9rem; }
 .book-cart .choice-mark { margin: 0; }
 .book-cart .btn { margin-top: 0.5rem; }
+.book-cart p.book-cart-list { margin: 0.8rem 0 0; padding-top: 0.7rem; border-top: 0.0625rem solid var(--graphite-25); font-size: 0.8125rem; }
+.book-cart-list a, .book-list-narrow a { color: var(--petrol); font-weight: 700; text-decoration: underline; text-underline-offset: 0.15rem; }
+.book-list-narrow { display: none; margin: 0; font-size: 0.8125rem; color: var(--graphite-75); }
+.list-now { display: flex; align-items: center; gap: 0.85rem; margin: 0 0 1rem; }
+.list-now div { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.875rem; }
+.list-now a { font-size: 0.8125rem; font-weight: 600; }
+.list-thumb { width: 3.5rem; height: 4.5rem; object-fit: cover; border: 0.0625rem solid #e5e7eb; border-radius: 0.375rem; background: #fff; }
+.list-doc { display: grid; place-items: center; width: 3.5rem; height: 4.5rem; border-radius: 0.375rem; background: #fdecec; color: #b42318; font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.04em; }
 .choice:hover, .choice.on { border-color: var(--petrol); background: #f3f8f9; }
 .choice:active { transform: scale(0.99); }
 .choice.amber {
@@ -3145,6 +3159,8 @@ body:has(.book-fit) #root {
   /* Auswahl als kompakte Leiste, die unten im Fenster klebt: Weiter ist immer da, ohne bis zum Ende zu scrollen.
      sticky bleibt im Fluss: mit Auto-Höhe liegt sie einfach am Ende, nichts wird dauerhaft verdeckt. */
   .book-pick .book-cart:not(:has(ol)) { display: none; }
+  .book-pick .book-cart p.book-cart-list { display: none; }
+  .book-list-narrow { display: block; text-align: center; padding: 0.25rem 0 0.35rem; }
   .book-pick .book-cart {
     position: sticky;
     top: auto;

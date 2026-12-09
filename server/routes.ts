@@ -10,7 +10,7 @@ import { actorFrom, actorFromEmail, actorFromUserId, createSession, destroySessi
 import { db } from "./db.ts";
 import { cutoffs, eraseGuest, guestMatches, runRetention } from "./retention.ts";
 import { brandHex } from "./brand.ts";
-import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
+import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, LIST_MAX, listKind, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
 import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type Created } from "./setup.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, markOutlookPending, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookReturn, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
@@ -653,6 +653,7 @@ api.delete("/admin/tenants/:id", async (c) => {
   }
   await wipeStored(id, `${id}/logo`);
   await wipeStored(`mail-${id}`, `${id}/mail`);
+  await wipePriceList(id);
   for (const p of crew) await wipeStored(`staff-${p.id}`, `${id}/staff/${p.id}`);
   await db.delete(tenants).where(eq(tenants.id, id));
   let logins = 0;
@@ -916,6 +917,76 @@ function readLocalImage(localStem: string) {
     });
   }
   return null;
+}
+
+// Preisliste (PDF oder Bild): eigener öffentlicher Bucket, lokal eine Datei unter data/pricelists.
+const LIST_EXTS = ["pdf", "png", "jpg", "webp"] as const;
+const LIST_TYPES: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
+const listDir = join(dirname(fileURLToPath(import.meta.url)), "../data/pricelists");
+let listBucket = false;
+
+async function wipePriceList(tid: string, keep?: string) {
+  const sb = sbStorage();
+  if (sb) {
+    await Promise.all(LIST_EXTS.filter((e) => e !== keep).map((e) =>
+      fetch(`${sb.base}/storage/v1/object/pricelists/${tid}/preisliste.${e}`, {
+        method: "DELETE",
+        headers: { apikey: sb.key, authorization: `Bearer ${sb.key}` },
+      }).catch(() => null),
+    ));
+  }
+  for (const e of LIST_EXTS) {
+    if (e === keep) continue;
+    const p = join(listDir, `${tid}.${e}`);
+    if (existsSync(p)) unlinkSync(p);
+  }
+}
+
+async function storePriceList(tenant: { id: string; slug: string }, mime: string, bytes: Buffer) {
+  const kind = listKind(mime, bytes);
+  if (!kind) return { ok: false as const, error: "PDF, PNG, JPG oder WebP, max. 4 MB." };
+  const sb = sbStorage();
+  if (sb) {
+    if (!listBucket) {
+      const made = await fetch(`${sb.base}/storage/v1/bucket`, {
+        method: "POST",
+        headers: { apikey: sb.key, authorization: `Bearer ${sb.key}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          id: "pricelists",
+          name: "pricelists",
+          public: true,
+          file_size_limit: LIST_MAX,
+          allowed_mime_types: Object.values(LIST_TYPES),
+        }),
+      });
+      if (made.ok || made.status === 409) listBucket = true;
+    }
+    const object = `${tenant.id}/preisliste.${kind.ext}`;
+    const up = await fetch(`${sb.base}/storage/v1/object/pricelists/${object}`, {
+      method: "POST",
+      headers: {
+        apikey: sb.key,
+        authorization: `Bearer ${sb.key}`,
+        "content-type": kind.mime,
+        "x-upsert": "true",
+        "cache-control": "max-age=300",
+      },
+      body: bytes,
+    });
+    if (!up.ok) {
+      console.error("storePriceList", up.status, await up.text());
+      return { ok: false as const, error: "Preisliste konnte nicht gespeichert werden." };
+    }
+    await wipePriceList(tenant.id, kind.ext);
+    return { ok: true as const, url: `${sb.base}/storage/v1/object/public/pricelists/${object}?v=${Date.now()}` };
+  }
+  if (process.env.VERCEL || process.env.NODE_ENV === "production") {
+    return { ok: false as const, error: "Supabase Storage nicht konfiguriert." };
+  }
+  mkdirSync(listDir, { recursive: true });
+  await wipePriceList(tenant.id, kind.ext);
+  writeFileSync(join(listDir, `${tenant.id}.${kind.ext}`), bytes);
+  return { ok: true as const, url: `/api/public/${tenant.slug}/price-list/preisliste.${kind.ext}?v=${Date.now()}` };
 }
 
 function storeLogo(tenant: { id: string; slug: string }, mime: string, bytes: Buffer) {
@@ -1490,6 +1561,27 @@ api.delete("/app/logo", async (c) => {
   return c.json({ ok: true });
 });
 
+api.post("/app/price-list", async (c) => {
+  const tid = tenantId(c);
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tid)).limit(1);
+  if (!tenant) return c.json({ error: "Mandant fehlt." }, 404);
+  if (Number(c.req.header("content-length") ?? 0) > LIST_MAX + 100_000) return c.json({ error: "PDF, PNG, JPG oder WebP, max. 4 MB." }, 413);
+  const body = await c.req.parseBody();
+  const file = body.file;
+  if (!file || typeof file === "string") return c.json({ error: "Datei fehlt." }, 400);
+  const saved = await storePriceList(tenant, file.type, Buffer.from(await file.arrayBuffer()));
+  if (!saved.ok) return c.json({ error: saved.error }, 400);
+  await db.update(tenants).set({ priceListUrl: saved.url }).where(eq(tenants.id, tid));
+  return c.json({ priceListUrl: saved.url });
+});
+
+api.delete("/app/price-list", async (c) => {
+  const tid = tenantId(c);
+  await wipePriceList(tid);
+  await db.update(tenants).set({ priceListUrl: null }).where(eq(tenants.id, tid));
+  return c.json({ ok: true });
+});
+
 api.put("/app/mail-sign", async (c) => {
   const tid = tenantId(c);
   const body = await readJson<{ sign?: string }>(c);
@@ -1974,6 +2066,19 @@ api.get("/public/:slug/logo", async (c) => {
   return readLocalImage(tenant.id) ?? c.json({ error: "Kein Logo." }, 404);
 });
 
+api.get("/public/:slug/price-list/:name", async (c) => {
+  const [tenant] = await db.select({ id: tenants.id, url: tenants.priceListUrl }).from(tenants).where(eq(tenants.slug, c.req.param("slug"))).limit(1);
+  if (!tenant?.url) return c.json({ error: "Keine Preisliste." }, 404);
+  for (const ext of LIST_EXTS) {
+    const file = join(listDir, `${tenant.id}.${ext}`);
+    if (!existsSync(file)) continue;
+    return new Response(readFileSync(file), {
+      headers: { "content-type": LIST_TYPES[ext], "content-disposition": "inline", "cache-control": "public, max-age=300" },
+    });
+  }
+  return c.json({ error: "Keine Preisliste." }, 404);
+});
+
 api.get("/public/:slug/mail-image", async (c) => {
   const [tenant] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, c.req.param("slug"))).limit(1);
   if (!tenant) return c.json({ error: "Unbekannt." }, 404);
@@ -2014,6 +2119,7 @@ api.get("/public/:slug", async (c) => {
       slug: tenant.slug,
       timezone: tenant.timezone,
       logoUrl: tenant.logoUrl,
+      priceListUrl: tenant.priceListUrl || "",
       phone: tenant.phone,
       brand: tenant.brand || "",
       address: tenant.address,

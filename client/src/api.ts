@@ -303,6 +303,8 @@ export const api = {
   putStaffHours: (id: string, hours: { weekday: number; startHm: string; endHm: string }[]) =>
     mutate(`/api/app/staff/${id}/hours`, { method: "PUT", body: JSON.stringify({ hours }) }),
   putLogo: (body: FormData) => mutate("/api/app/logo", { method: "POST", body }),
+  putPriceList: (body: FormData) => mutate("/api/app/price-list", { method: "POST", body }),
+  delPriceList: () => mutate("/api/app/price-list", { method: "DELETE" }),
   delLogo: () => mutate("/api/app/logo", { method: "DELETE" }),
   putMailSign: (sign: string) => mutate("/api/app/mail-sign", { method: "PUT", body: JSON.stringify({ sign }) }),
   putContact: (body: { address: string; phone: string; email: string; website: string }) =>
@@ -464,7 +466,7 @@ export type Booking = {
 export type TimeOff = { id: string; staffId: string; startsAt: string; endsAt: string; reason: string };
 export type GoogleLink = { configured: boolean; email: string; calendarId: string; calendarName: string; consent?: string };
 export type Bootstrap = {
-  tenant: { id: string; name: string; slug?: string; timezone: string; logoUrl?: string | null; mailSign?: string | null; mailImageUrl?: string | null; address?: string; phone?: string; contactEmail?: string; website?: string; brand?: string; privacyMode?: string; privacyText?: string };
+  tenant: { id: string; name: string; slug?: string; timezone: string; logoUrl?: string | null; priceListUrl?: string | null; mailSign?: string | null; mailImageUrl?: string | null; address?: string; phone?: string; contactEmail?: string; website?: string; brand?: string; privacyMode?: string; privacyText?: string };
   staff: Staff[];
   staffHours: StaffShift[];
   categories: ServiceCategory[];
@@ -515,7 +517,7 @@ export type WeekPayload = {
   timeOff: TimeOff[];
 };
 export type Pub = {
-  tenant: { name: string; slug: string; timezone: string; logoUrl?: string | null; phone?: string; brand?: string; address?: string; contactEmail?: string; website?: string; privacyMode?: string; privacyText?: string };
+  tenant: { name: string; slug: string; timezone: string; logoUrl?: string | null; priceListUrl?: string; phone?: string; brand?: string; address?: string; contactEmail?: string; website?: string; privacyMode?: string; privacyText?: string };
   staff: { id: string; name: string; photoUrl?: string | null }[];
   categories: ServiceCategory[];
   services: { id: string; name: string; durationMin: number; bufferMin?: number; categoryId?: string | null; priceCents?: number | null; priceMaxCents?: number | null; priceFrom?: boolean; info?: string; staffIds: string[]; crossIds?: string[] }[];

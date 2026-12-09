@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, useApi, useFresh, type Bootstrap, type Booking, type StaffShift, type TimeOff } from "./api";
 import { matchTpl } from "./catalog";
 import { gsap, reduced, useGSAP } from "./motion";
@@ -1458,7 +1458,51 @@ export function ServicesPage() {
   );
 }
 
+function SetFold({ title, open, onToggle, tour, children }: { title: string; open: boolean; onToggle: () => void; tour?: string; children: ReactNode }) {
+  const box = useRef<HTMLDetailsElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // Beim Schließen bleibt <details> offen, bis die Animation fertig ist.
+  const [shown, setShown] = useState(open);
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (!el) return;
+    gsap.killTweensOf(el);
+    if (open) {
+      setShown(true);
+      if (reduced()) return;
+      gsap.fromTo(el, { height: 0, opacity: 0 }, {
+        height: "auto", opacity: 1, duration: 0.34, ease: "power2.out", clearProps: "height,opacity,overflow",
+        onStart: () => { el.style.overflow = "hidden"; },
+        onComplete: () => {
+          const top = box.current?.getBoundingClientRect().top ?? 0;
+          if (top < 0) box.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        },
+      });
+      return;
+    }
+    if (reduced()) {
+      setShown(false);
+      return;
+    }
+    el.style.overflow = "hidden";
+    gsap.to(el, { height: 0, opacity: 0, duration: 0.24, ease: "power2.in", onComplete: () => { setShown(false); gsap.set(el, { clearProps: "height,opacity,overflow" }); } });
+  }, [open]);
+  return (
+    <details ref={box} className="set-fold" open={open || shown} data-tour={tour}>
+      <summary onClick={(e) => { e.preventDefault(); onToggle(); }} className={open ? "is-open" : undefined}>{title}</summary>
+      <div ref={body}>{children}</div>
+    </details>
+  );
+}
+
 export function HoursPage() {
+  // Immer nur ein Abschnitt offen; ein neuer schließt den vorigen.
+  const [fold, setFold] = useState("Kontakt");
   const boot = useBoot();
   const [rows, setRows] = useState<{ weekday: number; startHm: string; endHm: string; open: boolean }[]>([]);
   const [sign, setSign] = useState("");
@@ -1510,8 +1554,7 @@ export function HoursPage() {
       {err ? <p className="err" role="alert">{err}</p> : null}
       <div className="firm-grid">
       <div>
-      <details className="set-fold" open>
-        <summary>Kontakt</summary>
+      <SetFold title="Kontakt" open={fold === "Kontakt"} onToggle={() => setFold((cur) => (cur === "Kontakt" ? "" : "Kontakt"))}>
         <div className="card-body">
           <label className="field">
             <span>Adresse</span>
@@ -1552,9 +1595,8 @@ export function HoursPage() {
             </button>
           </div>
         </div>
-      </details>
-      <details className="set-fold">
-        <summary>Datenschutz für Gäste</summary>
+      </SetFold>
+      <SetFold title="Datenschutz für Gäste" open={fold === "Datenschutz für Gäste"} onToggle={() => setFold((cur) => (cur === "Datenschutz für Gäste" ? "" : "Datenschutz für Gäste"))}>
         <div className="card-body">
           <p className="hint-line">Gäste öffnen sie im Buchungsfenster über Datenschutzerklärung. Die Vorlage gilt erst, wenn du sie übernimmst. Ein eigener Text ersetzt sie.</p>
           <p className="hint-line">{privacyMode === "template" ? "Aktiv: Vorlage." : privacyMode === "custom" ? "Aktiv: eigener Text." : "Noch keine Wahl."}</p>
@@ -1593,9 +1635,8 @@ export function HoursPage() {
             )}
           </div>
         </div>
-      </details>
-      <details className="set-fold" open>
-        <summary>CI</summary>
+      </SetFold>
+      <SetFold title="CI" open={fold === "CI"} onToggle={() => setFold((cur) => (cur === "CI" ? "" : "CI"))}>
         <div className="card-body">
           <div className="field">
             <span>Farbe</span>
@@ -1655,7 +1696,7 @@ export function HoursPage() {
             </button>
           </div>
         </div>
-      </details>
+      </SetFold>
       </div>
       <MailSample
         name={boot.tenant.name}
@@ -1668,8 +1709,7 @@ export function HoursPage() {
         link={look.base}
       />
       <div className="firm-rest">
-      <details className="set-fold" open data-tour="hours">
-        <summary>Öffnungszeiten</summary>
+      <SetFold title="Öffnungszeiten" tour="hours" open={fold === "Öffnungszeiten"} onToggle={() => setFold((cur) => (cur === "Öffnungszeiten" ? "" : "Öffnungszeiten"))}>
       {rows.map((r, i) => (
           <div className="hours-row" key={r.weekday}>
             <label className="check">
@@ -1695,9 +1735,8 @@ export function HoursPage() {
             Speichern
           </button>
         </div>
-      </details>
-      <details className="set-fold">
-        <summary>Logo</summary>
+      </SetFold>
+      <SetFold title="Logo" open={fold === "Logo"} onToggle={() => setFold((cur) => (cur === "Logo" ? "" : "Logo"))}>
         <div className="card-body">
           {boot.tenant.logoUrl ? <img className="logo-preview" src={boot.tenant.logoUrl} alt="" /> : <p className="hint-line">Noch kein Logo. Erscheint oben im Buchungs-iframe und unten in Mails, wenn dort kein eigenes Bild liegt.</p>}
           <ImageDrop
@@ -1730,9 +1769,51 @@ export function HoursPage() {
             </button>
           ) : null}
         </div>
-      </details>
-      <details className="set-fold">
-        <summary>E-Mail</summary>
+      </SetFold>
+      <SetFold title="Preisliste" open={fold === "Preisliste"} onToggle={() => setFold((cur) => (cur === "Preisliste" ? "" : "Preisliste"))}>
+        <div className="card-body">
+          {boot.tenant.priceListUrl ? (
+            <div className="list-now">
+              {/\.(png|jpe?g|webp)(\?|$)/i.test(boot.tenant.priceListUrl) ? <img className="list-thumb" src={boot.tenant.priceListUrl} alt="" /> : <span className="list-doc" aria-hidden="true">PDF</span>}
+              <div>
+                <strong>Preisliste hochgeladen</strong>
+                <a href={boot.tenant.priceListUrl} target="_blank" rel="noopener noreferrer">Ansehen</a>
+              </div>
+            </div>
+          ) : <p className="hint-line">Noch keine Preisliste. Gäste sehen im Buchungsfenster bei den Leistungen den Hinweis „Zur Preisliste: hier klicken“, aber nur, wenn hier eine liegt.</p>}
+          <ImageDrop
+            docs
+            label={boot.tenant.priceListUrl ? "Preisliste ersetzen" : "Preisliste hochladen"}
+            busy={pending}
+            onFile={(file) => {
+              setErr("");
+              setPending(true);
+              const body = new FormData();
+              body.append("file", file);
+              api.putPriceList(body)
+                .catch((ex) => setErr(ex instanceof Error ? ex.message : "Upload fehlgeschlagen."))
+                .finally(() => setPending(false));
+            }}
+          />
+          {boot.tenant.priceListUrl ? (
+            <button
+              className="linkish"
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setErr("");
+                setPending(true);
+                api.delPriceList()
+                  .catch((ex) => setErr(ex instanceof Error ? ex.message : "Löschen fehlgeschlagen."))
+                  .finally(() => setPending(false));
+              }}
+            >
+              Preisliste löschen
+            </button>
+          ) : null}
+        </div>
+      </SetFold>
+      <SetFold title="E-Mail" open={fold === "E-Mail"} onToggle={() => setFold((cur) => (cur === "E-Mail" ? "" : "E-Mail"))}>
         <div className="card-body">
           <label className="field">
             <span>Text am Ende jeder Mail</span>
@@ -1791,7 +1872,7 @@ export function HoursPage() {
             </button>
           </div>
         </div>
-      </details>
+      </SetFold>
       </div>
       </div>
     </div>

@@ -37,13 +37,19 @@ function imageOk(file: File) {
   return (/^image\/(png|jpeg|webp)$/.test(file.type) || (!file.type && named)) && file.size <= 5_000_000;
 }
 
-export function ImageDrop({ label, busy, onFile }: { label: string; busy?: boolean; onFile: (file: File) => void }) {
+// Preisliste: zusätzlich PDF, dafür 4 MB (Vercel lehnt größere Anfragen ab).
+function listOk(file: File) {
+  const named = /\.(pdf|png|jpe?g|webp)$/i.test(file.name);
+  return (/^(application\/pdf|image\/(png|jpeg|webp))$/.test(file.type) || (!file.type && named)) && file.size <= 4_000_000;
+}
+
+export function ImageDrop({ label, busy, onFile, docs }: { label: string; busy?: boolean; onFile: (file: File) => void; docs?: boolean }) {
   const [over, setOver] = useState(false);
   const [note, setNote] = useState("");
   function take(file?: File) {
     if (!file || busy) return;
-    if (!imageOk(file)) {
-      setNote("PNG, JPG oder WebP, max. 5 MB.");
+    if (!(docs ? listOk(file) : imageOk(file))) {
+      setNote(docs ? "PDF, PNG, JPG oder WebP, max. 4 MB." : "PNG, JPG oder WebP, max. 5 MB.");
       return;
     }
     setNote("");
@@ -58,12 +64,12 @@ export function ImageDrop({ label, busy, onFile }: { label: string; busy?: boole
     >
       <input
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept={docs ? "application/pdf,image/png,image/jpeg,image/webp" : "image/png,image/jpeg,image/webp"}
         disabled={!!busy}
         onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }}
       />
       <span className="drop-btn">{busy ? "Wird hochgeladen…" : over ? "Loslassen" : label}</span>
-      <span className="drop-sub">oder hierher ziehen · PNG, JPG, WebP, max. 5 MB</span>
+      <span className="drop-sub">{docs ? "oder hierher ziehen · PDF, PNG, JPG, WebP, max. 4 MB" : "oder hierher ziehen · PNG, JPG, WebP, max. 5 MB"}</span>
       {note ? <span className="drop-note" role="alert">{note}</span> : null}
     </label>
   );

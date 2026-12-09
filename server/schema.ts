@@ -9,6 +9,7 @@ export const tenants = pgTable("tenants", {
   showRevenue: boolean("show_revenue").notNull().default(true),
   minNoticeMin: integer("min_notice_min").notNull().default(120),
   logoUrl: text("logo_url"),
+  priceListUrl: text("price_list_url"),
   address: text("address").notNull().default(""),
   phone: text("phone").notNull().default(""),
   contactEmail: text("contact_email").notNull().default(""),

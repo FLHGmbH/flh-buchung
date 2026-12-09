@@ -273,7 +273,10 @@ export function BookPage() {
     step > 2 && pickedDay ? dayLabel(pickedDay, { weekday: "short", day: "numeric", month: "short" }) : "",
     step > 4 && slot ? (ids.length > 1 ? chainClock(slot.start, ids, pub.services) : new Date(slot.start).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })) : "",
   ].filter(Boolean).join(" · ");
-  function cart(next: { go: () => void; on: boolean; label?: string }, lockMain = false) {
+  // Nur die eigene Preisliste des Betriebs (Link vom Server), nie ein fremdes Schema.
+  const listUrl = /^(https?:\/\/|\/api\/)/.test(pub.tenant.priceListUrl ?? "") ? pub.tenant.priceListUrl : "";
+  const listLink = listUrl ? <a href={listUrl} target="_blank" rel="noopener noreferrer">hier klicken</a> : null;
+  function cart(next: { go: () => void; on: boolean; label?: string }, lockMain = false, withList = false) {
     return (
       <aside className="book-cart" aria-label="Auswahl">
         <div className="book-cart-h">
@@ -300,6 +303,7 @@ export function BookPage() {
         ) : <p>Noch keine Leistung.</p>}
         {picked.length ? <p className="book-cart-sum"><span className="book-cart-count">{picked.length} {picked.length === 1 ? "Leistung" : "Leistungen"} · </span>{mins} Min.{cents != null ? ` · ${euro(cents)}` : ""}</p> : null}
         {next.on ? <button className="btn" type="button" onClick={next.go}>{next.label ?? "Weiter"}</button> : null}
+        {withList && listLink ? <p className="book-cart-list">Zur Preisliste: {listLink}</p> : null}
       </aside>
     );
   }
@@ -390,7 +394,8 @@ export function BookPage() {
                 setStep(1);
               },
               on: Boolean(serviceId),
-            })}
+            }, false, true)}
+            {listLink ? <p className="book-list-narrow">Zur Preisliste: {listLink}</p> : null}
           </div>
         ) : (
           <p className="err">Noch keine Leistung angelegt. Im Mandanten-Konto unter Leistungen eine anlegen.</p>
