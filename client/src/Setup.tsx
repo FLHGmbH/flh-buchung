@@ -47,7 +47,7 @@ const SHEET: Record<string, { title: string; open: string }> = {
   staffHours: { title: "Arbeitszeiten", open: "Arbeitszeiten eintragen" },
   services: { title: "Leistungen", open: "Leistungen auswählen" },
   prices: { title: "Preise & Dauer", open: "Preise eintragen" },
-  who: { title: "Wer macht was?", open: "Zuordnen" },
+  who: { title: "Wer macht was?", open: "Leistungen zuordnen" },
   cross: { title: "Zusatzangebot", open: "Angebot auswählen" },
 };
 
@@ -577,26 +577,30 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
   );
 }
 
-function WhoCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
-  const areas = (answers.areas as string[]) ?? [];
-  const [map, setMap] = useState<Record<string, string[]>>(() => Object.fromEntries(areas.map((a) => [a, boot.staff.map((s) => s.id)])));
+function WhoCard({ boot, onCommit }: { boot: Bootstrap; answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
+  const list = boot.services.filter((x) => x.active);
+  // Start: so, wie es gerade gespeichert ist (neue Leistungen ohne Zuordnung gelten für alle).
+  const [map, setMap] = useState<Record<string, string[]>>(() => Object.fromEntries(
+    boot.staff.map((m) => [m.id, list.filter((x) => !x.staffIds.length || x.staffIds.includes(m.id)).map((x) => x.id)]),
+  ));
+  const missing = list.filter((x) => !boot.staff.some((m) => (map[m.id] ?? []).includes(x.id)));
   return (
     <div className="setup-card">
-      <button className="is-go" type="button" onClick={() => onCommit("all")}>Ja, alle</button>
-      {areas.map((area) => (
-        <div key={area} className="setup-group">
-          <strong>{area}</strong>
+      {boot.staff.map((m) => (
+        <div key={m.id} className="setup-group">
+          <strong>{m.name} macht</strong>
           <div className="setup-days">
-            {boot.staff.map((s) => (
-              <button key={s.id} type="button" aria-pressed={(map[area] ?? []).includes(s.id)} onClick={() => setMap((cur) => {
-                const has = (cur[area] ?? []).includes(s.id);
-                return { ...cur, [area]: has ? (cur[area] ?? []).filter((id) => id !== s.id) : [...(cur[area] ?? []), s.id] };
-              })}>{s.name}</button>
+            {list.map((x) => (
+              <button key={x.id} type="button" aria-pressed={(map[m.id] ?? []).includes(x.id)} onClick={() => setMap((cur) => {
+                const has = (cur[m.id] ?? []).includes(x.id);
+                return { ...cur, [m.id]: has ? (cur[m.id] ?? []).filter((id) => id !== x.id) : [...(cur[m.id] ?? []), x.id] };
+              })}>{x.name}</button>
             ))}
           </div>
         </div>
       ))}
-      <button type="button" onClick={() => onCommit(map)}>Nach Bereich</button>
+      {missing.length ? <p className="setup-hint">Noch niemand macht: {missing.map((x) => x.name).join(", ")}</p> : null}
+      <button className="is-go" type="button" disabled={missing.length > 0} onClick={() => onCommit(map)}>Speichern</button>
     </div>
   );
 }

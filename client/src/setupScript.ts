@@ -509,17 +509,22 @@ export const NODES: Record<string, Node> = {
     id: "whoDoes",
     chapter: 3,
     skip: (c) => c.boot.staff.length < 2,
-    say: () => ["Bieten alle Mitarbeitenden die gleichen Leistungen an, oder gibt es Unterschiede?"],
+    say: (c) => [formal(c) ? "Machen alle Mitarbeitenden die gleichen Leistungen, oder macht jede Person etwas anderes?" : "Machen alle im Team die gleichen Leistungen, oder macht jede Person etwas anderes?"],
+    ask: { kind: "choice", options: [{ label: "Alle machen alles", value: "all" }, { label: "Jede Person anders", value: "diff" }] },
+    echo: (v) => (v === "all" ? "Alle machen alles" : "Jede Person anders"),
+    next: (c, v) => (v === "diff" ? "whoMap" : typeof c.answers._back === "string" ? String(c.answers._back) : "cross"),
+  },
+  whoMap: {
+    id: "whoMap",
+    chapter: 3,
+    say: (c) => [formal(c) ? "Wählen Sie für jede Person aus, welche Leistungen sie macht." : "Wähle für jede Person aus, welche Leistungen sie macht."],
     ask: { kind: "card", card: "who" },
-    echo: (v) => (v === "all" ? "Ja" : "Nach Bereich"),
+    echo: () => "Zuordnung gespeichert",
     save: async (c, v) => {
-      if (v === "all") return;
-      const map = v as Record<string, string[]>;
+      const byStaff = v as Record<string, string[]>;
       const boot = await c.reload();
       for (const svc of boot.services) {
-        const areas = picksOf(c).filter((p) => p.name === svc.name).map((p) => p.area);
-        if (!areas.length) continue;
-        const ids = [...new Set(areas.flatMap((a) => map[a] ?? []))];
+        const ids = boot.staff.filter((m) => (byStaff[m.id] ?? []).includes(svc.id)).map((m) => m.id);
         if (ids.length) await c.app("PATCH", `/services/${svc.id}`, { staffIds: ids });
       }
     },
