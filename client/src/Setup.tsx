@@ -12,7 +12,7 @@ import "./setup.css";
 const Bot = lazy(() => import("./BotAvatar"));
 type AvatarState = "idle" | "thinking" | "working" | "waiting" | "blocked" | "done";
 type BubbleMark = { ai?: number; photoQ?: string[] };
-type Bubble = { id: number; who: "bot" | "me"; text: string; saved?: boolean; node?: string; at?: number; mark?: BubbleMark };
+type Bubble = { id: number; who: "bot" | "me"; text: string; saved?: boolean; node?: string; at?: number; mark?: BubbleMark; leaving?: boolean };
 type Step = { id: string; n: number };
 
 function wait(ms: number) {
@@ -737,6 +737,7 @@ export default function SetupPage() {
   const hop = useRef<HTMLDivElement>(null);
   const answers = useRef<Record<string, unknown>>({});
   const busy = useRef(false);
+  const quiet = useRef(false);
   const last = useRef<unknown>(undefined);
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);
@@ -795,6 +796,16 @@ export default function SetupPage() {
       finish: () => api.current.finish(),
     });
     (async () => {
+      // „Zurück“: Frage steht schon im Verlauf, nur die Eingabe wieder zeigen (nichts neu tippen).
+      if (quiet.current) {
+        quiet.current = false;
+        const back = NODES[step.id];
+        if (!back || stop) return;
+        setShown(back.id);
+        setOpenFor(null);
+        setAvatar(back.ask ? "waiting" : "idle");
+        return;
+      }
       let node: Node | undefined = NODES[step.id];
       let hops = 0;
       while (node?.skip?.(ctx()) && hops++ < 30) node = NODES[node.next(ctx(), null)];
@@ -948,6 +959,35 @@ export default function SetupPage() {
     }
   }
 
+  // Eine Frage zurück: Antwort und alles danach blendet aus, die Frage davor steht wieder da und wartet auf eine neue Antwort.
+  async function goBack(b: Bubble) {
+    if (!b.node || !NODES[b.node] || busy.current || working || urls) return;
+    const start = bubbles.findIndex((x) => x.id === b.id);
+    if (start < 0) return;
+    busy.current = true;
+    const gone = new Set(bubbles.slice(start).map((x) => x.id));
+    setFailed(false);
+    setOpenFor(null);
+    setBubbles((prev) => prev.map((x) => (gone.has(x.id) ? { ...x, leaving: true } : x)));
+    if (!reduced()) await wait(260);
+    if (typeof b.mark?.ai === "number") answers.current._ai = b.mark.ai;
+    if (b.mark?.photoQ) answers.current._photoQ = [...b.mark.photoQ];
+    delete answers.current._back;
+    quiet.current = true;
+    setBubbles((prev) => prev.filter((x) => !gone.has(x.id)));
+    setTyping(false);
+    setShown(b.node);
+    setAvatar("waiting");
+    void api.current.progress({
+      chapter: NODES[b.node].chapter,
+      node: b.node,
+      answers: answers.current,
+      done: info?.progress?.done ?? [],
+    }).catch(() => {});
+    setStep({ id: b.node, n: b.at ?? (step?.n ?? 0) + 1 });
+    busy.current = false;
+  }
+
   function rewind(b: Bubble) {
     if (!b.node || !NODES[b.node] || busy.current || working || urls) return;
     const start = bubbles.findIndex((x) => x.node === b.node && x.at === b.at);
@@ -1052,7 +1092,7 @@ export default function SetupPage() {
             </div>
           ) : null}
           {bubbles.map((b, i) => (
-            <div key={b.id} className={"setup-row" + (b.who === "me" ? " is-me" : " is-bot") + (fresh(b.id) ? " is-new" : "") + (firstOf(i) ? " is-first" : "") + (lastBot(i) || (b.who === "me" && (i === bubbles.length - 1 || bubbles[i + 1].who !== "me")) ? " is-last" : "")}>
+            <div key={b.id} className={"setup-row" + (b.who === "me" ? " is-me" : " is-bot") + (fresh(b.id) ? " is-new" : "") + (b.leaving ? " is-leaving" : "") + (firstOf(i) ? " is-first" : "") + (lastBot(i) || (b.who === "me" && (i === bubbles.length - 1 || bubbles[i + 1].who !== "me")) ? " is-last" : "")}>
               {b.who === "bot" ? (
                 <span className="setup-face">
                   {lastBot(i) ? <Suspense fallback={null}><Bot state="idle" color={brand} size={28} still /></Suspense> : null}
@@ -1091,7 +1131,7 @@ export default function SetupPage() {
         </div>
         <div className={"setup-dock" + (node && avatar === "waiting" && !working ? " is-open" : "") + (urls ? " is-open" : "") + (prevAnswer && node && avatar === "waiting" && !working && !urls ? " has-back" : "")} ref={dock}>
           {prevAnswer && node && avatar === "waiting" && !working && !urls ? (
-            <button className="setup-prev" type="button" onClick={() => rewind(prevAnswer)}>
+            <button className="setup-prev" type="button" onClick={() => void goBack(prevAnswer)}>
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
               Zurück
             </button>
