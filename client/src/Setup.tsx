@@ -750,6 +750,7 @@ export default function SetupPage() {
   const answers = useRef<Record<string, unknown>>({});
   const busy = useRef(false);
   const quiet = useRef(false);
+  const partied = useRef(new Set<string>());
   const last = useRef<unknown>(undefined);
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);
@@ -858,10 +859,14 @@ export default function SetupPage() {
           ...(Array.isArray(photoQ) ? { photoQ: [...photoQ] } : {}),
         };
         setBubbles((prev) => [...prev, { id: ++seq.current, who: "bot", text, node: node.id, at: step.n, mark }]);
-        if (node.id.startsWith("sum") && i === 0 && !still) {
+        // Nur wenn ein Kapitel (Salon, Team, Leistungen, Aussehen) neu abgeschlossen ist, und je Kapitel nur einmal
+        // (nicht bei „Etwas ändern“-Schleifen oder wenn man zurückgeht und wieder vorwärts).
+        const chapterDone = node.id.startsWith("sum") || (node.id === "fertig" && answers.current.color !== undefined);
+        if (chapterDone && i === 0 && !still && !partied.current.has(node.id)) {
+          partied.current.add(node.id);
           setCheer(true);
           setYuhuu((n) => n + 1);
-          setTimeout(() => setCheer(false), 2500);
+          setTimeout(() => setCheer(false), 2700);
         }
         bounce();
       }

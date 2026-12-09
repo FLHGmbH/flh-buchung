@@ -617,7 +617,7 @@ button.setup-bubble:focus-visible .setup-back { opacity: 1; }
   gap: 0.25rem;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  animation: setup-party 2.5s ease-out both;
+  animation: setup-party 2.7s linear both;
 }
 /* Heller Schein hinter Kalli, damit er sich vom Chat abhebt. */
 .setup-party::before {
@@ -626,10 +626,10 @@ button.setup-bubble:focus-visible .setup-back { opacity: 1; }
   inset: -2.5rem;
   border-radius: 50%;
   background: radial-gradient(closest-side, rgb(255 255 255 / 0.96) 55%, color-mix(in srgb, var(--brand) 18%, white) 80%, transparent);
-  animation: setup-glow 2.5s ease-out both;
+  animation: setup-glow 700ms ease-out both, setup-glow-out 500ms ease-in 2s forwards;
   z-index: -1;
 }
-.setup-party-bot { animation: setup-kalli 1.5s both; }
+.setup-party-bot { animation: setup-kalli 1.5s both, setup-kalli-out 600ms cubic-bezier(0.5, 0, 0.9, 0.4) 1.95s forwards; }
 .setup-party p {
   margin: 0;
   font-size: 2.5rem;
@@ -637,7 +637,7 @@ button.setup-bubble:focus-visible .setup-back { opacity: 1; }
   line-height: 1;
   letter-spacing: 0.01em;
   color: var(--brand);
-  animation: setup-word 900ms var(--ease-spring) 380ms both;
+  animation: setup-word 900ms var(--ease-spring) 380ms both, setup-word-out 450ms ease-in 1.95s forwards;
 }
 .setup-confetti { position: absolute; left: 50%; top: 40%; width: 0; height: 0; }
 .setup-confetti i {
@@ -653,10 +653,17 @@ button.setup-bubble:focus-visible .setup-back { opacity: 1; }
 .setup-confetti i:nth-child(3n) { border-radius: 50%; width: 10px; height: 10px; }
 @keyframes setup-party {
   0% { opacity: 0; }
-  8% { opacity: 1; }
-  80% { opacity: 1; }
-  100% { opacity: 0; }
+  5% { opacity: 1; }
+  100% { opacity: 1; }
 }
+/* Abgang: Kalli zieht sich zusammen, holt kurz Schwung und wirbelt nach oben weg. */
+@keyframes setup-kalli-out {
+  0% { transform: scale(1) rotate(0) translateY(0); opacity: 1; }
+  25% { transform: scale(1.12) rotate(-8deg) translateY(6px); opacity: 1; }
+  100% { transform: scale(0) rotate(420deg) translateY(-90px); opacity: 0; }
+}
+@keyframes setup-word-out { to { opacity: 0; transform: translateY(-24px) scale(0.5); } }
+@keyframes setup-glow-out { to { opacity: 0; transform: scale(0.3); } }
 @keyframes setup-glow {
   0% { transform: scale(0.2); opacity: 0; }
   25% { transform: scale(1.1); opacity: 1; }
