@@ -195,7 +195,13 @@ export const NODES: Record<string, Node> = {
   contact: {
     id: "contact",
     chapter: 1,
-    say: (c) => [formal(c) ? "Stimmen Ihre Kontaktdaten? Die sehen Ihre Kunden beim Buchen." : "Stimmen deine Kontaktdaten? Die sehen deine Kunden beim Buchen."],
+    say: (c) => {
+      const t = c.info.tenant;
+      const known = [t.address, t.phone, t.contactEmail, t.website].map((x) => (x ?? "").trim()).filter(Boolean);
+      const ask = formal(c) ? "Stimmen Ihre Kontaktdaten? Die sehen Ihre Kunden beim Buchen." : "Stimmen deine Kontaktdaten? Die sehen deine Kunden beim Buchen.";
+      if (!known.length) return [ask];
+      return [`${formal(c) ? "Das habe ich bisher von Ihnen" : "Das habe ich bisher von dir"}:\n${known.join("\n")}`, ask];
+    },
     ask: { kind: "card", card: "contact" },
     echo: (v) => {
       const x = v as { address: string; email: string };
