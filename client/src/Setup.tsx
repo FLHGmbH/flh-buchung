@@ -971,8 +971,11 @@ export default function SetupPage() {
     setStep({ id: b.node, n: (step?.n ?? 0) + 1 });
   }
 
+  // Letzte eigene Antwort einer früheren Frage: dorthin führt „Zurück“ (wie ein Klick auf diese Blase).
+  const prevAnswer = [...bubbles].reverse().find((x) => x.who === "me" && x.node && x.at !== step?.n);
   const brand = color || "#006478";
   const vars = { "--brand": brand } as CSSProperties;
+  const born = useRef(new Map<number, number>());
   if (gone) {
     const finished = gone === "finished";
     return (
@@ -1005,6 +1008,12 @@ export default function SetupPage() {
   const look = typing ? { x: 0.6, y: -0.55 } : avatar === "working" ? { x: 0, y: 0.8 } : null;
   const done = info.progress?.done ?? [];
   const lastBot = (i: number) => bubbles[i].who === "bot" && (i === bubbles.length - 1 ? !typing : bubbles[i + 1].who !== "bot");
+  // Die Einblend-Animation gilt nur für gerade neue Blasen: Wechselt eine ältere Blase ihr Element (Knopf <-> Text) und wird neu eingehängt, soll sie nicht erneut aufpoppen.
+  const fresh = (id: number) => {
+    const t = born.current.get(id);
+    if (t === undefined) { born.current.set(id, Date.now()); return true; }
+    return Date.now() - t < 700;
+  };
   const firstOf = (i: number) => i === 0 || bubbles[i - 1].who !== bubbles[i].who;
 
   return (
@@ -1043,7 +1052,7 @@ export default function SetupPage() {
             </div>
           ) : null}
           {bubbles.map((b, i) => (
-            <div key={b.id} className={"setup-row" + (b.who === "me" ? " is-me" : " is-bot") + (firstOf(i) ? " is-first" : "") + (lastBot(i) || (b.who === "me" && (i === bubbles.length - 1 || bubbles[i + 1].who !== "me")) ? " is-last" : "")}>
+            <div key={b.id} className={"setup-row" + (b.who === "me" ? " is-me" : " is-bot") + (fresh(b.id) ? " is-new" : "") + (firstOf(i) ? " is-first" : "") + (lastBot(i) || (b.who === "me" && (i === bubbles.length - 1 || bubbles[i + 1].who !== "me")) ? " is-last" : "")}>
               {b.who === "bot" ? (
                 <span className="setup-face">
                   {lastBot(i) ? <Suspense fallback={null}><Bot state="idle" color={brand} size={28} still /></Suspense> : null}
@@ -1080,7 +1089,13 @@ export default function SetupPage() {
           ) : null}
           <div ref={end} className="setup-end-anchor" />
         </div>
-        <div className={"setup-dock" + (node && avatar === "waiting" && !working ? " is-open" : "") + (urls ? " is-open" : "")} ref={dock}>
+        <div className={"setup-dock" + (node && avatar === "waiting" && !working ? " is-open" : "") + (urls ? " is-open" : "") + (prevAnswer && node && avatar === "waiting" && !working && !urls ? " has-back" : "")} ref={dock}>
+          {prevAnswer && node && avatar === "waiting" && !working && !urls ? (
+            <button className="setup-prev" type="button" onClick={() => rewind(prevAnswer)}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              Zurück
+            </button>
+          ) : null}
           {urls ? (
             <div className="setup-card setup-ask setup-finish">
               <p className="setup-hint">Deine Zugangsdaten bekommst du von uns.</p>
