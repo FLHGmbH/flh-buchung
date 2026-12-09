@@ -154,6 +154,12 @@ export async function migrate() {
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS mail_image_url text`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS price_list_url text`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT ''`).catch(ignoreExists);
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS contact_first text NOT NULL DEFAULT ''`).catch(ignoreExists);
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS contact_last text NOT NULL DEFAULT ''`).catch(ignoreExists);
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS street text NOT NULL DEFAULT ''`).catch(ignoreExists);
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS house_no text NOT NULL DEFAULT ''`).catch(ignoreExists);
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS zip text NOT NULL DEFAULT ''`).catch(ignoreExists);
+  await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT ''`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS phone text NOT NULL DEFAULT ''`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS contact_email text NOT NULL DEFAULT ''`).catch(ignoreExists);
   await execSql(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS website text NOT NULL DEFAULT ''`).catch(ignoreExists);

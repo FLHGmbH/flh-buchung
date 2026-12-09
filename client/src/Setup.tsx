@@ -5,12 +5,14 @@ import { CATALOG, type Area, type Tpl } from "./catalog";
 import { reduced } from "./motion";
 import { GuestPrivacy } from "./privacy";
 import { extrasFor, hoursFrom, nudge, STAFF_COLORS } from "./setupFlow";
-import { CHAPTER_NODES, DAYS, NODES, START, chapterName, choiceOptions, hoursLabel, suggestFor, type Ctx, type Node } from "./setupScript";
+import { joinAddress, partsFrom } from "./contactFields";
+import { CHAPTER_NODES, DAYS, NODES, START, chapterName, choiceOptions, hoursLabel, photoNames, suggestFor, type Ctx, type Node } from "./setupScript";
 import "./setup.css";
 
 const Bot = lazy(() => import("./BotAvatar"));
 type AvatarState = "idle" | "thinking" | "working" | "waiting" | "blocked" | "done";
-type Bubble = { id: number; who: "bot" | "me"; text: string; saved?: boolean };
+type BubbleMark = { ai?: number; photoQ?: string[] };
+type Bubble = { id: number; who: "bot" | "me"; text: string; saved?: boolean; node?: string; at?: number; mark?: BubbleMark };
 type Step = { id: string; n: number };
 
 function wait(ms: number) {
@@ -97,13 +99,15 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   );
 }
 
-function Ask({ node, info, boot, answers, onCommit, onJump }: {
+function Ask({ node, info, boot, answers, onCommit, onJump, brand, onPreview }: {
   node: Node;
   info: SetupInfo;
   boot: Bootstrap;
   answers: Record<string, unknown>;
   onCommit: (value: unknown) => void;
   onJump: (id: string) => void;
+  brand: string;
+  onPreview: (hex: string) => void;
 }) {
   const ask = node.ask;
   if (!ask) return null;
@@ -119,7 +123,7 @@ function Ask({ node, info, boot, answers, onCommit, onJump }: {
   }
   if (ask.kind === "multi") return <MultiAsk ask={ask} answers={answers} nodeId={node.id} onCommit={onCommit} />;
   if (ask.kind === "text") return <TextAsk ask={ask} ctx={ctx} onCommit={onCommit} />;
-  return <CardAsk card={ask.card} node={node} info={info} boot={boot} answers={answers} onCommit={onCommit} onJump={onJump} />;
+  return <CardAsk card={ask.card} node={node} info={info} boot={boot} answers={answers} onCommit={onCommit} onJump={onJump} brand={brand} onPreview={onPreview} />;
 }
 
 function MultiAsk({ ask, answers, nodeId, onCommit }: {
@@ -164,7 +168,7 @@ function TextAsk({ ask, ctx, onCommit }: {
   );
 }
 
-function CardAsk({ card, node, info, boot, answers, onCommit, onJump }: {
+function CardAsk({ card, node, info, boot, answers, onCommit, onJump, brand, onPreview }: {
   card: string;
   node: Node;
   info: SetupInfo;
@@ -172,6 +176,8 @@ function CardAsk({ card, node, info, boot, answers, onCommit, onJump }: {
   answers: Record<string, unknown>;
   onCommit: (value: unknown) => void;
   onJump: (id: string) => void;
+  brand: string;
+  onPreview: (hex: string) => void;
 }) {
   if (card === "contact") return <ContactCard info={info} answers={answers} onCommit={onCommit} />;
   if (card === "hours") return <HoursCard answers={answers} onCommit={onCommit} />;
@@ -182,7 +188,7 @@ function CardAsk({ card, node, info, boot, answers, onCommit, onJump }: {
   if (card === "who") return <WhoCard boot={boot} answers={answers} onCommit={onCommit} />;
   if (card === "photo") return <PhotoCard answers={answers} onCommit={onCommit} />;
   if (card === "logo") return <LogoCard onCommit={onCommit} />;
-  if (card === "color") return <ColorCard onCommit={onCommit} />;
+  if (card === "color") return <ColorCard brand={brand} onPreview={onPreview} onCommit={onCommit} />;
   if (card === "summary") return <SummaryCard node={node} boot={boot} answers={answers} onCommit={onCommit} onJump={onJump} />;
   if (card === "existingTeam") return (
     <div className="setup-card">
@@ -201,19 +207,35 @@ function CardAsk({ card, node, info, boot, answers, onCommit, onJump }: {
 }
 
 function ContactCard({ info, answers, onCommit }: { info: SetupInfo; answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
-  const saved = answers.contact as { address?: string; phone?: string; email?: string; website?: string } | undefined;
-  const [address, setAddress] = useState(saved?.address ?? info.tenant.address ?? "");
+  const saved = answers.contact as { firstName?: string; lastName?: string; street?: string; houseNo?: string; zip?: string; city?: string; phone?: string; email?: string; website?: string } | undefined;
+  const seeded = partsFrom(saved?.street || saved?.zip ? { ...info.tenant, ...saved, contactFirst: saved.firstName, contactLast: saved.lastName } : info.tenant, info.adminName);
+  const [firstName, setFirstName] = useState(saved?.firstName ?? seeded.firstName);
+  const [lastName, setLastName] = useState(saved?.lastName ?? seeded.lastName);
+  const [street, setStreet] = useState(saved?.street ?? seeded.street);
+  const [houseNo, setHouseNo] = useState(saved?.houseNo ?? seeded.houseNo);
+  const [zip, setZip] = useState(saved?.zip ?? seeded.zip);
+  const [city, setCity] = useState(saved?.city ?? seeded.city);
   const [phone, setPhone] = useState(saved?.phone ?? info.tenant.phone ?? "");
   const [email, setEmail] = useState(saved?.email ?? info.tenant.contactEmail ?? "");
   const [website, setWebsite] = useState(saved?.website ?? info.tenant.website ?? "");
-  const ready = address.trim().length > 0 && email.trim().length > 0;
+  const ready = street.trim().length > 0 && zip.trim().length > 0 && city.trim().length > 0 && email.trim().length > 0;
   const known = !!(info.tenant.address && info.tenant.contactEmail);
   return (
-    <form className="setup-card" onSubmit={(e) => { e.preventDefault(); if (ready) onCommit({ address: address.trim(), phone: phone.trim(), email: email.trim(), website: website.trim() }); }}>
+    <form className="setup-card" onSubmit={(e) => {
+      e.preventDefault();
+      if (!ready) return;
+      const parts = { firstName: firstName.trim(), lastName: lastName.trim(), street: street.trim(), houseNo: houseNo.trim(), zip: zip.trim(), city: city.trim() };
+      onCommit({ ...parts, address: joinAddress(parts), phone: phone.trim(), email: email.trim(), website: website.trim() });
+    }}>
       <div className="setup-grid">
-        <Field label="Adresse *" wide><input placeholder="Straße Nr., PLZ Ort" autoComplete="street-address" value={address} onChange={(e) => setAddress(e.target.value)} required /></Field>
-        <Field label="E-Mail *"><input type="email" autoComplete="email" placeholder="hallo@salon.de" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+        <Field label="Vorname"><input autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} /></Field>
+        <Field label="Name"><input autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} /></Field>
+        <Field label="Straße *"><input autoComplete="address-line1" value={street} onChange={(e) => setStreet(e.target.value)} required /></Field>
+        <Field label="Hausnr."><input autoComplete="address-line2" value={houseNo} onChange={(e) => setHouseNo(e.target.value)} /></Field>
+        <Field label="PLZ *"><input autoComplete="postal-code" inputMode="numeric" value={zip} onChange={(e) => setZip(e.target.value)} required /></Field>
+        <Field label="Ort *"><input autoComplete="address-level2" value={city} onChange={(e) => setCity(e.target.value)} required /></Field>
         <Field label="Telefon"><input type="tel" autoComplete="tel" placeholder="optional" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Field label="E-Mail *"><input type="email" autoComplete="email" placeholder="hallo@salon.de" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
         <Field label="Website" wide><input inputMode="url" placeholder="optional" value={website} onChange={(e) => setWebsite(e.target.value)} /></Field>
       </div>
       <button className="is-go" type="submit" disabled={!ready}>{known ? "Passt" : "Weiter"}</button>
@@ -222,7 +244,7 @@ function ContactCard({ info, answers, onCommit }: { info: SetupInfo; answers: Re
 }
 
 function HoursCard({ answers, onCommit }: { answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
-  const days = ((answers.days as string[]) ?? []).map(Number);
+  const days = ((answers.days as string[]) ?? []).map(Number).sort((a, b) => a - b);
   const split = answers.same === "nein";
   const [start, setStart] = useState("09:00");
   const [end, setEnd] = useState("18:00");
@@ -593,17 +615,21 @@ function CrossCard({ answers, onCommit }: { answers: Record<string, unknown>; on
 }
 
 function PhotoCard({ answers, onCommit }: { answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
-  const people = (answers.people as { name: string }[] | undefined) ?? [];
-  const name = people.at(-1)?.name ?? "diese Person";
-  const [file, setFile] = useState<File | null>(null);
+  const names = photoNames(answers);
+  const [files, setFiles] = useState<Record<string, File | null>>({});
+  const any = names.some((name) => files[name]);
   return (
     <div className="setup-card">
-      <p className="setup-hint">Bild von {name}. PNG, JPG oder WebP. Das geht auch später.</p>
-      <label className="setup-drop">
-        <input aria-label={`Bild von ${name}`} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        <strong>{file ? file.name : "Bild auswählen"}</strong>
-      </label>
-      <button className="is-go" type="button" disabled={!file} onClick={() => file && onCommit(file)}>Hochladen</button>
+      {names.map((name) => (
+        <div className="setup-photo" key={name}>
+          <p className="setup-hint">Bild von {name}. PNG, JPG oder WebP. Das geht auch später.</p>
+          <label className="setup-drop">
+            <input aria-label={`Bild von ${name}`} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFiles((cur) => ({ ...cur, [name]: e.target.files?.[0] ?? null }))} />
+            <strong>{files[name] ? files[name]?.name : "Bild auswählen"}</strong>
+          </label>
+        </div>
+      ))}
+      <button className="is-go" type="button" disabled={!any} onClick={() => onCommit({ rows: names.map((name) => ({ name, file: files[name] ?? null })) })}>Hochladen</button>
       <button type="button" onClick={() => onCommit("skip")}>Später</button>
     </div>
   );
@@ -624,18 +650,33 @@ function LogoCard({ onCommit }: { onCommit: (value: unknown) => void }) {
   );
 }
 
-function ColorCard({ onCommit }: { onCommit: (value: unknown) => void }) {
-  const [hex, setHex] = useState("#006478");
+function ColorCard({ brand, onPreview, onCommit }: { brand: string; onPreview: (hex: string) => void; onCommit: (value: unknown) => void }) {
+  const saved = useRef(brand);
+  const stay = useRef(false);
+  const [hex, setHex] = useState(brand);
+  useEffect(() => () => { if (!stay.current) onPreview(saved.current); }, [onPreview]);
+  function pick(next: string) {
+    setHex(next);
+    onPreview(next);
+  }
+  const known = STAFF_COLORS.some((c) => c.toLowerCase() === hex.toLowerCase());
+  const customOn = !known && hex.toLowerCase() !== saved.current.toLowerCase();
   return (
     <div className="setup-card">
+      <div className="setup-color-preview">
+        <span className="setup-color-book" style={{ background: hex, boxShadow: `0 4px 14px -6px ${hex}` }}>Termin buchen</span>
+        <p className="setup-hint">So sieht der Knopf bei deinen Kunden aus. Gespeichert wird die Farbe erst unten.</p>
+      </div>
       <div className="setup-days">
-        {STAFF_COLORS.map((c) => <button key={c} className="setup-swatch" type="button" aria-label={`Farbe ${c}`} style={{ background: c }} onClick={() => onCommit(c)} />)}
-        <label className="setup-swatch is-custom" style={{ background: hex }}>
-          <input aria-label="Eigene Farbe" type="color" value={hex} onChange={(e) => setHex(e.target.value)} />
+        {STAFF_COLORS.map((c) => (
+          <button key={c} className={"setup-swatch" + (hex.toLowerCase() === c.toLowerCase() ? " is-on" : "")} type="button" aria-pressed={hex.toLowerCase() === c.toLowerCase()} aria-label={`Farbe ${c}`} style={{ background: c }} onClick={() => pick(c)} />
+        ))}
+        <label className={"setup-swatch is-custom" + (customOn ? " is-on" : "")}>
+          <input aria-label="Eigene Farbe" type="color" value={hex} onChange={(e) => pick(e.target.value)} />
         </label>
       </div>
-      <button type="button" onClick={() => onCommit(hex)}>Diese Farbe</button>
-      <button type="button" onClick={() => onCommit("keep")}>So lassen</button>
+      <button className="is-go" type="button" onClick={() => { stay.current = true; onCommit(hex); }}>Diese Farbe</button>
+      <button type="button" onClick={() => { stay.current = true; onPreview(saved.current); onCommit("keep"); }}>So lassen</button>
     </div>
   );
 }
@@ -678,6 +719,7 @@ export default function SetupPage() {
   const [info, setInfo] = useState<SetupInfo | null>(null);
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [gone, setGone] = useState<string | null>(null);
+  const [endLinks, setEndLinks] = useState<{ bookUrl?: string; loginUrl?: string }>({});
   const [resume, setResume] = useState<string | null>(null);
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [step, setStep] = useState<Step | null>(null);
@@ -689,6 +731,7 @@ export default function SetupPage() {
   const [urls, setUrls] = useState<{ loginUrl: string; bookUrl: string } | null>(null);
   const [color, setColor] = useState("#006478");
   const [cheer, setCheer] = useState(false);
+  const [yuhuu, setYuhuu] = useState(0);
   const [openFor, setOpenFor] = useState<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const hop = useRef<HTMLDivElement>(null);
@@ -707,8 +750,10 @@ export default function SetupPage() {
     meta("robots", "noindex");
     meta("referrer", "no-referrer");
     let on = true;
-    Promise.all([api.current.info(), api.current.app<Bootstrap>("GET", "/bootstrap")])
-      .then(([nextInfo, nextBoot]) => {
+    (async () => {
+      try {
+        const nextInfo = await api.current.info();
+        const nextBoot = await api.current.app<Bootstrap>("GET", "/bootstrap");
         if (!on) return;
         setInfo(nextInfo);
         setBoot(nextBoot);
@@ -718,10 +763,14 @@ export default function SetupPage() {
         answers.current = { ...(nextInfo.progress?.answers ?? {}) };
         if (typeof node === "string" && node !== START && NODES[node]) setResume(node);
         else setStep({ id: START, n: 1 });
-      })
-      .catch((e: ApiErr) => {
-        if (on) setGone(e.gone ? e.state || "gone" : "error");
-      });
+      } catch (e) {
+        if (!on) return;
+        const err = e as ApiErr;
+        if (err.brand) setColor(err.brand);
+        setEndLinks({ bookUrl: err.bookUrl, loginUrl: err.loginUrl });
+        setGone(err.gone ? err.state || "gone" : "error");
+      }
+    })();
     return () => {
       on = false;
       document.documentElement.classList.remove("setup-lock");
@@ -779,7 +828,18 @@ export default function SetupPage() {
         if (stop) return;
         setTyping(false);
         const text = lines[i];
-        setBubbles((prev) => [...prev, { id: ++seq.current, who: "bot", text }]);
+        const ai = answers.current._ai;
+        const photoQ = answers.current._photoQ;
+        const mark: BubbleMark = {
+          ...(typeof ai === "number" ? { ai } : {}),
+          ...(Array.isArray(photoQ) ? { photoQ: [...photoQ] } : {}),
+        };
+        setBubbles((prev) => [...prev, { id: ++seq.current, who: "bot", text, node: node.id, at: step.n, mark }]);
+        if (node.id.startsWith("sum") && i === 0 && !still) {
+          setCheer(true);
+          setYuhuu((n) => n + 1);
+          setTimeout(() => setCheer(false), 1600);
+        }
         bounce();
       }
       setAvatar(node.ask ? "waiting" : "idle");
@@ -833,7 +893,13 @@ export default function SetupPage() {
       finish: () => api.current.finish(),
     };
     const echo = node.echo?.(value, ctx) ?? "";
-    if (echo) setBubbles((prev) => [...prev, { id: ++seq.current, who: "me", text: echo }]);
+    const ai = answers.current._ai;
+    const photoQ = answers.current._photoQ;
+    const mark: BubbleMark = {
+      ...(typeof ai === "number" ? { ai } : {}),
+      ...(Array.isArray(photoQ) ? { photoQ: [...photoQ] } : {}),
+    };
+    if (echo) setBubbles((prev) => [...prev, { id: ++seq.current, who: "me", text: echo, node: node.id, at: step?.n, mark }]);
     setWorking(true);
     setFailed(false);
     setAvatar("working");
@@ -882,6 +948,29 @@ export default function SetupPage() {
     }
   }
 
+  function rewind(b: Bubble) {
+    if (!b.node || !NODES[b.node] || busy.current || working || urls) return;
+    const start = bubbles.findIndex((x) => x.node === b.node && x.at === b.at);
+    if (start < 0) return;
+    if (typeof b.mark?.ai === "number") answers.current._ai = b.mark.ai;
+    if (b.mark?.photoQ) answers.current._photoQ = [...b.mark.photoQ];
+    delete answers.current._back;
+    setBubbles(bubbles.slice(0, start));
+    setTyping(false);
+    setFailed(false);
+    setOpenFor(null);
+    setShown(null);
+    setAvatar("thinking");
+    const next = NODES[b.node];
+    void api.current.progress({
+      chapter: next.chapter,
+      node: b.node,
+      answers: answers.current,
+      done: info?.progress?.done ?? [],
+    }).catch(() => {});
+    setStep({ id: b.node, n: (step?.n ?? 0) + 1 });
+  }
+
   const brand = color || "#006478";
   const vars = { "--brand": brand } as CSSProperties;
   if (gone) {
@@ -894,7 +983,12 @@ export default function SetupPage() {
           </Suspense>
           <h1>{finished ? "Alles erledigt!" : "Link nicht mehr gültig"}</h1>
           <p>{finished ? "Deine Einrichtung ist fertig. Hier geht's zum Login." : "Melde dich bei uns, dann schicken wir dir einen neuen."}</p>
-          {finished ? <a className="is-go" href="/login">Zum Login</a> : null}
+          {finished ? (
+            <div className="setup-end-actions">
+              {endLinks.bookUrl ? <a className="setup-btn" href={endLinks.bookUrl} target="_blank" rel="noreferrer">So sehen deine Kunden das</a> : null}
+              <a className="is-go" href={endLinks.loginUrl || "/login"}>Zum Login</a>
+            </div>
+          ) : null}
         </main>
       </div>
     );
@@ -916,6 +1010,7 @@ export default function SetupPage() {
   return (
     <div className="setup-page" style={vars}>
       <main className="setup">
+        {yuhuu ? <p key={yuhuu} className="setup-yuhuu" aria-hidden="true">Yuhuu</p> : null}
         <header className="setup-top">
           <div className="setup-bot" ref={hop}>
             <Suspense fallback={<span className="setup-fallback" />}>
@@ -955,7 +1050,14 @@ export default function SetupPage() {
                 </span>
               ) : null}
               <div className="setup-msg">
-                <p className="setup-bubble">{b.text}</p>
+                {b.node && b.at !== step?.n && !working && !urls ? (
+                  <button type="button" className="setup-bubble" onClick={() => rewind(b)}>
+                    {b.text}
+                    <span className="setup-back">Ab hier ändern</span>
+                  </button>
+                ) : (
+                  <p className="setup-bubble">{b.text}</p>
+                )}
                 {b.saved ? (
                   <small className="setup-saved">
                     <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -986,7 +1088,7 @@ export default function SetupPage() {
               <a className="setup-btn is-go" href={urls.loginUrl}>Zum Login</a>
             </div>
           ) : node && avatar === "waiting" && !working && big ? (
-            <div className="setup-ask" key={shown ?? ""}>
+            <div className="setup-ask" key={`${shown ?? ""}:${step?.n ?? 0}`}>
               <div className="setup-replies">
                 <button className="setup-reply is-first" type="button" onClick={() => setOpenFor(openKey)}>
                   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
@@ -995,8 +1097,8 @@ export default function SetupPage() {
               </div>
             </div>
           ) : node && avatar === "waiting" && !working ? (
-            <div className="setup-ask" key={shown ?? ""}>
-              <Ask node={node} info={info} boot={boot} answers={answers.current} onCommit={commit} onJump={(id) => {
+            <div className="setup-ask" key={`${shown ?? ""}:${step?.n ?? 0}`}>
+              <Ask node={node} info={info} boot={boot} answers={answers.current} brand={brand} onPreview={setColor} onCommit={commit} onJump={(id) => {
                 answers.current._back = node.id;
                 if (id === "areas" || id === "picks") answers.current._ai = 0;
                 setShown(null);
@@ -1007,7 +1109,7 @@ export default function SetupPage() {
         </div>
         {sheet && big && node && avatar === "waiting" && !working ? (
           <Sheet title={big.title} onClose={() => setOpenFor(null)}>
-            <Ask node={node} info={info} boot={boot} answers={answers.current} onCommit={commit} onJump={() => {}} />
+            <Ask node={node} info={info} boot={boot} answers={answers.current} brand={brand} onPreview={setColor} onCommit={commit} onJump={() => {}} />
           </Sheet>
         ) : null}
       </main>

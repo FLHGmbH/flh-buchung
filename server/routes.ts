@@ -496,11 +496,35 @@ api.get("/admin/tenants", async (c) => {
   });
 });
 
-type ContactIn = { address?: string; phone?: string; email?: string; website?: string };
+type ContactIn = {
+  address?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  firstName?: string;
+  lastName?: string;
+  street?: string;
+  houseNo?: string;
+  zip?: string;
+  city?: string;
+};
+
+function joinAddress(p: { street: string; houseNo: string; zip: string; city: string }) {
+  const line1 = [p.street, p.houseNo].filter(Boolean).join(" ");
+  const line2 = [p.zip, p.city].filter(Boolean).join(" ");
+  return [line1, line2].filter(Boolean).join(", ");
+}
 
 // Anschrift und E-Mail des Betriebs gehören in die Datenschutzerklärung für Gäste (Art. 13 Abs. 1 lit. a DSGVO). `need` macht sie zur Pflicht.
 function contactOf(body: ContactIn, need = false) {
-  const address = clip(body.address ?? "", LEN.address);
+  const firstName = clip(body.firstName ?? "", LEN.name);
+  const lastName = clip(body.lastName ?? "", LEN.name);
+  const street = clip(body.street ?? "", 120);
+  const houseNo = clip(body.houseNo ?? "", 20);
+  const zip = clip(body.zip ?? "", 10);
+  const city = clip(body.city ?? "", 80);
+  const structured = body.street !== undefined || body.zip !== undefined || body.city !== undefined;
+  const address = clip(structured ? joinAddress({ street, houseNo, zip, city }) : (body.address ?? ""), LEN.address);
   const phone = clip(body.phone ?? "", LEN.phone);
   const email = clip((body.email ?? "").toLowerCase(), LEN.email);
   const website = websiteOf(clip(body.website ?? "", LEN.website));
@@ -509,7 +533,13 @@ function contactOf(body: ContactIn, need = false) {
   if (phone && !guestPhone(phone)) return { error: "Bitte eine gültige Telefonnummer angeben." };
   if (email && !guestMail(email)) return { error: "Bitte eine gültige E-Mail angeben." };
   if (website == null) return { error: "Bitte eine gültige Homepage angeben, zum Beispiel https://salon.de" };
-  return { address, phone, email, website };
+  return { address, phone, email, website, structured, firstName, lastName, street, houseNo, zip, city };
+}
+
+function contactCols(contact: Exclude<ReturnType<typeof contactOf>, { error: string }>) {
+  const base = { address: contact.address, phone: contact.phone, contactEmail: contact.email, website: contact.website };
+  if (!contact.structured) return base;
+  return { ...base, contactFirst: contact.firstName, contactLast: contact.lastName, street: contact.street, houseNo: contact.houseNo, zip: contact.zip, city: contact.city };
 }
 
 api.post("/admin/tenants", async (c) => {
@@ -523,9 +553,15 @@ api.post("/admin/tenants", async (c) => {
     contactEmail?: string;
     phone?: string;
     website?: string;
+    firstName?: string;
+    lastName?: string;
+    street?: string;
+    houseNo?: string;
+    zip?: string;
+    city?: string;
   }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
-  const contact = contactOf({ address: body.address, email: body.contactEmail, phone: body.phone, website: body.website }, true);
+  const contact = contactOf({ ...body, email: body.contactEmail }, true);
   if ("error" in contact) return c.json({ error: contact.error }, 400);
   const origin = siteOrigin(c.req.url);
   if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
@@ -546,7 +582,7 @@ api.post("/admin/tenants", async (c) => {
     if (!created.ok) return c.json({ error: created.error }, created.status as ContentfulStatusCode);
   }
 
-  const [tenant] = await db.insert(tenants).values({ name, slug, address: contact.address, contactEmail: contact.email, phone: contact.phone, website: contact.website }).returning();
+  const [tenant] = await db.insert(tenants).values({ name, slug, ...contactCols(contact) }).returning();
   const [user] = await db
     .insert(users)
     .values({
@@ -577,7 +613,7 @@ api.get("/admin/tenants/:id", async (c) => {
   }
   try {
     const [tenant] = await db
-      .select({ id: tenants.id, name: tenants.name, slug: tenants.slug, active: tenants.active, showRevenue: tenants.showRevenue, address: tenants.address, phone: tenants.phone, contactEmail: tenants.contactEmail, website: tenants.website })
+      .select({ id: tenants.id, name: tenants.name, slug: tenants.slug, active: tenants.active, showRevenue: tenants.showRevenue, address: tenants.address, phone: tenants.phone, contactEmail: tenants.contactEmail, website: tenants.website, contactFirst: tenants.contactFirst, contactLast: tenants.contactLast, street: tenants.street, houseNo: tenants.houseNo, zip: tenants.zip, city: tenants.city })
       .from(tenants)
       .where(eq(tenants.id, id))
       .limit(1);
@@ -668,16 +704,16 @@ api.delete("/admin/tenants/:id", async (c) => {
 
 api.patch("/admin/tenants/:id", async (c) => {
   const id = c.req.param("id");
-  const body = await readJson<{ name?: string; active?: boolean; showRevenue?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string }>(c);
+  const body = await readJson<ContactIn & { name?: string; active?: boolean; showRevenue?: boolean; contactEmail?: string }>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
-  const patch: { name?: string; active?: boolean; showRevenue?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string } = {};
+  const patch: { name?: string; active?: boolean; showRevenue?: boolean; address?: string; contactEmail?: string; phone?: string; website?: string; contactFirst?: string; contactLast?: string; street?: string; houseNo?: string; zip?: string; city?: string } = {};
   if (typeof body.name === "string") patch.name = clip(body.name, LEN.name);
   if (typeof body.active === "boolean") patch.active = body.active;
   if (typeof body.showRevenue === "boolean") patch.showRevenue = body.showRevenue;
-  if (body.address !== undefined || body.contactEmail !== undefined || body.phone !== undefined || body.website !== undefined) {
-    const contact = contactOf({ address: body.address, email: body.contactEmail, phone: body.phone, website: body.website }, true);
+  if (body.address !== undefined || body.contactEmail !== undefined || body.phone !== undefined || body.website !== undefined || body.street !== undefined || body.zip !== undefined || body.city !== undefined) {
+    const contact = contactOf({ ...body, email: body.email ?? body.contactEmail }, true);
     if ("error" in contact) return c.json({ error: contact.error }, 400);
-    Object.assign(patch, { address: contact.address, contactEmail: contact.email, phone: contact.phone, website: contact.website });
+    Object.assign(patch, contactCols(contact));
   }
   const [tenant] = await db.update(tenants).set(patch).where(eq(tenants.id, id)).returning();
   if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
@@ -1593,13 +1629,12 @@ api.put("/app/mail-sign", async (c) => {
 
 api.put("/app/contact", async (c) => {
   const tid = tenantId(c);
-  const body = await readJson<{ address?: string; phone?: string; email?: string; website?: string }>(c);
+  const body = await readJson<ContactIn>(c);
   if (!body) return c.json({ error: "Ungültige Anfrage." }, 400);
   const contact = contactOf(body);
   if ("error" in contact) return c.json({ error: contact.error }, 400);
-  const { address, phone, email, website } = contact;
-  await db.update(tenants).set({ address, phone, contactEmail: email, website }).where(eq(tenants.id, tid));
-  return c.json({ address, phone, email, website });
+  await db.update(tenants).set(contactCols(contact)).where(eq(tenants.id, tid));
+  return c.json({ address: contact.address, phone: contact.phone, email: contact.email, website: contact.website, firstName: contact.firstName, lastName: contact.lastName, street: contact.street, houseNo: contact.houseNo, zip: contact.zip, city: contact.city });
 });
 
 api.put("/app/privacy", async (c) => {
@@ -2625,7 +2660,14 @@ api.get("/public/setup/:token", async (c) => {
   c.header("Referrer-Policy", "no-referrer");
   if (await tooMany(`setup:${clientIp(c.req)}`, 30, WINDOW_MS)) return c.json({ error: "Zu viele Versuche. Bitte später erneut." }, 429);
   const hit = await setupHit(c.req.param("token"));
-  if (!hit?.tenant || hit.state !== "open") return c.json({ error: "Link ungültig", state: hit?.state ?? "none" }, 410);
+  if (!hit?.tenant || hit.state !== "open") {
+    const origin = siteOrigin(c.req.url);
+    return c.json({
+      error: "Link ungültig",
+      state: hit?.state ?? "none",
+      ...(hit?.tenant && origin ? { loginUrl: `${origin}/login`, bookUrl: `${origin}/b/${hit.tenant.slug}`, brand: hit.tenant.brand } : {}),
+    }, 410);
+  }
   await db.update(setupLinks).set({ lastSeenAt: new Date() }).where(eq(setupLinks.id, hit.link.id));
   const origin = siteOrigin(c.req.url);
   if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
@@ -2646,6 +2688,12 @@ api.get("/public/setup/:token", async (c) => {
       phone: t.phone,
       contactEmail: t.contactEmail,
       website: t.website,
+      contactFirst: t.contactFirst,
+      contactLast: t.contactLast,
+      street: t.street,
+      houseNo: t.houseNo,
+      zip: t.zip,
+      city: t.city,
     },
     adminName: admin?.name ?? "",
     hours,

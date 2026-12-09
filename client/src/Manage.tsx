@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, useApi, useFresh, type Bootstrap, type Booking, type StaffShift, type TimeOff } from "./api";
 import { matchTpl } from "./catalog";
+import { joinAddress, partsFrom } from "./contactFields";
 import { gsap, reduced, useGSAP } from "./motion";
 import { brandHex, brandOf } from "../../server/brand.ts";
 import { phoneKey } from "../../server/guest.ts";
@@ -1489,7 +1490,12 @@ export function HoursPage() {
   const boot = useBoot();
   const [rows, setRows] = useState<{ weekday: number; startHm: string; endHm: string; open: boolean }[]>([]);
   const [sign, setSign] = useState("");
-  const [address, setAddress] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [street, setStreet] = useState("");
+  const [houseNo, setHouseNo] = useState("");
+  const [zip, setZip] = useState("");
+  const [city, setCity] = useState("");
   const [phone, setPhone] = useState("");
   const [mail, setMail] = useState("");
   const [website, setWebsite] = useState("");
@@ -1504,7 +1510,13 @@ export function HoursPage() {
   useEffect(() => {
     if (!boot || rows.length) return;
     setSign(boot.tenant.mailSign ?? "");
-    setAddress(boot.tenant.address ?? "");
+    const parts = partsFrom(boot.tenant);
+    setFirstName(parts.firstName);
+    setLastName(parts.lastName);
+    setStreet(parts.street);
+    setHouseNo(parts.houseNo);
+    setZip(parts.zip);
+    setCity(parts.city);
     setPhone(boot.tenant.phone ?? "");
     setMail(boot.tenant.contactEmail ?? "");
     setWebsite(boot.tenant.website ?? "");
@@ -1539,20 +1551,28 @@ export function HoursPage() {
       <div>
       <SetFold title="Kontakt" open={fold === "Kontakt"} onToggle={() => setFold((cur) => (cur === "Kontakt" ? "" : "Kontakt"))}>
         <div className="card-body">
-          <label className="field">
-            <span>Adresse</span>
-            <textarea data-tour="contact-address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder={"Musterstraße 1\n12345 Berlin"} />
-          </label>
+          <div className="fields-2">
+            <label className="field"><span>Vorname</span><input value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" /></label>
+            <label className="field"><span>Name</span><input value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" /></label>
+          </div>
+          <div className="fields-2">
+            <label className="field"><span>Straße</span><input data-tour="contact-address" value={street} onChange={(e) => setStreet(e.target.value)} autoComplete="address-line1" /></label>
+            <label className="field"><span>Hausnr.</span><input value={houseNo} onChange={(e) => setHouseNo(e.target.value)} autoComplete="address-line2" /></label>
+          </div>
+          <div className="fields-2">
+            <label className="field"><span>PLZ</span><input value={zip} onChange={(e) => setZip(e.target.value)} autoComplete="postal-code" inputMode="numeric" /></label>
+            <label className="field"><span>Ort</span><input value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" /></label>
+          </div>
           <label className="field">
             <span>Telefon</span>
             <input data-tour="contact-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="030 12345678" />
           </label>
           <label className="field">
-            <span>Kontakt-E-Mail</span>
+            <span>E-Mail</span>
             <input data-tour="contact-mail" type="email" value={mail} onChange={(e) => setMail(e.target.value)} placeholder="salon@example.de" />
           </label>
           <label className="field">
-            <span>Homepage</span>
+            <span>Website</span>
             <input data-tour="contact-site" type="url" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://salon.de" />
           </label>
           <p className="hint-line">Die Telefonnummer steht im Buchungsfenster, wenn jemand online nicht mehr buchen darf.</p>
@@ -1566,9 +1586,10 @@ export function HoursPage() {
               onClick={() => {
                 setErr("");
                 setPending(true);
-                api.putContact({ address, phone, email: mail, website })
+                const parts = { firstName, lastName, street, houseNo, zip, city };
+                api.putContact({ ...parts, address: joinAddress(parts), phone, email: mail, website })
                   .then(() => {
-                    if ([address, phone, mail, website].some((v) => v.trim())) setSaved((s) => ({ ...s, contact: true }));
+                    if ([street, zip, city, phone, mail, website].some((v) => v.trim())) setSaved((s) => ({ ...s, contact: true }));
                   })
                   .catch((ex) => setErr(ex instanceof Error ? ex.message : "Speichern fehlgeschlagen."))
                   .finally(() => setPending(false));

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { tickSaved } from "./motion";
 
-export type ApiErr = Error & { blocked?: boolean; phone?: string; gone?: boolean; state?: string };
+export type ApiErr = Error & { blocked?: boolean; phone?: string; gone?: boolean; state?: string; bookUrl?: string; loginUrl?: string; brand?: string };
 
 export type StornoView = {
   salon: string;
@@ -214,7 +214,7 @@ async function mutate<T>(path: string, init: RequestInit, prefix = "/api/app"): 
 }
 
 export type SetupInfo = {
-  tenant: { name: string; slug: string; logoUrl: string | null; brand: string; address: string; phone: string; contactEmail: string; website: string };
+  tenant: { name: string; slug: string; logoUrl: string | null; brand: string; address: string; phone: string; contactEmail: string; website: string; contactFirst?: string; contactLast?: string; street?: string; houseNo?: string; zip?: string; city?: string };
   adminName: string;
   hours: { weekday: number; startHm: string; endHm: string }[];
   progress: Partial<SetupProgress>;
@@ -231,11 +231,14 @@ export function setupApi(token: string) {
       body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
       headers: body instanceof FormData ? { "x-setup-token": token } : { "content-type": "application/json", "x-setup-token": token },
     });
-    const data = await res.json().catch(() => ({}));
+    const data = await res.json().catch(() => ({})) as { error?: string; state?: string; bookUrl?: string; loginUrl?: string; brand?: string };
     if (!res.ok) {
-      const err = new Error((data as { error?: string }).error || res.statusText) as ApiErr;
+      const err = new Error(data.error || res.statusText) as ApiErr;
       if (res.status === 410) err.gone = true;
-      err.state = (data as { state?: string }).state;
+      err.state = data.state;
+      err.bookUrl = data.bookUrl;
+      err.loginUrl = data.loginUrl;
+      err.brand = data.brand;
       throw err;
     }
     return data as T;
@@ -307,7 +310,7 @@ export const api = {
   delPriceList: () => mutate("/api/app/price-list", { method: "DELETE" }),
   delLogo: () => mutate("/api/app/logo", { method: "DELETE" }),
   putMailSign: (sign: string) => mutate("/api/app/mail-sign", { method: "PUT", body: JSON.stringify({ sign }) }),
-  putContact: (body: { address: string; phone: string; email: string; website: string }) =>
+  putContact: (body: { address: string; phone: string; email: string; website: string; firstName?: string; lastName?: string; street?: string; houseNo?: string; zip?: string; city?: string }) =>
     mutate("/api/app/contact", { method: "PUT", body: JSON.stringify(body) }),
   putBrand: (brand: string) => mutate("/api/app/brand", { method: "PUT", body: JSON.stringify({ brand }) }),
   putPrivacy: async (mode: "template" | "custom", text = "") => {
@@ -441,6 +444,12 @@ export type TenantRow = {
   phone?: string;
   contactEmail?: string;
   website?: string;
+  contactFirst?: string;
+  contactLast?: string;
+  street?: string;
+  houseNo?: string;
+  zip?: string;
+  city?: string;
   bookUrl?: string;
   iframe?: string;
 };
@@ -466,7 +475,7 @@ export type Booking = {
 export type TimeOff = { id: string; staffId: string; startsAt: string; endsAt: string; reason: string };
 export type GoogleLink = { configured: boolean; email: string; calendarId: string; calendarName: string; consent?: string };
 export type Bootstrap = {
-  tenant: { id: string; name: string; slug?: string; timezone: string; logoUrl?: string | null; priceListUrl?: string | null; mailSign?: string | null; mailImageUrl?: string | null; address?: string; phone?: string; contactEmail?: string; website?: string; brand?: string; privacyMode?: string; privacyText?: string };
+  tenant: { id: string; name: string; slug?: string; timezone: string; logoUrl?: string | null; priceListUrl?: string | null; mailSign?: string | null; mailImageUrl?: string | null; address?: string; phone?: string; contactEmail?: string; website?: string; brand?: string; privacyMode?: string; privacyText?: string; contactFirst?: string; contactLast?: string; street?: string; houseNo?: string; zip?: string; city?: string };
   staff: Staff[];
   staffHours: StaffShift[];
   categories: ServiceCategory[];

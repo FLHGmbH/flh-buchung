@@ -1,6 +1,6 @@
 import { AREAS, CATALOG, type Area, type Tpl } from "./catalog";
 import type { Bootstrap, SetupInfo, setupApi } from "./api";
-import { extrasFor, greetName, hoursFrom, planCross, planStaff, staffColor, suggest } from "./setupFlow";
+import { extrasFor, greetName, hoursFrom, planCross, planStaff, splitNames, staffColor, suggest } from "./setupFlow";
 
 export type Ask =
   | { kind: "choice"; options: { label: string; value: string }[] }
@@ -28,7 +28,7 @@ export type Node = {
   ends?: boolean;
 };
 
-export const START = "hello";
+export const START = "tone";
 export const CHAPTER_START: Record<1 | 2 | 3 | 4, string> = { 1: "hello", 2: "who", 3: "areas", 4: "look" };
 export const CHAPTER_NODES: Record<1 | 2 | 3 | 4, string[]> = {
   1: ["contact", "hours", "mail", "privacy"],
@@ -64,8 +64,44 @@ function foreignStaff(c: Ctx) {
 function realServices(c: Ctx) {
   return c.boot.services.filter((s) => !(s.name === "Termin" && !s.categoryId && s.durationMin === 45 && s.priceCents == null));
 }
+function formal(c: Ctx) {
+  return c.answers.tone === "sie";
+}
+function ownerName(c: Ctx) {
+  const raw = greetName(c.info.adminName, c.info.tenant.name);
+  const parts = raw.split(/\s+/).filter(Boolean);
+  const first = parts[0] ?? "";
+  const last = parts.length > 1 ? parts[parts.length - 1]! : first;
+  if (!raw) return "";
+  if (!formal(c)) return first;
+  return `${c.answers.anrede === "frau" ? "Frau" : "Herr"} ${last}`;
+}
 function people(c: Ctx): Person[] {
   return (c.answers.people as Person[] | undefined) ?? [];
+}
+function photoPerson(c: Ctx) {
+  const queue = (c.answers._photoQ as string[] | undefined) ?? [];
+  return people(c).find((p) => p.id === queue[0]) ?? people(c).at(-1) ?? null;
+}
+export function photoNames(answers: Record<string, unknown>) {
+  const list = (answers.people as Person[] | undefined) ?? [];
+  const queue = (answers._photoQ as string[] | undefined) ?? [];
+  const person = list.find((p) => p.id === queue[0]) ?? list.at(-1);
+  const names = splitNames(person?.name ?? "");
+  return names.length ? names : ["diese Person"];
+}
+async function expandPerson(c: Ctx, person: Person) {
+  const names = splitNames(person.name);
+  if (names.length <= 1) return [person];
+  await c.app("PATCH", `/staff/${person.id}`, { name: names[0] });
+  const first = { id: person.id, name: names[0]! };
+  c.answers.people = people(c).map((p) => (p.id === person.id ? first : p));
+  const out = [first];
+  for (const name of names.slice(1)) {
+    const created = await addPerson(c, name);
+    if (created) out.push(created);
+  }
+  return out;
 }
 export function hoursLabel(hours: Hours[]) {
   const by = new Map<string, number[]>();
@@ -114,12 +150,43 @@ function picksOf(c: Ctx) {
 }
 
 export const NODES: Record<string, Node> = {
+  tone: {
+    id: "tone",
+    chapter: 1,
+    say: () => ["Soll ich Du oder Sie sagen?"],
+    ask: { kind: "choice", options: [{ label: "Du", value: "du" }, { label: "Sie", value: "sie" }] },
+    echo: (v) => (v === "sie" ? "Sie" : "Du"),
+    next: (c, v) => (v === "sie" && greetName(c.info.adminName, c.info.tenant.name) ? "anrede" : "hello"),
+  },
+  anrede: {
+    id: "anrede",
+    chapter: 1,
+    say: () => ["Wie darf ich Sie ansprechen?"],
+    ask: { kind: "choice", options: [] },
+    echo: (v, c) => {
+      const raw = greetName(c.info.adminName, c.info.tenant.name);
+      const parts = raw.split(/\s+/).filter(Boolean);
+      const last = parts.length > 1 ? parts[parts.length - 1] : parts[0] ?? "";
+      return `${v === "frau" ? "Frau" : "Herr"} ${last}`;
+    },
+    next: () => "hello",
+  },
   hello: {
     id: "hello",
     chapter: 1,
     say: (c) => {
-      const name = greetName(c.info.adminName, c.info.tenant.name);
-      return [`Hallo${name ? ` ${name}` : ""}! Ich bin Kalli und richte mit dir den Online-Kalender für ${c.info.tenant.name} ein. Dauert etwa 10 Minuten, alles wird sofort gespeichert. Du kannst jederzeit Pause machen.`];
+      const name = ownerName(c);
+      const salon = c.info.tenant.name;
+      if (formal(c)) {
+        return [
+          `Guten Tag${name ? ` ${name}` : ""}! Ich bin Kalli und richte mit Ihnen den Online-Kalender für ${salon} ein. Das dauert etwa 10 Minuten, alles wird sofort gespeichert. Sie können jederzeit Pause machen.`,
+          "Wir gehen einmal durch. Eine Nachricht können Sie anklicken und ab da noch einmal ändern.",
+        ];
+      }
+      return [
+        `Hallo${name ? ` ${name}` : ""}! Ich bin Kalli und richte mit dir den Online-Kalender für ${salon} ein. Dauert etwa 10 Minuten, alles wird sofort gespeichert. Du kannst jederzeit Pause machen.`,
+        "Wir gehen einmal durch. Eine Nachricht kannst du anklicken und ab da noch einmal ändern.",
+      ];
     },
     ask: { kind: "choice", options: [{ label: "Los geht's", value: "go" }] },
     echo: () => "Los geht's",
@@ -128,7 +195,7 @@ export const NODES: Record<string, Node> = {
   contact: {
     id: "contact",
     chapter: 1,
-    say: () => ["Stimmen deine Kontaktdaten? Die sehen deine Kunden beim Buchen."],
+    say: (c) => [formal(c) ? "Stimmen Ihre Kontaktdaten? Die sehen Ihre Kunden beim Buchen." : "Stimmen deine Kontaktdaten? Die sehen deine Kunden beim Buchen."],
     ask: { kind: "card", card: "contact" },
     echo: (v) => {
       const x = v as { address: string; email: string };
@@ -140,7 +207,7 @@ export const NODES: Record<string, Node> = {
   hours: {
     id: "hours",
     chapter: 1,
-    say: () => ["Wann hast du geöffnet?"],
+    say: (c) => [formal(c) ? "Wann haben Sie geöffnet?" : "Wann hast du geöffnet?"],
     ask: { kind: "choice", options: [] },
     echo: (v, c) => (v === "keep" ? hoursLabel(c.boot.hours) : "Anders"),
     next: (c, v) => (v === "keep" ? (typeof c.answers._back === "string" ? String(c.answers._back) : "mail") : "days"),
@@ -150,7 +217,7 @@ export const NODES: Record<string, Node> = {
     chapter: 1,
     say: () => ["An welchen Tagen?"],
     ask: { kind: "multi", min: 1, options: DAYS.map((d) => ({ label: d.short, value: String(d.v) })) },
-    echo: (v) => (v as string[]).map((d) => DAYS.find((x) => String(x.v) === d)?.short).join(", "),
+    echo: (v) => (v as string[]).map(Number).sort((a, b) => a - b).map((d) => DAYS.find((x) => x.v === d)?.short).join(", "),
     next: () => "same",
   },
   same: {
@@ -173,10 +240,14 @@ export const NODES: Record<string, Node> = {
   mail: {
     id: "mail",
     chapter: 1,
-    say: (c) => [`Unter jede Bestätigung an deine Kunden setze ich einen Gruß. Passt der?\nViele Grüße, dein Team von ${c.info.tenant.name}`],
+    say: (c) => {
+      const sign = `Viele Grüße, ${formal(c) ? "Ihr" : "dein"} Team von ${c.info.tenant.name}`;
+      const lead = formal(c) ? "Unter jede Bestätigung an Ihre Kunden setze ich einen Gruß. Passt der?" : "Unter jede Bestätigung an deine Kunden setze ich einen Gruß. Passt der?";
+      return [`${lead}\n${sign}`];
+    },
     ask: { kind: "choice", options: [{ label: "Passt", value: "ok" }, { label: "Selbst schreiben", value: "own" }] },
-    echo: (v, c) => (v === "ok" ? `Viele Grüße, dein Team von ${c.info.tenant.name}` : "Selbst schreiben"),
-    save: async (c, v) => { if (v === "ok") await c.app("PUT", "/mail-sign", { sign: `Viele Grüße, dein Team von ${c.info.tenant.name}` }); },
+    echo: (v, c) => (v === "ok" ? `Viele Grüße, ${formal(c) ? "Ihr" : "dein"} Team von ${c.info.tenant.name}` : "Selbst schreiben"),
+    save: async (c, v) => { if (v === "ok") await c.app("PUT", "/mail-sign", { sign: `Viele Grüße, ${formal(c) ? "Ihr" : "dein"} Team von ${c.info.tenant.name}` }); },
     next: (c, v) => (v === "own" ? "mailText" : typeof c.answers._back === "string" ? String(c.answers._back) : "privacy"),
   },
   mailText: {
@@ -191,7 +262,7 @@ export const NODES: Record<string, Node> = {
   privacy: {
     id: "privacy",
     chapter: 1,
-    say: (c) => [c.boot.tenant.privacyMode ? `Du nutzt: ${c.boot.tenant.privacyMode === "custom" ? "eigenen Text" : "Vorlage"}.` : "Für dein Buchungsfenster brauchst du eine Datenschutzerklärung. Wir haben eine fertige Vorlage, die zu diesem Tool passt."],
+    say: (c) => [c.boot.tenant.privacyMode ? `${formal(c) ? "Sie nutzen" : "Du nutzt"}: ${c.boot.tenant.privacyMode === "custom" ? "eigenen Text" : "Vorlage"}.` : formal(c) ? "Für Ihr Buchungsfenster brauchen Sie eine Datenschutzerklärung. Wir haben eine fertige Vorlage, die zu diesem Tool passt." : "Für dein Buchungsfenster brauchst du eine Datenschutzerklärung. Wir haben eine fertige Vorlage, die zu diesem Tool passt."],
     ask: { kind: "card", card: "privacyPreview" },
     echo: (v) => (v === "template" ? "Vorlage übernehmen" : "Eigenen Text"),
     save: async (c, v) => { if (v === "template") await c.app("PUT", "/privacy", { mode: "template" }); },
@@ -200,7 +271,7 @@ export const NODES: Record<string, Node> = {
   privacyText: {
     id: "privacyText",
     chapter: 1,
-    say: () => ["Schreib deinen Text."],
+    say: (c) => [formal(c) ? "Schreiben Sie Ihren Text." : "Schreib deinen Text."],
     ask: { kind: "text", placeholder: "Deine Datenschutzerklärung", required: true },
     echo: () => "Eigenen Text gespeichert",
     save: async (c, v) => { await c.app("PUT", "/privacy", { mode: "custom", text: String(v) }); },
@@ -217,16 +288,16 @@ export const NODES: Record<string, Node> = {
   who: {
     id: "who",
     chapter: 2,
-    say: () => ["Wer kann bei dir gebucht werden? (Wie viele Mitarbeiter?)"],
-    ask: { kind: "choice", options: [{ label: "Nur ich", value: "solo" }, { label: "Wir sind mehrere", value: "many" }] },
-    echo: (v) => (v === "solo" ? "Nur ich" : "Wir sind mehrere"),
+    say: () => ["Für welche Mitarbeitenden können die Kunden Termine buchen?"],
+    ask: { kind: "choice", options: [{ label: "Nur ich", value: "solo" }, { label: "Wir sind mehrere im Team", value: "many" }] },
+    echo: (v) => (v === "solo" ? "Nur ich" : "Wir sind mehrere im Team"),
     next: (_c, v) => (v === "solo" ? "solo" : "names"),
   },
   existingTeam: {
     id: "existingTeam",
     chapter: 2,
     skip: (c) => foreignStaff(c).length === 0,
-    say: (c) => [`Dein Team: ${foreignStaff(c).map((s) => s.name).join(", ")}.`],
+    say: (c) => [`${formal(c) ? "Ihr" : "Dein"} Team: ${foreignStaff(c).map((s) => s.name).join(", ")}.`],
     ask: { kind: "card", card: "existingTeam" },
     echo: (v) => (v === "add" ? "Jemand kommt dazu" : "Passt"),
     next: (_c, v) => (v === "add" ? "names" : v == null ? "who" : "sum2"),
@@ -234,10 +305,13 @@ export const NODES: Record<string, Node> = {
   solo: {
     id: "solo",
     chapter: 2,
-    say: () => ["Wie sollen Kunden dich sehen?"],
+    say: (c) => [formal(c) ? "Wie sollen Kunden Sie sehen?" : "Wie sollen Kunden dich sehen?"],
     ask: { kind: "text", placeholder: "Dein Name", required: true, prefill: (c) => greetName(c.info.adminName, c.info.tenant.name) },
     echo: (v) => String(v),
-    save: async (c, v) => { await addPerson(c, String(v)); },
+    save: async (c, v) => {
+      const person = await addPerson(c, String(v));
+      c.answers._photoQ = person ? [person.id] : [];
+    },
     next: () => "photo",
   },
   names: {
@@ -246,27 +320,53 @@ export const NODES: Record<string, Node> = {
     say: (c) => [people(c).length ? "Wie heißt die nächste Person?" : "Wie heißt die erste Person?"],
     ask: { kind: "text", placeholder: "Name", required: true },
     echo: (v) => String(v),
-    save: async (c, v) => { await addPerson(c, String(v)); },
-    next: () => "photo",
+    save: async (c, v) => {
+      const queued: string[] = [];
+      for (const name of splitNames(String(v))) {
+        const person = await addPerson(c, name);
+        if (person && !queued.includes(person.id)) queued.push(person.id);
+      }
+      c.answers._photoQ = queued;
+    },
+    next: (c) => ((c.answers._photoQ as string[] | undefined)?.length ? "photo" : "more"),
   },
   photo: {
     id: "photo",
     chapter: 2,
     say: (c) => {
-      const name = people(c).at(-1)?.name ?? "diese Person";
-      return [`Soll ein Bild von ${name} ins Buchungsfenster? Deine Kunden sehen es bei der Auswahl. Das geht auch später.`];
+      const names = photoNames(c.answers);
+      const see = formal(c) ? "Ihre Kunden sehen es bei der Auswahl. Das geht auch später." : "Deine Kunden sehen es bei der Auswahl. Das geht auch später.";
+      if (names.length > 1) return [`Für jede Person ein eigenes Bild. ${see}`];
+      return [`Soll ein Bild von ${names[0]} ins Buchungsfenster? ${see}`];
     },
     ask: { kind: "card", card: "photo" },
-    echo: (v) => (v === "skip" ? "Später" : "Bild gespeichert"),
-    save: async (c, v) => {
-      if (v === "skip" || !(v instanceof File)) return;
-      const person = people(c).at(-1);
-      if (!person) return;
-      const body = new FormData();
-      body.append("file", v);
-      await c.app("POST", `/staff/${person.id}/photo`, body);
+    echo: (v) => {
+      if (v === "skip") return "Später";
+      const n = ((v as { rows?: { file: unknown }[] }).rows ?? []).filter((r) => r.file instanceof File).length;
+      return n > 1 ? "Bilder gespeichert" : "Bild gespeichert";
     },
-    next: (c) => (typeof c.answers._back === "string" ? String(c.answers._back) : c.answers.who === "solo" ? "sum2" : "more"),
+    save: async (c, v) => {
+      const person = photoPerson(c);
+      if (!person) return;
+      const list = await expandPerson(c, person);
+      if (v === "skip" || !(v && typeof v === "object" && "rows" in v)) return;
+      const rows = (v as { rows: { name: string; file: File | null }[] }).rows;
+      for (const row of rows) {
+        if (!(row.file instanceof File)) continue;
+        const who = list.find((p) => p.name === row.name);
+        if (!who) continue;
+        const body = new FormData();
+        body.append("file", row.file);
+        await c.app("POST", `/staff/${who.id}/photo`, body);
+      }
+    },
+    next: (c) => {
+      const q = ((c.answers._photoQ as string[]) ?? []).slice(1);
+      c.answers._photoQ = q;
+      if (q.length) return "photo";
+      if (typeof c.answers._back === "string") return String(c.answers._back);
+      return c.answers.who === "solo" ? "sum2" : "more";
+    },
   },
   more: {
     id: "more",
@@ -312,7 +412,7 @@ export const NODES: Record<string, Node> = {
   areas: {
     id: "areas",
     chapter: 3,
-    say: () => ["Was bietest du an? Tipp alles an, was passt."],
+    say: (c) => [formal(c) ? "Was bieten Sie an? Tippen Sie alles an, was passt." : "Was bietest du an? Tipp alles an, was passt."],
     ask: { kind: "multi", min: 1, options: AREAS.map((a) => ({ label: a, value: a })) },
     echo: (v) => (v as string[]).join(", "),
     next: (c) => {
@@ -336,7 +436,7 @@ export const NODES: Record<string, Node> = {
   picks: {
     id: "picks",
     chapter: 3,
-    say: (c) => [`Was davon machst du bei ${((c.answers.areas as string[]) ?? [])[(c.answers._ai as number) ?? 0] ?? ""}?`],
+    say: (c) => [`Was davon ${formal(c) ? "machen Sie" : "machst du"} bei ${((c.answers.areas as string[]) ?? [])[(c.answers._ai as number) ?? 0] ?? ""}?`],
     ask: { kind: "card", card: "services" },
     echo: (v) => `${(v as Pick[]).length} ausgewählt`,
     save: async (c, v) => {
@@ -354,7 +454,7 @@ export const NODES: Record<string, Node> = {
   prices: {
     id: "prices",
     chapter: 3,
-    say: () => ["Jetzt noch die Preise. Kannst du auch weglassen."],
+    say: (c) => [formal(c) ? "Jetzt noch die Preise. Sie können sie auch später eintragen." : "Jetzt noch die Preise. Du kannst sie auch später eintragen."],
     ask: { kind: "card", card: "prices" },
     echo: () => "Preise gespeichert",
     save: async (c, v) => {
@@ -403,7 +503,7 @@ export const NODES: Record<string, Node> = {
     id: "whoDoes",
     chapter: 3,
     skip: (c) => c.boot.staff.length < 2,
-    say: () => ["Machen alle alles?"],
+    say: () => ["Bieten alle Mitarbeitenden die gleichen Leistungen an, oder gibt es Unterschiede?"],
     ask: { kind: "card", card: "who" },
     echo: (v) => (v === "all" ? "Ja" : "Nach Bereich"),
     save: async (c, v) => {
@@ -468,7 +568,7 @@ export const NODES: Record<string, Node> = {
   look: {
     id: "look",
     chapter: 4,
-    say: () => ["Fast fertig! Magst du dein Buchungsfenster noch an deinen Salon anpassen?"],
+    say: (c) => [formal(c) ? "Fast fertig! Möchten Sie Ihr Buchungsfenster noch an Ihren Salon anpassen?" : "Fast fertig! Magst du dein Buchungsfenster noch an deinen Salon anpassen?"],
     ask: { kind: "choice", options: [{ label: "Ja", value: "ja" }, { label: "Später", value: "later" }] },
     echo: (v) => (v === "ja" ? "Ja" : "Später"),
     next: (_c, v) => (v === "ja" ? "logo" : "fertig"),
@@ -476,7 +576,7 @@ export const NODES: Record<string, Node> = {
   logo: {
     id: "logo",
     chapter: 4,
-    say: () => ["Hast du ein Logo?"],
+    say: (c) => [formal(c) ? "Haben Sie ein Logo?" : "Hast du ein Logo?"],
     ask: { kind: "card", card: "logo" },
     echo: (v) => (v === "skip" ? "Habe keins" : "Logo gespeichert"),
     save: async (c, v) => {
@@ -490,7 +590,7 @@ export const NODES: Record<string, Node> = {
   color: {
     id: "color",
     chapter: 4,
-    say: () => ["Welche Farbe passt zu dir?"],
+    say: (c) => [formal(c) ? "Welche Farbe passt zu Ihnen? Sie sehen vorher, wie sie bei Ihren Kunden wirkt." : "Welche Farbe passt zu dir? Du siehst vorher, wie sie bei deinen Kunden wirkt."],
     ask: { kind: "card", card: "color" },
     echo: (v) => (v === "keep" ? "So lassen" : String(v)),
     save: async (c, v) => { if (typeof v === "string" && v.startsWith("#")) await c.app("PUT", "/brand", { brand: v }); },
@@ -499,7 +599,7 @@ export const NODES: Record<string, Node> = {
   fertig: {
     id: "fertig",
     chapter: 5,
-    say: (c) => [`Wenn du magst, schließe ich die Einrichtung für ${c.info.tenant.name} ab.`],
+    say: (c) => [formal(c) ? `Wenn Sie mögen, schließe ich die Einrichtung für ${c.info.tenant.name} ab.` : `Wenn du magst, schließe ich die Einrichtung für ${c.info.tenant.name} ab.`],
     ask: { kind: "choice", options: [{ label: "Fertig", value: "ok" }] },
     echo: () => "Fertig",
     ends: true,
@@ -510,6 +610,12 @@ export const NODES: Record<string, Node> = {
 export function choiceOptions(node: Node, c: Ctx) {
   if (node.id === "hours") {
     return [{ label: hoursLabel(c.boot.hours), value: "keep" }, { label: "Anders", value: "custom" }];
+  }
+  if (node.id === "anrede") {
+    const raw = greetName(c.info.adminName, c.info.tenant.name);
+    const parts = raw.split(/\s+/).filter(Boolean);
+    const last = parts.length > 1 ? parts[parts.length - 1] : parts[0] ?? "";
+    return [{ label: `Herr ${last}`, value: "herr" }, { label: `Frau ${last}`, value: "frau" }];
   }
   if (node.ask?.kind === "choice") return node.ask.options;
   return [];

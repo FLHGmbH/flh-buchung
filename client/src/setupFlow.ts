@@ -23,6 +23,16 @@ export function greetName(adminName: string, salonName: string) {
   return adminName.trim().toLowerCase() === salonName.trim().toLowerCase() ? "" : adminName.trim();
 }
 
+export function splitNames(raw: string) {
+  const out: string[] = [];
+  for (const part of raw.split(/[,;\n]|\s+und\s+/i)) {
+    const name = part.trim();
+    if (!name || out.some((n) => same(n, name))) continue;
+    out.push(name);
+  }
+  return out;
+}
+
 export function planStaff(names: string[], existing: { name: string }[]) {
   const out: string[] = [];
   for (const raw of names) {

@@ -1,5 +1,6 @@
 import { CATALOG } from "./catalog";
-import { extrasFor, greetName, hoursFrom, isSplit, nudge, planCross, planStaff, suggest } from "./setupFlow";
+import { joinAddress, splitAddress } from "./contactFields";
+import { extrasFor, greetName, hoursFrom, isSplit, nudge, planCross, planStaff, splitNames, suggest } from "./setupFlow";
 
 function assert(cond: unknown, msg: string) {
   if (!cond) throw new Error(msg);
@@ -24,6 +25,9 @@ assert(suggest(["Herren"], []).every((t) => !t.extra && t.area.includes("Herren"
 assert(!suggest(["Damen"], ["pony schneiden"]).some((t) => t.name === "Pony schneiden"), "bestehende ausgeblendet");
 assert(greetName("Silvia", "silvia ") === "" && greetName("Silvia", "Haarwerk") === "Silvia", "greet");
 assert(planStaff(["Ana", " ana", "", "Ben"], [{ name: "Ben" }]).join() === "Ana", "planStaff");
+assert(splitNames("Lisa Engel, Martin Gans, Ella Endlich").join("|") === "Lisa Engel|Martin Gans|Ella Endlich", "Namen einzeln");
+assert(joinAddress(splitAddress("Muster Straße 21, 12345 Berlin")) === "Muster Straße 21, 12345 Berlin", "Anschrift getrennt");
+assert(splitNames("Ana").join() === "Ana", "ein Name");
 const full = { m1: ["a", "b", "c"], m2: [], x: [] };
 const out = planCross(["x"], ["m1", "m2"], full);
 assert(!out.m1 && out.m2?.join() === "x", "Limit 3 respektiert");

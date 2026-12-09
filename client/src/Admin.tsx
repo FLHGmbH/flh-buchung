@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi, type AdminFleet, type SetupStatus, type TenantRow, api } from "./api";
+import { joinAddress, partsFrom, type ContactParts } from "./contactFields";
 import { Bars, vsLast } from "./Dashboard";
 import { Avatar, PageHead, Skel, euro } from "./ui";
 
@@ -119,15 +120,16 @@ function slugify(s: string) {
 export function AdminNew() {
   const nav = useNavigate();
   const slugOwn = useRef(false);
-  const [form, setForm] = useState({ name: "", slug: "", adminName: "", adminEmail: "", adminPassword: "", address: "", contactEmail: "", phone: "", website: "" });
+  const [form, setForm] = useState({ name: "", slug: "", adminEmail: "", adminPassword: "", firstName: "", lastName: "", street: "", houseNo: "", zip: "", city: "", contactEmail: "", phone: "", website: "" });
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
   function submit(e: FormEvent) {
     e.preventDefault();
     setErr("");
     setPending(true);
+    const adminName = [form.firstName, form.lastName].filter(Boolean).join(" ");
     api
-      .createTenant(form)
+      .createTenant({ ...form, adminName, address: joinAddress(form) })
       .then((r) => nav(`/admin/${(r as { tenant: { id: string } }).tenant.id}`))
       .catch((ex) => {
         setErr(ex.message);
@@ -171,32 +173,54 @@ export function AdminNew() {
         <div className="card-head">Kontakt des Betriebs</div>
         <div className="card-body">
           <p className="hint-line">Diese Angaben stehen in der Datenschutzerklärung für Gäste. Der Betrieb ist dort der Verantwortliche (Art. 13 DSGVO). Anschrift und E-Mail sind Pflicht.</p>
-          <label className="field">
-            <span>Anschrift</span>
-            <textarea name="tenant-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} required rows={2} autoComplete="off" placeholder={"Musterstraße 1\n12345 Berlin"} />
-          </label>
           <div className="fields-2">
             <label className="field">
-              <span>Kontakt-E-Mail</span>
-              <input type="email" name="tenant-contact-email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} required autoComplete="off" placeholder="salon@musterbetrieb.de" />
+              <span>Vorname</span>
+              <input name="contact-first" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} autoComplete="given-name" />
             </label>
             <label className="field">
-              <span>Telefon (optional)</span>
+              <span>Name</span>
+              <input name="contact-last" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} autoComplete="family-name" />
+            </label>
+          </div>
+          <div className="fields-2">
+            <label className="field">
+              <span>Straße</span>
+              <input name="tenant-address" value={form.street} onChange={(e) => setForm({ ...form, street: e.target.value })} required autoComplete="address-line1" />
+            </label>
+            <label className="field">
+              <span>Hausnr.</span>
+              <input value={form.houseNo} onChange={(e) => setForm({ ...form, houseNo: e.target.value })} autoComplete="address-line2" />
+            </label>
+          </div>
+          <div className="fields-2">
+            <label className="field">
+              <span>PLZ</span>
+              <input value={form.zip} onChange={(e) => setForm({ ...form, zip: e.target.value })} required autoComplete="postal-code" inputMode="numeric" />
+            </label>
+            <label className="field">
+              <span>Ort</span>
+              <input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} required autoComplete="address-level2" />
+            </label>
+          </div>
+          <div className="fields-2">
+            <label className="field">
+              <span>Telefon</span>
               <input type="tel" name="tenant-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} autoComplete="off" placeholder="030 12345678" />
+            </label>
+            <label className="field">
+              <span>E-Mail</span>
+              <input type="email" name="tenant-contact-email" value={form.contactEmail} onChange={(e) => setForm({ ...form, contactEmail: e.target.value })} required autoComplete="off" placeholder="salon@musterbetrieb.de" />
             </label>
           </div>
           <label className="field">
-            <span>Homepage (optional)</span>
+            <span>Website</span>
             <input name="tenant-website" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} autoComplete="off" inputMode="url" placeholder="https://musterbetrieb.de" />
           </label>
         </div>
         <div className="card-head">KD-Login</div>
         <div className="card-body">
-          <label className="field">
-            <span>Name</span>
-            <input name="admin-name" value={form.adminName} onChange={(e) => setForm({ ...form, adminName: e.target.value })} autoComplete="name" placeholder="Max Mustermann" />
-          </label>
-          <p className="hint-line">Leer lassen, dann gilt der Betriebsname.</p>
+          <p className="hint-line">Der Login-Name ist Vorname und Name von oben. Leer lassen, dann gilt der Betriebsname.</p>
           <div className="fields-2">
             <label className="field">
               <span>E-Mail</span>
@@ -217,10 +241,15 @@ export function AdminNew() {
   );
 }
 
-function ContactCard({ tenant, onSaved }: { tenant: TenantRow; onSaved: (c: { address: string; contactEmail: string; phone: string; website: string }) => void }) {
-  const [f, setF] = useState({ address: tenant.address ?? "", contactEmail: tenant.contactEmail ?? "", phone: tenant.phone ?? "", website: tenant.website ?? "" });
+function ContactCard({ tenant, onSaved }: { tenant: TenantRow; onSaved: (c: ContactParts & { address: string; contactEmail: string; phone: string; website: string; contactFirst: string; contactLast: string }) => void }) {
+  const seeded = partsFrom(tenant);
+  const [f, setF] = useState({ ...seeded, contactEmail: tenant.contactEmail ?? "", phone: tenant.phone ?? "", website: tenant.website ?? "" });
   const [state, setState] = useState<{ err: string; ok: boolean; pending: boolean }>({ err: "", ok: false, pending: false });
-  const missing = !f.address.trim() || !f.contactEmail.trim();
+  const missing = !f.street.trim() || !f.zip.trim() || !f.city.trim() || !f.contactEmail.trim();
+  function set<K extends keyof typeof f>(key: K, value: (typeof f)[K]) {
+    setF({ ...f, [key]: value });
+    setState((s) => ({ ...s, ok: false }));
+  }
   return (
     <article className="hours-card">
       <div className="card-head">Kontakt des Betriebs</div>
@@ -228,33 +257,36 @@ function ContactCard({ tenant, onSaved }: { tenant: TenantRow; onSaved: (c: { ad
         className="card-body"
         onSubmit={(e) => {
           e.preventDefault();
+          const body = { ...f, address: joinAddress(f), contactFirst: f.firstName, contactLast: f.lastName };
           setState({ err: "", ok: false, pending: true });
-          api.patchTenant(tenant.id, f)
-            .then(() => { setState({ err: "", ok: true, pending: false }); onSaved(f); })
+          api.patchTenant(tenant.id, body)
+            .then(() => { setState({ err: "", ok: true, pending: false }); onSaved(body); })
             .catch((ex) => setState({ err: ex instanceof Error ? ex.message : "Speichern fehlgeschlagen.", ok: false, pending: false }));
         }}
       >
         <p className="hint-line">
-          Steht in der Datenschutzerklärung für Gäste. Anschrift und E-Mail sind Pflicht, sonst fehlt dort der Verantwortliche.
+          Steht in der Datenschutzerklärung für Gäste. Straße, PLZ, Ort und E-Mail sind Pflicht, sonst fehlt dort der Verantwortliche.
           {missing ? " Hier fehlen noch Angaben." : ""}
         </p>
-        <label className="field">
-          <span>Anschrift</span>
-          <textarea value={f.address} onChange={(e) => { setF({ ...f, address: e.target.value }); setState((s) => ({ ...s, ok: false })); }} rows={2} required />
-        </label>
         <div className="fields-2">
-          <label className="field">
-            <span>Kontakt-E-Mail</span>
-            <input type="email" value={f.contactEmail} onChange={(e) => { setF({ ...f, contactEmail: e.target.value }); setState((s) => ({ ...s, ok: false })); }} required />
-          </label>
-          <label className="field">
-            <span>Telefon (optional)</span>
-            <input type="tel" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); setState((s) => ({ ...s, ok: false })); }} />
-          </label>
+          <label className="field"><span>Vorname</span><input value={f.firstName} onChange={(e) => set("firstName", e.target.value)} autoComplete="given-name" /></label>
+          <label className="field"><span>Name</span><input value={f.lastName} onChange={(e) => set("lastName", e.target.value)} autoComplete="family-name" /></label>
+        </div>
+        <div className="fields-2">
+          <label className="field"><span>Straße</span><input value={f.street} onChange={(e) => set("street", e.target.value)} required autoComplete="address-line1" /></label>
+          <label className="field"><span>Hausnr.</span><input value={f.houseNo} onChange={(e) => set("houseNo", e.target.value)} autoComplete="address-line2" /></label>
+        </div>
+        <div className="fields-2">
+          <label className="field"><span>PLZ</span><input value={f.zip} onChange={(e) => set("zip", e.target.value)} required autoComplete="postal-code" inputMode="numeric" /></label>
+          <label className="field"><span>Ort</span><input value={f.city} onChange={(e) => set("city", e.target.value)} required autoComplete="address-level2" /></label>
+        </div>
+        <div className="fields-2">
+          <label className="field"><span>Telefon</span><input type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} /></label>
+          <label className="field"><span>E-Mail</span><input type="email" value={f.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} required /></label>
         </div>
         <label className="field">
-          <span>Homepage (optional)</span>
-          <input value={f.website} inputMode="url" onChange={(e) => { setF({ ...f, website: e.target.value }); setState((s) => ({ ...s, ok: false })); }} />
+          <span>Website</span>
+          <input value={f.website} inputMode="url" onChange={(e) => set("website", e.target.value)} />
         </label>
         {state.err ? <p className="err" role="alert">{state.err}</p> : null}
         {state.ok ? <p className="ok" role="status">Gespeichert.</p> : null}
