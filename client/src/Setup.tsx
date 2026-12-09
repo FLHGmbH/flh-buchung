@@ -743,6 +743,7 @@ export default function SetupPage() {
   const [urls, setUrls] = useState<{ loginUrl: string; bookUrl: string } | null>(null);
   const [color, setColor] = useState("#006478");
   const [cheer, setCheer] = useState(false);
+  const [party, setParty] = useState(false);
   const [yuhuu, setYuhuu] = useState(0);
   const [openFor, setOpenFor] = useState<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -864,9 +865,9 @@ export default function SetupPage() {
         const chapterDone = node.id.startsWith("sum") || (node.id === "fertig" && answers.current.color !== undefined);
         if (chapterDone && i === 0 && !still && !partied.current.has(node.id)) {
           partied.current.add(node.id);
-          setCheer(true);
+          setParty(true);
           setYuhuu((n) => n + 1);
-          setTimeout(() => setCheer(false), 2700);
+          setTimeout(() => setParty(false), 2700);
         }
         bounce();
       }
@@ -1076,7 +1077,7 @@ export default function SetupPage() {
   return (
     <div className="setup-page" style={vars}>
       <main className="setup">
-        {cheer ? (
+        {party ? (
           <div key={yuhuu} className="setup-party" aria-hidden="true">
             <div className="setup-confetti">
               {CONFETTI.map((c, i) => <i key={i} style={c} />)}
