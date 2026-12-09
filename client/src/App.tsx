@@ -30,9 +30,13 @@ export function App() {
   const [actor, setActor] = useState<Actor | null>(() => rememberedActor());
   const [known, setKnown] = useState(false);
 
+  // Gäste (/b/…) und die Einrichtung (/einrichtung/…) brauchen kein Login. /api/me dort würde nur eine zweite
+  // Anfrage gleichzeitig an eine womöglich kalte Serverless-Instanz schicken.
+  const noLogin = /^\/(b|einrichtung)\//.test(loc.pathname);
   useEffect(() => {
+    if (noLogin) return;
     api.me().then((r) => setActor(r.actor)).catch(() => setActor(null)).finally(() => setKnown(true));
-  }, []);
+  }, [noLogin]);
   useEffect(() => {
     if (!known || !actor) return;
     api.prefetch(actor.role === "tenant_admin" ? "/app" : "/admin");

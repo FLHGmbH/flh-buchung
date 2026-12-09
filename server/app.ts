@@ -31,7 +31,15 @@ app.use("*", async (c, next) => {
     return c.redirect(`http://localhost:5173${url.pathname}${url.search}`);
   }
   try {
-    await ready();
+    // Hängt die Migration (z. B. Tabellensperre), nicht 30 s bis zum Vercel-Timeout warten, sondern schnell 503 geben:
+    // der Browser versucht es erneut, die Migration läuft im Hintergrund weiter.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      ready(),
+      new Promise<never>((_, no) => {
+        timer = setTimeout(() => no(new Error("Der Server startet gerade. Bitte gleich erneut versuchen.")), 8_000);
+      }),
+    ]).finally(() => clearTimeout(timer));
   } catch (e) {
     console.error(e);
     applySecurity(c);

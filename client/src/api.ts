@@ -66,7 +66,7 @@ function inflight<T>(path: string): Promise<T> {
   if (w) return w as Promise<T>;
   const n = gen.get(path) ?? 0;
   const early = path === "/api/me" ? (window as unknown as { __FLH_ME?: Promise<T> }).__FLH_ME : undefined;
-  const p = (early ?? req<T>(path)).then(
+  const p = (early ? early.catch(() => req<T>(path)) : req<T>(path)).then(
     (d) => {
       if ((gen.get(path) ?? 0) !== n) return d;
       mem.set(path, d);
@@ -186,24 +186,53 @@ function placeBooking(row: Booking) {
   bump();
 }
 
+// Lesende Anfragen warten höchstens 9 s und versuchen es bei Ausfall zweimal neu. Auf Serverless kann die erste
+// Anfrage an eine frische Instanz hängen oder mit 502/503/504 enden; eine neue landet meist schon auf einer warmen.
+// Schreibende Anfragen werden nie automatisch wiederholt.
+const READ_TIMEOUT_MS = 9_000;
+const READ_RETRIES = 2;
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: "include",
-    ...init,
-    cache: "no-store",
-    headers: init?.body instanceof FormData ? init.headers : { "content-type": "application/json", ...(init?.headers ?? {}) },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const body = data as { error?: string; blocked?: boolean; phone?: string };
-    const err = new Error(body.error || res.statusText) as ApiErr;
-    if (body.blocked) {
-      err.blocked = true;
-      err.phone = body.phone ?? "";
+  const read = (init?.method ?? "GET").toUpperCase() === "GET" && !init?.signal;
+  for (let attempt = 0; ; attempt++) {
+    const ctl = read ? new AbortController() : null;
+    const timer = ctl ? window.setTimeout(() => ctl.abort(), READ_TIMEOUT_MS) : 0;
+    const again = read && attempt < READ_RETRIES;
+    let res: Response;
+    try {
+      res = await fetch(path, {
+        credentials: "include",
+        ...init,
+        cache: "no-store",
+        signal: ctl?.signal ?? init?.signal,
+        headers: init?.body instanceof FormData ? init.headers : { "content-type": "application/json", ...(init?.headers ?? {}) },
+      });
+    } catch (e) {
+      window.clearTimeout(timer);
+      if (again) {
+        await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+        continue;
+      }
+      if (e instanceof DOMException && e.name === "AbortError") throw new Error("Der Server antwortet gerade nicht. Bitte erneut versuchen.");
+      throw new Error("Keine Verbindung zum Server. Bitte erneut versuchen.");
     }
-    throw err;
+    window.clearTimeout(timer);
+    if (again && (res.status === 502 || res.status === 503 || res.status === 504)) {
+      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+      continue;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const body = data as { error?: string; blocked?: boolean; phone?: string };
+      const err = new Error(body.error || res.statusText) as ApiErr;
+      if (body.blocked) {
+        err.blocked = true;
+        err.phone = body.phone ?? "";
+      }
+      throw err;
+    }
+    return data as T;
   }
-  return data as T;
 }
 
 async function mutate<T>(path: string, init: RequestInit, prefix = "/api/app"): Promise<T> {

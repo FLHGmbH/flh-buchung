@@ -68,6 +68,7 @@ export function BookPage() {
   const { slug = "" } = useParams();
   const [pub, setPub] = useState<Pub | null>(null);
   const [err, setErr] = useState("");
+  const [loadTry, setLoadTry] = useState(0);
   const [block, setBlock] = useState<string | null>(null);
   function noteErr(ex: unknown) {
     const hit = ex as ApiErr;
@@ -86,7 +87,7 @@ export function BookPage() {
       (e) => { if (on) setErr(e instanceof Error ? e.message : "Buchung nicht geladen."); },
     );
     return () => { on = false; };
-  }, [slug]);
+  }, [slug, loadTry]);
   const [catId, setCatId] = useState("");
   const [step, setStep] = useState(0);
   const [ids, setIds] = useState<string[]>([]);
@@ -207,7 +208,12 @@ export function BookPage() {
   if (!pub) {
     return (
       <BookShell slug={slug}>
-        {err ? <p className="err" role="alert">{err}</p> : <BookBones />}
+        {err ? (
+          <>
+            <p className="err" role="alert">{err}</p>
+            <button className="btn" type="button" onClick={() => { setErr(""); setLoadTry((n) => n + 1); }}>Erneut versuchen</button>
+          </>
+        ) : <BookBones />}
       </BookShell>
     );
   }

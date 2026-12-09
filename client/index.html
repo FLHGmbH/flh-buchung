@@ -6,7 +6,9 @@
     <title>FLH DIGITAL Buchung</title>
     <link rel="icon" href="/kalendaa.svg" />
     <script>
-      window.__FLH_ME = fetch("/api/me", { credentials: "include" }).then(function (r) { return r.json(); });
+      if (!/^\/(b|einrichtung)\//.test(location.pathname)) {
+        window.__FLH_ME = fetch("/api/me", { credentials: "include", signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined }).then(function (r) { return r.json(); });
+      }
       try {
         var theme = localStorage.getItem("flh-theme");
         var systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
