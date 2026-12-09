@@ -432,7 +432,6 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
 
 const PRICE_KINDS = [
   { v: "fest", label: "Festpreis" },
-  { v: "span", label: "von–bis" },
   { v: "ohne", label: "ohne Preis" },
 ];
 
@@ -443,13 +442,13 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
   const euro = (c: number | null | undefined) => (c == null ? "" : String(c / 100).replace(".", ","));
   const [rows, setRows] = useState(() => names.map((p) => {
     const old = before.find((b) => b.name === p.name);
-    const kind = old?.kind === "span" || old?.kind === "ohne" ? old.kind : "fest";
+    const kind = old?.kind === "ohne" ? "ohne" : "fest";
     const apply = old?.apply ?? p.apply ?? 0;
     const process = old?.process ?? p.process ?? 0;
     const base = old?.min ?? p.min;
     const finish = Math.max(0, base - apply - process);
     const soak = apply >= 5 && process >= 5 && finish >= 5;
-    return { name: p.name, min: soak ? apply + process + finish : base, kind, euro: euro(old?.cents), euroMax: euro(old?.max), soak, apply: soak ? apply : 0, process: soak ? process : 0, finish: soak ? finish : 0 };
+    return { name: p.name, min: soak ? apply + process + finish : base, kind, euro: euro(old?.cents), soak, apply: soak ? apply : 0, process: soak ? process : 0, finish: soak ? finish : 0 };
   }));
   type Row = (typeof rows)[number];
   const patch = (i: number, next: Partial<Row>) => setRows((cur) => cur.map((r, j) => (j === i ? { ...r, ...next } : r)));
@@ -471,7 +470,7 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
     next.min = next.apply + next.process + next.finish;
     return next;
   }
-  const bad = (r: Row) => (r.kind === "span" && cents(r.euro) != null && cents(r.euroMax) != null && cents(r.euroMax)! <= cents(r.euro)!) || (r.soak && (r.apply < 5 || r.process < 5 || r.finish < 5));
+  const bad = (r: Row) => r.soak && (r.apply < 5 || r.process < 5 || r.finish < 5);
   return (
     <form className="setup-card" onSubmit={(e) => {
       e.preventDefault();
@@ -481,7 +480,7 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
         min: r.soak ? r.apply + r.process + r.finish : r.min,
         kind: r.kind,
         cents: r.kind === "ohne" ? null : cents(r.euro),
-        max: r.kind === "span" ? cents(r.euroMax) : null,
+        max: null,
         apply: r.soak ? r.apply : 0,
         process: r.soak ? r.process : 0,
       })));
@@ -530,22 +529,12 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
               {row.kind === "ohne" ? <span className="setup-muted">Preis wird nicht angezeigt</span> : (
                 <div className="setup-moneys">
                   <label className="setup-money">
-                    <input aria-label={row.kind === "span" ? `Preis von ${row.name}` : `Preis ${row.name}`} inputMode="decimal" placeholder={row.kind === "span" ? "von" : "0,00"} value={row.euro} onChange={(e) => patch(i, { euro: e.target.value })} />
+                    <input aria-label={`Preis ${row.name}`} inputMode="decimal" placeholder="0,00" value={row.euro} onChange={(e) => patch(i, { euro: e.target.value })} />
                     <span>€</span>
                   </label>
-                  {row.kind === "span" ? (
-                    <>
-                      <span className="setup-dash">–</span>
-                      <label className="setup-money">
-                        <input aria-label={`Preis bis ${row.name}`} inputMode="decimal" placeholder="bis" value={row.euroMax} onChange={(e) => patch(i, { euroMax: e.target.value })} />
-                        <span>€</span>
-                      </label>
-                    </>
-                  ) : null}
                 </div>
               )}
             </div>
-            {bad(row) ? <p className="setup-error">„bis“ muss größer sein als „von“.</p> : null}
           </section>
         ))}
       </div>

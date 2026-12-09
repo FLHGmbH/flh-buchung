@@ -46,7 +46,7 @@ Nach dem Login sieht der Betrieb seinen eigenen Salon.
 
 **Sperren.** Urlaub, Krankheit oder eine andere Sperre für eine Person und einen Zeitraum. Liegen in der Zeit schon Termine, müssen die zuerst auf einen anderen Tag, eine andere Uhrzeit, eine andere Leistung oder eine andere Person gelegt werden. Erst dann gilt die Sperre.
 
-**Leistungen.** Kategorien, zum Beispiel Frauenhaarschnitt. Pro Leistung: Name, Dauer, Nachbearbeitung, welche Personen sie machen dürfen, optional ein Infotext, aktiv oder inaktiv. Preis als Festpreis, „ab“, Spanne oder ohne Preis. Eine Leistung kann mit genau einer anderen zusammen angeboten werden; die erscheint dem Gast als optionale Ergänzung. Beim Anlegen schlägt eine Vorlagenliste gängige Salonleistungen mit üblicher Dauer vor. Der Betrieb übernimmt den Vorschlag und kann ihn ändern.
+**Leistungen.** Kategorien, zum Beispiel Frauenhaarschnitt. Pro Leistung: Name, Dauer, Nachbearbeitung, welche Personen sie machen dürfen, optional ein Infotext, aktiv oder inaktiv. Preis als Festpreis oder ohne Preis (keine Spannen, kein „ab“). Eine Leistung kann mit genau einer anderen zusammen angeboten werden; die erscheint dem Gast als optionale Ergänzung. Beim Anlegen schlägt eine Vorlagenliste gängige Salonleistungen mit üblicher Dauer vor. Der Betrieb übernimmt den Vorschlag und kann ihn ändern.
 
 **Unternehmen.** Öffnungszeiten pro Wochentag. Logo oben im Buchungsfenster. Text und Bild am Ende jeder Mail an Gäste.
 
