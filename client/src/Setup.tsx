@@ -422,15 +422,17 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
   const shown = all ? popular : popular.slice(0, 6);
   return (
     <div className="setup-card">
+      <p className="setup-label">Leistung hinzufügen</p>
+      <div className="setup-addrow">
       <div className="setup-search">
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M14 14l4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         <input
           role="combobox"
           aria-expanded={options.length > 0}
           aria-controls="setup-hits"
           aria-activedescendant={options.length ? `setup-hit-${hi}` : undefined}
-          aria-label="Leistung suchen oder eintippen"
-          placeholder="Leistung suchen oder eintippen …"
+          aria-label="Leistung eintippen"
+          placeholder={`Eintippen, z. B. ${area === "Herren" ? "Bart trimmen" : "Pony schneiden"}`}
           value={q}
           onChange={(e) => { setQ(e.target.value); setHi(0); }}
           onKeyDown={(e) => {
@@ -446,7 +448,7 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
             {options.map((o, i) => (
               <li key={"tpl" in o ? o.tpl.name : "custom"} id={`setup-hit-${i}`} role="option" aria-selected={i === hi} className={i === hi ? "is-hi" : ""} onMouseDown={(e) => { e.preventDefault(); choose(o); }} onMouseEnter={() => setHi(i)}>
                 {"tpl" in o ? (
-                  <span>{o.tpl.name}</span>
+                  <span>+ {o.tpl.name}</span>
                 ) : (
                   <span className="setup-hit-new">+ „{o.custom}“ als eigene Leistung hinzufügen</span>
                 )}
@@ -455,9 +457,12 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
           </ul>
         ) : null}
       </div>
+      <button type="button" className="is-go setup-addbtn" disabled={!options.length} onClick={() => choose(options[hi] ?? options[0])}>Hinzufügen</button>
+      </div>
+      <p className="setup-note">Gibt es die Leistung nicht in der Liste, wird sie als eigene Leistung angelegt.</p>
       {popular.length ? (
         <div className="setup-group">
-          <p className="setup-label">Beliebt bei {area}</p>
+          <p className="setup-label">Vorschläge für {area} · zum Hinzufügen antippen</p>
           <div className="setup-days setup-chips">
             {shown.map((tpl) => (
               <button key={tpl.name} type="button" aria-pressed={isOn(tpl.name)} onClick={() => toggle(tpl)}>{tpl.name}</button>
@@ -479,7 +484,7 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
               </li>
             ))}
           </ul>
-        ) : <p className="setup-empty">Noch nichts ausgewählt. Such oben oder tipp einen Vorschlag an.</p>}
+        ) : <p className="setup-empty">Noch nichts ausgewählt. Schreib oben eine Leistung oder tipp einen Vorschlag an.</p>}
       </div>
       <button className="is-go" type="button" disabled={!picked.length} onClick={() => onCommit(picked)}>{picked.length ? `${picked.length} übernehmen` : "Weiter"}</button>
     </div>

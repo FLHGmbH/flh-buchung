@@ -836,3 +836,10 @@ button.setup-bubble:focus-visible .setup-back { opacity: 1; }
 .setup-own { display: flex; gap: 0.5rem; align-items: center; }
 .setup-own > input { flex: 1 1 auto; min-width: 0; }
 .setup-own > button { flex: none; }
+
+/* Leistungen: Eingabe zum Hinzufügen statt Suche */
+.setup-addrow { display: flex; gap: 0.5rem; align-items: flex-start; }
+.setup-addrow > .setup-search { flex: 1 1 auto; min-width: 0; }
+.setup .setup-addbtn { flex: none; min-height: 3rem; }
+.setup-note { margin: -0.25rem 0 0; font-size: 0.8125rem; color: var(--graphite-50); }
+.setup-chips button[aria-pressed="false"]::before { content: "+"; margin-right: 0.35rem; font-weight: 700; color: var(--brand); }
