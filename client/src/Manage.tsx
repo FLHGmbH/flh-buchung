@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, useApi, useFresh, type Bootstrap, type Booking, type StaffShift, type TimeOff } from "./api";
 import { matchTpl } from "./catalog";
-import { joinAddress, partsFrom } from "./contactFields";
+import { contactError, joinAddress, partsFrom } from "./contactFields";
 import { gsap, reduced, useGSAP } from "./motion";
 import { brandHex, brandOf } from "../../server/brand.ts";
-import { phoneKey } from "../../server/guest.ts";
+import { houseInput, phoneInput, phoneKey, zipInput } from "../../server/guest.ts";
 import { Avatar, BookingModal, centsFromEuro, euroInput, firstOpen, ImageDrop, Modal, PageHead, priceLabel, Skel, STAFF_COLORS, staffColor, svcTone } from "./ui";
 
 function useBoot() {
@@ -1536,6 +1536,7 @@ export function HoursPage() {
   const look = brandOf(brand);
   const typed = brandHex(hex);
   const hexBad = typed == null;
+  const contactIssue = contactError({ zip, houseNo, phone, email: mail, website });
   function pickHex(raw: string) {
     const t = raw.trim().toLowerCase().replace(/\s/g, "");
     const v = (t === "" || t.startsWith("#") ? t : `#${t}`).slice(0, 7);
@@ -1557,15 +1558,15 @@ export function HoursPage() {
           </div>
           <div className="fields-2">
             <label className="field"><span>Straße</span><input data-tour="contact-address" value={street} onChange={(e) => setStreet(e.target.value)} autoComplete="address-line1" /></label>
-            <label className="field"><span>Hausnr.</span><input value={houseNo} onChange={(e) => setHouseNo(e.target.value)} autoComplete="address-line2" /></label>
+            <label className="field"><span>Hausnr.</span><input value={houseNo} onChange={(e) => setHouseNo(houseInput(e.target.value))} autoComplete="address-line2" inputMode="numeric" placeholder="14" /></label>
           </div>
           <div className="fields-2">
-            <label className="field"><span>PLZ</span><input value={zip} onChange={(e) => setZip(e.target.value)} autoComplete="postal-code" inputMode="numeric" /></label>
+            <label className="field"><span>PLZ</span><input value={zip} onChange={(e) => setZip(zipInput(e.target.value))} autoComplete="postal-code" inputMode="numeric" maxLength={5} pattern="\d{5}" placeholder="12345" /></label>
             <label className="field"><span>Ort</span><input value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" /></label>
           </div>
           <label className="field">
             <span>Telefon</span>
-            <input data-tour="contact-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="030 12345678" />
+            <input data-tour="contact-phone" type="tel" value={phone} onChange={(e) => setPhone(phoneInput(e.target.value))} inputMode="tel" placeholder="030 12345678" />
           </label>
           <label className="field">
             <span>E-Mail</span>
@@ -1576,14 +1577,16 @@ export function HoursPage() {
             <input data-tour="contact-site" type="url" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://salon.de" />
           </label>
           <p className="hint-line">Die Telefonnummer steht im Buchungsfenster, wenn jemand online nicht mehr buchen darf.</p>
+          {contactIssue ? <p className="err" role="alert">{contactIssue}</p> : null}
           <div className="hours-foot">
             <button
               className="btn"
               type="button"
               data-tour="save-contact"
               data-saved={saved.contact ? "1" : "0"}
-              disabled={pending}
+              disabled={pending || Boolean(contactIssue)}
               onClick={() => {
+                if (contactIssue) { setErr(contactIssue); return; }
                 setErr("");
                 setPending(true);
                 const parts = { firstName, lastName, street, houseNo, zip, city };

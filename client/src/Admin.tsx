@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi, type AdminFleet, type SetupStatus, type TenantRow, api } from "./api";
-import { joinAddress, partsFrom, type ContactParts } from "./contactFields";
+import { contactError, joinAddress, partsFrom, type ContactParts } from "./contactFields";
+import { houseInput, phoneInput, zipInput } from "../../server/guest.ts";
 import { Bars, vsLast } from "./Dashboard";
 import { Avatar, PageHead, Skel, euro } from "./ui";
 
@@ -123,9 +124,11 @@ export function AdminNew() {
   const [form, setForm] = useState({ name: "", slug: "", adminEmail: "", adminPassword: "", firstName: "", lastName: "", street: "", houseNo: "", zip: "", city: "", contactEmail: "", phone: "", website: "" });
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
+  const issue = contactError({ ...form, email: form.contactEmail });
   function submit(e: FormEvent) {
     e.preventDefault();
     setErr("");
+    if (issue) { setErr(issue); setPending(false); return; }
     setPending(true);
     const adminName = [form.firstName, form.lastName].filter(Boolean).join(" ");
     api
@@ -190,13 +193,13 @@ export function AdminNew() {
             </label>
             <label className="field">
               <span>Hausnr.</span>
-              <input value={form.houseNo} onChange={(e) => setForm({ ...form, houseNo: e.target.value })} autoComplete="address-line2" />
+              <input value={form.houseNo} onChange={(e) => setForm({ ...form, houseNo: houseInput(e.target.value) })} autoComplete="address-line2" inputMode="numeric" placeholder="14" pattern="\d{1,4}[A-Za-z]?(?:[/-]\d{1,4}[A-Za-z]?)?" />
             </label>
           </div>
           <div className="fields-2">
             <label className="field">
               <span>PLZ</span>
-              <input value={form.zip} onChange={(e) => setForm({ ...form, zip: e.target.value })} required autoComplete="postal-code" inputMode="numeric" />
+              <input value={form.zip} onChange={(e) => setForm({ ...form, zip: zipInput(e.target.value) })} required autoComplete="postal-code" inputMode="numeric" maxLength={5} pattern="\d{5}" placeholder="12345" />
             </label>
             <label className="field">
               <span>Ort</span>
@@ -206,7 +209,7 @@ export function AdminNew() {
           <div className="fields-2">
             <label className="field">
               <span>Telefon</span>
-              <input type="tel" name="tenant-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} autoComplete="off" placeholder="030 12345678" />
+              <input type="tel" name="tenant-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: phoneInput(e.target.value) })} autoComplete="off" inputMode="tel" placeholder="030 12345678" />
             </label>
             <label className="field">
               <span>E-Mail</span>
@@ -234,7 +237,8 @@ export function AdminNew() {
           <p className="hint-line">Mindestens 8 Zeichen. Der KD loggt sich damit ins Mandanten-Panel ein.</p>
         </div>
         <div className="hours-foot">
-          <button className="btn" type="submit" disabled={pending}>{pending ? "Anlegen…" : "Mandant anlegen"}</button>
+          {issue ? <p className="err" role="alert">{issue}</p> : null}
+          <button className="btn" type="submit" disabled={pending || Boolean(issue)}>{pending ? "Anlegen…" : "Mandant anlegen"}</button>
         </div>
       </form>
     </div>
@@ -245,7 +249,8 @@ function ContactCard({ tenant, onSaved }: { tenant: TenantRow; onSaved: (c: Cont
   const seeded = partsFrom(tenant);
   const [f, setF] = useState({ ...seeded, contactEmail: tenant.contactEmail ?? "", phone: tenant.phone ?? "", website: tenant.website ?? "" });
   const [state, setState] = useState<{ err: string; ok: boolean; pending: boolean }>({ err: "", ok: false, pending: false });
-  const missing = !f.street.trim() || !f.zip.trim() || !f.city.trim() || !f.contactEmail.trim();
+  const issue = contactError({ zip: f.zip, houseNo: f.houseNo, phone: f.phone, email: f.contactEmail, website: f.website });
+  const missing = !f.street.trim() || !f.zip.trim() || !f.city.trim() || !f.contactEmail.trim() || Boolean(issue);
   function set<K extends keyof typeof f>(key: K, value: (typeof f)[K]) {
     setF({ ...f, [key]: value });
     setState((s) => ({ ...s, ok: false }));
@@ -257,6 +262,7 @@ function ContactCard({ tenant, onSaved }: { tenant: TenantRow; onSaved: (c: Cont
         className="card-body"
         onSubmit={(e) => {
           e.preventDefault();
+          if (issue) { setState({ err: issue, ok: false, pending: false }); return; }
           const body = { ...f, address: joinAddress(f), contactFirst: f.firstName, contactLast: f.lastName };
           setState({ err: "", ok: false, pending: true });
           api.patchTenant(tenant.id, body)
@@ -274,23 +280,23 @@ function ContactCard({ tenant, onSaved }: { tenant: TenantRow; onSaved: (c: Cont
         </div>
         <div className="fields-2">
           <label className="field"><span>Straße</span><input value={f.street} onChange={(e) => set("street", e.target.value)} required autoComplete="address-line1" /></label>
-          <label className="field"><span>Hausnr.</span><input value={f.houseNo} onChange={(e) => set("houseNo", e.target.value)} autoComplete="address-line2" /></label>
+          <label className="field"><span>Hausnr.</span><input value={f.houseNo} onChange={(e) => set("houseNo", houseInput(e.target.value))} autoComplete="address-line2" inputMode="numeric" placeholder="14" /></label>
         </div>
         <div className="fields-2">
-          <label className="field"><span>PLZ</span><input value={f.zip} onChange={(e) => set("zip", e.target.value)} required autoComplete="postal-code" inputMode="numeric" /></label>
+          <label className="field"><span>PLZ</span><input value={f.zip} onChange={(e) => set("zip", zipInput(e.target.value))} required autoComplete="postal-code" inputMode="numeric" maxLength={5} pattern="\d{5}" placeholder="12345" /></label>
           <label className="field"><span>Ort</span><input value={f.city} onChange={(e) => set("city", e.target.value)} required autoComplete="address-level2" /></label>
         </div>
         <div className="fields-2">
-          <label className="field"><span>Telefon</span><input type="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} /></label>
+          <label className="field"><span>Telefon</span><input type="tel" value={f.phone} onChange={(e) => set("phone", phoneInput(e.target.value))} inputMode="tel" placeholder="030 12345678" /></label>
           <label className="field"><span>E-Mail</span><input type="email" value={f.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} required /></label>
         </div>
         <label className="field">
           <span>Website</span>
           <input value={f.website} inputMode="url" onChange={(e) => set("website", e.target.value)} />
         </label>
-        {state.err ? <p className="err" role="alert">{state.err}</p> : null}
+        {issue || state.err ? <p className="err" role="alert">{issue || state.err}</p> : null}
         {state.ok ? <p className="ok" role="status">Gespeichert.</p> : null}
-        <button className="btn" type="submit" disabled={state.pending}>{state.pending ? "Speichern…" : "Speichern"}</button>
+        <button className="btn" type="submit" disabled={state.pending || Boolean(issue)}>{state.pending ? "Speichern…" : "Speichern"}</button>
       </form>
     </article>
   );
@@ -302,6 +308,7 @@ export function AdminDetail() {
   const [loadErr, setLoadErr] = useState("");
   const [copied, setCopied] = useState<"iframe" | "url" | "setup" | null>(null);
   const [setupUrl, setSetupUrl] = useState("");
+  const link = setupUrl || data?.setup?.url || "";
   const [setupErr, setSetupErr] = useState("");
   const [setupBusy, setSetupBusy] = useState(false);
   const [frameOn, setFrameOn] = useState(false);
@@ -497,19 +504,21 @@ export function AdminDetail() {
         <div className="card-head">Einrichtungs-Chat</div>
         <div className="card-body">
           <p className="hint-line">{setupLine(data.setup ?? null)}</p>
-          {setupUrl ? (
+          {data.setup?.state === "open" && link ? (
             <>
               <div className="field">
                 <span>Link</span>
                 <div className="copy-row">
-                  <input readOnly aria-label="Einrichtungslink" value={setupUrl} />
-                  <button className="btn outline" type="button" onClick={() => mark("setup", setupUrl)}>
+                  <input readOnly aria-label="Einrichtungslink" value={link} onFocus={(e) => e.currentTarget.select()} />
+                  <button className="btn outline" type="button" onClick={() => mark("setup", link)}>
                     {copied === "setup" ? "Kopiert" : "Kopieren"}
                   </button>
                 </div>
               </div>
-              <p className="hint-line">Nur jetzt sichtbar. Schick ihn direkt an den Salon.</p>
+              <p className="hint-line">Der Link bleibt hier sichtbar, solange er gilt. Schick ihn direkt an den Salon.</p>
             </>
+          ) : data.setup?.state === "open" ? (
+            <p className="hint-line">Dieser Link wurde vor der Umstellung erzeugt und lässt sich nicht mehr anzeigen. „Neuen Link erzeugen“ macht einen, der dauerhaft sichtbar bleibt.</p>
           ) : null}
           {setupErr ? <p className="err" role="alert">{setupErr}</p> : null}
           <div className="head-tools card-actions">
@@ -524,7 +533,7 @@ export function AdminDetail() {
                 api.adminSetupLink(data.tenant.id).then(
                   (r) => {
                     setSetupUrl(r.url);
-                    setData((d) => (d ? { ...d, setup: { state: "open", chapter: null, expiresAt: r.expiresAt, finishedAt: null } } : d));
+                    setData((d) => (d ? { ...d, setup: { state: "open", url: r.url, chapter: null, expiresAt: r.expiresAt, finishedAt: null } } : d));
                     setSetupBusy(false);
                   },
                   (e) => {

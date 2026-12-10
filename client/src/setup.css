@@ -238,6 +238,10 @@ button.setup-bubble:focus-visible .setup-back { opacity: 1; }
   color: var(--white);
 }
 
+/* Geänderte Antworten bleiben stehen, aber blass; die neue Antwort steht weiter unten. */
+.setup-row.is-edited .setup-bubble { opacity: 0.5; }
+.setup-edited { margin-top: 0.3rem; font-size: 0.75rem; color: var(--graphite-75); }
+
 /* Zurück: Blasen blenden aus */
 .setup-row.is-leaving { pointer-events: none; animation: setup-leave 240ms var(--ease-out) forwards; }
 .setup-row.is-me.is-leaving { transform-origin: 100% 50%; }

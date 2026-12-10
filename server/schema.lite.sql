@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS setup_links (
   created jsonb NOT NULL DEFAULT '{"staff":[],"services":[],"categories":[]}',
   last_seen_at timestamptz
 );
+ALTER TABLE setup_links ADD COLUMN IF NOT EXISTS token text;
 
 CREATE TABLE IF NOT EXISTS google_links (
   tenant_id uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,

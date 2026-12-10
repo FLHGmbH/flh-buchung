@@ -14,7 +14,7 @@ import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientI
 import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type Created } from "./setup.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, markOutlookPending, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookReturn, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
-import { blockedGuest, guestMail, guestPhone, phoneKey } from "./guest.ts";
+import { blockedGuest, deZip, guestMail, guestPhone, houseNoOk, phoneKey } from "./guest.ts";
 import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendWelcomeMail } from "./mail.ts";
 import { tooMany } from "./limit.ts";
 import { runReminders } from "./remind.ts";
@@ -531,7 +531,9 @@ function contactOf(body: ContactIn, need = false) {
   const website = websiteOf(clip(body.website ?? "", LEN.website));
   if (need && !address) return { error: "Bitte die Anschrift des Betriebs angeben." };
   if (need && !email) return { error: "Bitte die Kontakt-E-Mail des Betriebs angeben." };
-  if (phone && !guestPhone(phone)) return { error: "Bitte eine gültige Telefonnummer angeben." };
+  if ((need || zip) && structured && !deZip(zip)) return { error: "Die PLZ hat fünf Ziffern." };
+  if (houseNo && !houseNoOk(houseNo)) return { error: "Die Hausnummer ist zum Beispiel 14 oder 14a." };
+  if (phone && !guestPhone(phone)) return { error: "Die Telefonnummer braucht mindestens 8 Ziffern." };
   if (email && !guestMail(email)) return { error: "Bitte eine gültige E-Mail angeben." };
   if (website == null) return { error: "Bitte eine gültige Homepage angeben, zum Beispiel https://salon.de" };
   return { address, phone, email, website, structured, firstName, lastName, street, houseNo, zip, city };
@@ -631,7 +633,7 @@ api.get("/admin/tenants/:id", async (c) => {
       admins,
       bookUrl: `${origin}/b/${tenant.slug}`,
       iframe: embedSnippet(origin, tenant.slug),
-      setup: link ? setupStatus(link) : null,
+      setup: link ? setupStatus(link, origin) : null,
     });
   } catch (e) {
     console.error(e);
@@ -748,12 +750,14 @@ async function activeSetupLink(tenantId: string) {
   return row ?? null;
 }
 
-function setupStatus(row: NonNullable<Awaited<ReturnType<typeof latestSetupLink>>>) {
+function setupStatus(row: NonNullable<Awaited<ReturnType<typeof latestSetupLink>>>, origin: string | null) {
   const expiresAt = asDate(row.expiresAt)!;
   const finishedAt = asDate(row.finishedAt);
   const revokedAt = asDate(row.revokedAt);
+  const state = setupState({ expiresAt, finishedAt, revokedAt }, new Date());
   return {
-    state: setupState({ expiresAt, finishedAt, revokedAt }, new Date()),
+    state,
+    url: state === "open" && row.token && origin ? `${origin}/einrichtung/${row.token}` : undefined,
     chapter: chapterOf(row.progress),
     expiresAt: expiresAt.toISOString(),
     finishedAt: finishedAt ? finishedAt.toISOString() : null,
@@ -769,7 +773,7 @@ api.post("/admin/tenants/:id/setup-link", async (c) => {
   if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
   await db
     .update(setupLinks)
-    .set({ revokedAt: new Date() })
+    .set({ revokedAt: new Date(), token: null })
     .where(and(eq(setupLinks.tenantId, id), isNull(setupLinks.revokedAt), isNull(setupLinks.finishedAt)));
   const token = newSetupToken();
   const expiresAt = new Date(Date.now() + SETUP_DAYS * 86400000);
@@ -777,6 +781,7 @@ api.post("/admin/tenants/:id/setup-link", async (c) => {
   await db.insert(setupLinks).values({
     tenantId: id,
     tokenHash: hashToken(token),
+    token,
     createdBy: actor.id,
     expiresAt,
     progress: {},
@@ -792,7 +797,7 @@ api.delete("/admin/tenants/:id/setup-link", async (c) => {
   if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
   await db
     .update(setupLinks)
-    .set({ revokedAt: new Date() })
+    .set({ revokedAt: new Date(), token: null })
     .where(and(eq(setupLinks.tenantId, id), isNull(setupLinks.revokedAt), isNull(setupLinks.finishedAt)));
   return c.json({ ok: true });
 });
@@ -2784,7 +2789,7 @@ api.post("/public/setup/:token/finish", async (c) => {
   if (!hit?.tenant || hit.state !== "open") return c.json({ error: "Link ungültig", state: hit?.state ?? "none" }, 410);
   const origin = siteOrigin(c.req.url);
   if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
-  await db.update(setupLinks).set({ finishedAt: new Date() }).where(eq(setupLinks.id, hit.link.id));
+  await db.update(setupLinks).set({ finishedAt: new Date(), token: null }).where(eq(setupLinks.id, hit.link.id));
   return c.json({ loginUrl: `${origin}/login`, bookUrl: `${origin}/b/${hit.tenant.slug}` });
 });
 

@@ -37,3 +37,36 @@ export function guestPhone(raw: string) {
   const n = s.replace(/\D/g, "").length;
   return n >= 8 && n <= 15;
 }
+
+export function deZip(raw: string) {
+  return /^\d{5}$/.test(raw.trim());
+}
+
+export function houseNoOk(raw: string) {
+  const s = raw.trim();
+  if (!s) return true;
+  return /^\d{1,4}[a-zA-Z]?(?:[/-]\d{1,4}[a-zA-Z]?)?$/.test(s);
+}
+
+export function siteOk(raw: string) {
+  const v = raw.trim();
+  if (!v) return true;
+  try {
+    const url = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
+export function zipInput(raw: string) {
+  return raw.replace(/\D/g, "").slice(0, 5);
+}
+
+export function houseInput(raw: string) {
+  return raw.replace(/[^0-9a-zA-Z/-]/g, "").slice(0, 12);
+}
+
+export function phoneInput(raw: string) {
+  return raw.replace(/[^0-9+\s/().-]/g, "").slice(0, 40);
+}

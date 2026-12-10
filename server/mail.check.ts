@@ -1,5 +1,5 @@
 import { brandHex, brandOf } from "./brand.ts";
-import { guestMail, guestPhone, blockedGuest, phoneKey } from "./guest.ts";
+import { guestMail, guestPhone, blockedGuest, phoneKey, deZip, houseNoOk, siteOk } from "./guest.ts";
 import { confirmIcs, confirmMail, dotStuff, encodeSubject, escHtml, guestInfoMail, icsEscape, icsFold, icsUtc, mailbox, mailboxAddr, mailEnding, mimeBody, newCancelToken, qp, reachableUrl, newPin, PIN_MS, pinMail, welcomeMail } from "./mail.ts";
 
 function assert(cond: unknown, msg: string) {
@@ -25,6 +25,9 @@ assert(!guestMail("a@b") && !guestMail("a@b.c") && !guestMail("max@") && !guestM
 assert(guestPhone("") && guestPhone("0151 12345678") && guestPhone("+49 151 12345678") && guestPhone("089/12345678"), "guest phone");
 assert(!guestPhone("abc") && !guestPhone("123") && !guestPhone("++49151") && !guestPhone("1234567890123456"), "guest phone reject");
 assert(phoneKey("0170 000000") === phoneKey("+49 170 000000") && phoneKey("0170 000000") === "170000000", "phone key");
+assert(deZip("06414") && !deZip("6414") && !deZip("06414a") && !deZip("abc"), "plz");
+assert(houseNoOk("") && houseNoOk("14") && houseNoOk("14a") && houseNoOk("12-14") && !houseNoOk("abc") && !houseNoOk("a14"), "hausnr");
+assert(siteOk("") && siteOk("salon.de") && siteOk("https://salon.de") && !siteOk("abc") && !siteOk("http://localhost"), "website");
 const missed = [{ guestEmail: "Lea@Example.test", guestPhone: "0170 000000" }];
 assert(blockedGuest(missed, "lea@example.test", "0151 111") && blockedGuest(missed, "other@example.test", "+49 170 000000"), "noshow match");
 assert(!blockedGuest(missed, "other@example.test", "0151 12345678") && !blockedGuest([], "lea@example.test", "0170 000000"), "noshow miss");

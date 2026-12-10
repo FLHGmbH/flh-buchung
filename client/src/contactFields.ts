@@ -1,3 +1,5 @@
+import { deZip, guestMail, guestPhone, houseNoOk, siteOk } from "../../server/guest.ts";
+
 export type ContactParts = {
   firstName: string;
   lastName: string;
@@ -42,4 +44,18 @@ export function partsFrom(
     zip: src?.zip || parsed.zip,
     city: src?.city || parsed.city,
   };
+}
+
+export function contactError(p: { zip: string; houseNo: string; phone: string; email: string; website: string }) {
+  const zip = p.zip.trim();
+  const house = p.houseNo.trim();
+  const phone = p.phone.trim();
+  const email = p.email.trim();
+  const site = p.website.trim();
+  if (zip && !deZip(zip)) return "Die PLZ hat fünf Ziffern.";
+  if (house && !houseNoOk(house)) return "Die Hausnummer ist zum Beispiel 14 oder 14a.";
+  if (phone && !guestPhone(phone)) return "Die Telefonnummer braucht mindestens 8 Ziffern.";
+  if (email && !guestMail(email)) return "Bitte eine gültige E-Mail angeben.";
+  if (site && !siteOk(site)) return "Bitte eine gültige Website angeben, zum Beispiel https://salon.de.";
+  return "";
 }

@@ -5,14 +5,15 @@ import { CATALOG, type Area, type Tpl } from "./catalog";
 import { reduced } from "./motion";
 import { GuestPrivacy } from "./privacy";
 import { extrasFor, hoursFrom, nudge, STAFF_COLORS } from "./setupFlow";
-import { joinAddress, partsFrom } from "./contactFields";
-import { CHAPTER_NODES, DAYS, NODES, START, chapterName, choiceOptions, hoursLabel, photoNames, suggestFor, type Ctx, type Node } from "./setupScript";
+import { contactError, joinAddress, partsFrom } from "./contactFields";
+import { houseInput, phoneInput, zipInput } from "../../server/guest.ts";
+import { CHAPTER_NODES, DAYS, EDIT_IN_PLACE, NODES, START, chapterName, choiceOptions, hoursLabel, photoNames, suggestFor, type Ctx, type Node } from "./setupScript";
 import "./setup.css";
 
 const Bot = lazy(() => import("./BotAvatar"));
 type AvatarState = "idle" | "thinking" | "working" | "waiting" | "blocked" | "done";
 type BubbleMark = { ai?: number; photoQ?: string[] };
-type Bubble = { id: number; who: "bot" | "me"; text: string; saved?: boolean; node?: string; at?: number; mark?: BubbleMark; leaving?: boolean };
+type Bubble = { id: number; who: "bot" | "me"; text: string; saved?: boolean; node?: string; at?: number; mark?: BubbleMark; leaving?: boolean; edited?: boolean };
 type Step = { id: string; n: number };
 
 const CONFETTI: CSSProperties[] = Array.from({ length: 22 }, (_, i) => {
@@ -230,7 +231,8 @@ function ContactCard({ info, answers, onCommit }: { info: SetupInfo; answers: Re
   const [phone, setPhone] = useState(saved?.phone ?? info.tenant.phone ?? "");
   const [email, setEmail] = useState(saved?.email ?? info.tenant.contactEmail ?? "");
   const [website, setWebsite] = useState(saved?.website ?? info.tenant.website ?? "");
-  const ready = street.trim().length > 0 && zip.trim().length > 0 && city.trim().length > 0 && email.trim().length > 0;
+  const issue = contactError({ zip, houseNo, phone, email, website });
+  const ready = street.trim().length > 0 && zip.trim().length > 0 && city.trim().length > 0 && email.trim().length > 0 && !issue;
   const known = !!(info.tenant.address && info.tenant.contactEmail);
   return (
     <form className="setup-card" onSubmit={(e) => {
@@ -243,13 +245,14 @@ function ContactCard({ info, answers, onCommit }: { info: SetupInfo; answers: Re
         <Field label="Vorname"><input autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} /></Field>
         <Field label="Name"><input autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} /></Field>
         <Field label="Straße *"><input autoComplete="address-line1" value={street} onChange={(e) => setStreet(e.target.value)} required /></Field>
-        <Field label="Hausnr."><input autoComplete="address-line2" value={houseNo} onChange={(e) => setHouseNo(e.target.value)} /></Field>
-        <Field label="PLZ *"><input autoComplete="postal-code" inputMode="numeric" value={zip} onChange={(e) => setZip(e.target.value)} required /></Field>
+        <Field label="Hausnr."><input autoComplete="address-line2" inputMode="numeric" placeholder="14" value={houseNo} onChange={(e) => setHouseNo(houseInput(e.target.value))} /></Field>
+        <Field label="PLZ *"><input autoComplete="postal-code" inputMode="numeric" maxLength={5} pattern="\d{5}" placeholder="12345" value={zip} onChange={(e) => setZip(zipInput(e.target.value))} required /></Field>
         <Field label="Ort *"><input autoComplete="address-level2" value={city} onChange={(e) => setCity(e.target.value)} required /></Field>
-        <Field label="Telefon"><input type="tel" autoComplete="tel" placeholder="optional" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Field label="Telefon"><input type="tel" autoComplete="tel" inputMode="tel" placeholder="030 12345678" value={phone} onChange={(e) => setPhone(phoneInput(e.target.value))} /></Field>
         <Field label="E-Mail *"><input type="email" autoComplete="email" placeholder="hallo@salon.de" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
         <Field label="Website" wide><input inputMode="url" placeholder="optional" value={website} onChange={(e) => setWebsite(e.target.value)} /></Field>
       </div>
+      {issue ? <p className="err" role="alert">{issue}</p> : null}
       <button className="is-go" type="submit" disabled={!ready}>{known ? "Passt" : "Weiter"}</button>
     </form>
   );
@@ -832,7 +835,12 @@ export default function SetupPage() {
       setShown(node.id);
       setOpenFor(null);
       setAvatar("thinking");
-      const lines = node.say(ctx());
+      let lines = node.say(ctx());
+      // Nach einer Änderung zurück bei der Frage, an der man war.
+      if (answers.current._back === node.id) {
+        delete answers.current._back;
+        lines = ["Gespeichert. Weiter, wo wir waren:", ...lines];
+      }
       const still = reduced();
       // Wie ein Mensch: erst lesen, dann tippen (Dauer nach Textlänge), bei langen Texten mal kurz absetzen.
       if (!still && step.n > 1) await wait(rand(350, 900));
@@ -1010,6 +1018,24 @@ export default function SetupPage() {
     busy.current = false;
   }
 
+  // Klick auf eine ältere Antwort: einzeln änderbare Fragen kommen unten noch einmal, danach geht es an der aktuellen Stelle weiter.
+  // Weichen (Du/Sie, Team, Leistungen …) setzen wie bisher ab dort zurück.
+  function edit(b: Bubble) {
+    if (!b.node || !NODES[b.node] || b.edited || busy.current || working || urls) return;
+    const here = shown ?? step?.id;
+    if (!EDIT_IN_PLACE.has(b.node) || !here) return rewind(b);
+    if (typeof answers.current._back !== "string") answers.current._back = here;
+    setBubbles((prev) => [
+      ...prev.map((x) => (x.node === b.node && x.at === b.at ? { ...x, edited: true } : x)),
+      { id: ++seq.current, who: "bot", text: "Okay, das ändern wir." },
+    ]);
+    setOpenFor(null);
+    setShown(null);
+    setFailed(false);
+    setAvatar("thinking");
+    setStep({ id: b.node, n: (step?.n ?? 0) + 1 });
+  }
+
   function rewind(b: Bubble) {
     if (!b.node || !NODES[b.node] || busy.current || working || urls) return;
     const start = bubbles.findIndex((x) => x.node === b.node && x.at === b.at);
@@ -1034,7 +1060,8 @@ export default function SetupPage() {
   }
 
   // Letzte eigene Antwort einer früheren Frage: dorthin führt „Zurück“ (wie ein Klick auf diese Blase).
-  const prevAnswer = [...bubbles].reverse().find((x) => x.who === "me" && x.node && x.at !== step?.n);
+  // Während einer Änderung gibt es kein „Zurück“: das würde den Rückweg zur alten Stelle verlieren.
+  const prevAnswer = typeof answers.current._back === "string" ? undefined : [...bubbles].reverse().find((x) => x.who === "me" && x.node && x.at !== step?.n && !x.edited);
   const brand = color || "#006478";
   const vars = { "--brand": brand } as CSSProperties;
   const born = useRef(new Map<number, number>());
@@ -1124,22 +1151,23 @@ export default function SetupPage() {
             </div>
           ) : null}
           {bubbles.map((b, i) => (
-            <div key={b.id} className={"setup-row" + (b.who === "me" ? " is-me" : " is-bot") + (fresh(b.id) ? " is-new" : "") + (b.leaving ? " is-leaving" : "") + (firstOf(i) ? " is-first" : "") + (lastBot(i) || (b.who === "me" && (i === bubbles.length - 1 || bubbles[i + 1].who !== "me")) ? " is-last" : "")}>
+            <div key={b.id} className={"setup-row" + (b.who === "me" ? " is-me" : " is-bot") + (fresh(b.id) ? " is-new" : "") + (b.leaving ? " is-leaving" : "") + (b.edited ? " is-edited" : "") + (firstOf(i) ? " is-first" : "") + (lastBot(i) || (b.who === "me" && (i === bubbles.length - 1 || bubbles[i + 1].who !== "me")) ? " is-last" : "")}>
               {b.who === "bot" ? (
                 <span className="setup-face">
                   {lastBot(i) ? <Suspense fallback={null}><Bot state="idle" color={brand} size={28} still /></Suspense> : null}
                 </span>
               ) : null}
               <div className="setup-msg">
-                {b.node && b.at !== step?.n && !working && !urls ? (
-                  <button type="button" className="setup-bubble" onClick={() => rewind(b)}>
+                {b.node && b.at !== step?.n && !b.edited && !working && !urls ? (
+                  <button type="button" className="setup-bubble" onClick={() => edit(b)}>
                     {b.text}
-                    <span className="setup-back">Ab hier ändern</span>
+                    <span className="setup-back">{EDIT_IN_PLACE.has(b.node) ? "Ändern" : "Ab hier neu"}</span>
                   </button>
                 ) : (
                   <p className="setup-bubble">{b.text}</p>
                 )}
-                {b.saved ? (
+                {b.edited && b.who === "me" ? <small className="setup-edited">geändert ↓</small> : null}
+                {b.saved && !b.edited ? (
                   <small className="setup-saved">
                     <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                     Gespeichert

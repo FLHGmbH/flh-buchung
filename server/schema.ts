@@ -184,6 +184,8 @@ export const setupLinks = pgTable("setup_links", {
   progress: jsonb("progress").$type<{ chapter?: number }>().notNull().default({}),
   created: jsonb("created").$type<{ staff: string[]; services: string[]; categories: string[] }>().notNull().default({ staff: [], services: [], categories: [] }),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  // Der Link selbst, damit der Admin ihn jederzeit wieder sehen kann, solange er gilt. Wird bei Widerruf/Abschluss geleert.
+  token: text("token"),
 });
 
 // Versuchszähler für Login, Buchung, PIN … (Schlüssel gehasht). In der DB, damit das Limit

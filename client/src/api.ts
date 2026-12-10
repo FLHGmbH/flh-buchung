@@ -459,6 +459,7 @@ export type SetupProgress = {
 
 export type SetupStatus = {
   state: "open" | "finished" | "expired" | "revoked";
+  url?: string;
   chapter: number | null;
   expiresAt: string;
   finishedAt: string | null;

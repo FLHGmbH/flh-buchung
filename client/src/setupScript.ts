@@ -29,6 +29,9 @@ export type Node = {
 };
 
 export const START = "tone";
+/** Antworten, die man einzeln ändern kann, ohne dass sich der Ablauf danach ändert: Die Frage kommt unten noch einmal, danach geht es dort weiter, wo man war.
+ *  Alle anderen (Du/Sie, Team, Bereiche, Leistungen …) sind Weichen: Dort wird ab der Antwort neu gefragt. */
+export const EDIT_IN_PLACE = new Set(["contact", "hours", "days", "same", "times", "mail", "mailText", "privacy", "privacyText", "shifts", "staffHours", "prices", "whoMap", "cross", "logo", "color"]);
 export const CHAPTER_START: Record<1 | 2 | 3 | 4, string> = { 1: "hello", 2: "who", 3: "areas", 4: "look" };
 export const CHAPTER_NODES: Record<1 | 2 | 3 | 4, string[]> = {
   1: ["contact", "hours", "mail", "privacy"],
@@ -180,12 +183,12 @@ export const NODES: Record<string, Node> = {
       if (formal(c)) {
         return [
           `Guten Tag${name ? ` ${name}` : ""}! Ich bin Kalli und richte mit Ihnen den Online-Kalender für ${salon} ein. Das dauert etwa 10 Minuten, alles wird sofort gespeichert. Sie können jederzeit Pause machen.`,
-          "Wir gehen einmal durch. Eine Nachricht können Sie anklicken und ab da noch einmal ändern.",
+          "Wir gehen einmal durch. Eine Antwort können Sie jederzeit anklicken und ändern.",
         ];
       }
       return [
         `Hallo${name ? ` ${name}` : ""}! Ich bin Kalli und richte mit dir den Online-Kalender für ${salon} ein. Dauert etwa 10 Minuten, alles wird sofort gespeichert. Du kannst jederzeit Pause machen.`,
-        "Wir gehen einmal durch. Eine Nachricht kannst du anklicken und ab da noch einmal ändern.",
+        "Wir gehen einmal durch. Eine Antwort kannst du jederzeit anklicken und ändern.",
       ];
     },
     ask: { kind: "choice", options: [{ label: "Los geht's", value: "go" }] },
