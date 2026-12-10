@@ -314,8 +314,8 @@ export const NODES: Record<string, Node> = {
   solo: {
     id: "solo",
     chapter: 2,
-    say: (c) => [formal(c) ? "Wie sollen Kunden Sie sehen?" : "Wie sollen Kunden dich sehen?"],
-    ask: { kind: "text", placeholder: "Dein Name", required: true, prefill: (c) => greetName(c.info.adminName, c.info.tenant.name) },
+    say: (c) => [formal(c) ? "Unter welchem Namen sollen Kunden Sie im Buchungsfenster sehen?" : "Unter welchem Namen sollen Kunden dich im Buchungsfenster sehen?"],
+    ask: { kind: "text", placeholder: "Name für Kunden", required: true, prefill: (c) => greetName(c.info.adminName, c.info.tenant.name) },
     echo: (v) => String(v),
     save: async (c, v) => {
       const person = await addPerson(c, String(v));

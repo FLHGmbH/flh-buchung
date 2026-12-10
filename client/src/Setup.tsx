@@ -753,6 +753,7 @@ export default function SetupPage() {
   const [party, setParty] = useState(false);
   const [yuhuu, setYuhuu] = useState(0);
   const [openFor, setOpenFor] = useState<string | null>(null);
+  const [sure, setSure] = useState<Bubble | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const hop = useRef<HTMLDivElement>(null);
   const answers = useRef<Record<string, unknown>>({});
@@ -1158,8 +1159,8 @@ export default function SetupPage() {
                 </span>
               ) : null}
               <div className="setup-msg">
-                {b.node && b.at !== step?.n && !b.edited && !working && !urls ? (
-                  <button type="button" className="setup-bubble" onClick={() => edit(b)}>
+                {b.who === "me" && b.node && b.at !== step?.n && !b.edited && !working && !urls ? (
+                  <button type="button" className="setup-bubble" onClick={() => setSure(b)}>
                     {b.text}
                     <span className="setup-back">{EDIT_IN_PLACE.has(b.node) ? "Ändern" : "Ab hier neu"}</span>
                   </button>
@@ -1222,6 +1223,27 @@ export default function SetupPage() {
             </div>
           ) : null}
         </div>
+        {sure ? (() => {
+          const sie = answers.current.tone === "sie";
+          const keep = !!sure.node && EDIT_IN_PLACE.has(sure.node);
+          return (
+            <Sheet title={sie ? "Sind Sie sicher?" : "Bist du sicher?"} onClose={() => setSure(null)}>
+              <div className="setup-card">
+                <p className="setup-hint">
+                  {keep
+                    ? sie
+                      ? `Möchten Sie „${sure.text}“ ändern? Danach geht es hier weiter, der Rest bleibt.`
+                      : `Möchtest du „${sure.text}“ ändern? Danach geht es hier weiter, der Rest bleibt.`
+                    : sie
+                      ? `Sind Sie sicher, dass Sie hierhin zurück wollen? Alles nach „${sure.text}“ wird neu gefragt.`
+                      : `Bist du sicher, dass du hierhin zurück willst? Alles nach „${sure.text}“ wird neu gefragt.`}
+                </p>
+                <button type="button" onClick={() => setSure(null)}>Abbrechen</button>
+                <button className="is-go" type="button" onClick={() => { const b = sure; setSure(null); edit(b); }}>{keep ? "Ja, ändern" : "Ja, zurück"}</button>
+              </div>
+            </Sheet>
+          );
+        })() : null}
         {sheet && big && node && avatar === "waiting" && !working ? (
           <Sheet title={big.title} onClose={() => setOpenFor(null)}>
             <Ask node={node} info={info} boot={boot} answers={answers.current} brand={brand} onPreview={setColor} onCommit={commit} onJump={() => {}} />
