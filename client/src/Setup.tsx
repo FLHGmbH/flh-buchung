@@ -84,7 +84,7 @@ const EDIT_LABEL: Record<string, string> = {
   solo: "Dein Name",
   names: "Namen",
   shifts: "Arbeitszeiten",
-  areas: "Bereiche",
+  areas: "Kategorien",
   picks: "Leistungen",
   prices: "Preise",
   whoDoes: "Wer macht was",
@@ -140,24 +140,43 @@ function Ask({ node, info, boot, answers, onCommit, onJump, brand, onPreview }: 
 }
 
 function MultiAsk({ ask, answers, nodeId, onCommit }: {
-  ask: { options: { label: string; value: string }[]; min?: number };
+  ask: { options: { label: string; value: string }[]; min?: number; custom?: string };
   answers: Record<string, unknown>;
   nodeId: string;
   onCommit: (value: unknown) => void;
 }) {
   const prior = answers[nodeId];
   const [on, setOn] = useState<string[]>(Array.isArray(prior) ? prior.map(String) : []);
+  // Eigene Einträge (z. B. eine eigene Kategorie) erscheinen als weitere Chips, schon angetippt.
+  const [own, setOwn] = useState<string[]>(() => (Array.isArray(prior) ? prior.map(String) : []).filter((v) => !ask.options.some((o) => o.value === v)));
+  const [draft, setDraft] = useState("");
   const min = ask.min ?? 1;
+  const options = [...ask.options, ...own.map((v) => ({ label: v, value: v }))];
+  function addOwn() {
+    const v = draft.trim().slice(0, 40);
+    if (!v) return;
+    const hit = options.find((o) => o.value.toLowerCase() === v.toLowerCase());
+    if (!hit) setOwn((cur) => [...cur, v]);
+    const value = hit?.value ?? v;
+    setOn((cur) => (cur.includes(value) ? cur : [...cur, value]));
+    setDraft("");
+  }
   return (
     <div className="setup-card">
       <div className="setup-days">
-        {ask.options.map((o) => {
+        {options.map((o) => {
           const day = DAYS.find((d) => String(d.v) === o.value);
           return (
             <button key={o.value} type="button" aria-pressed={on.includes(o.value)} aria-label={day?.long ?? o.label} onClick={() => setOn((cur) => cur.includes(o.value) ? cur.filter((x) => x !== o.value) : [...cur, o.value])}>{o.label}</button>
           );
         })}
       </div>
+      {ask.custom ? (
+        <div className="setup-compose setup-own">
+          <input value={draft} placeholder={ask.custom} aria-label={ask.custom} maxLength={40} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOwn(); } }} />
+          <button type="button" disabled={!draft.trim()} onClick={addOwn}>+ Hinzufügen</button>
+        </div>
+      ) : null}
       <button className="is-go" type="button" disabled={on.length < min} onClick={() => onCommit(on)}>Weiter</button>
     </div>
   );

@@ -831,3 +831,8 @@ button.setup-bubble:focus-visible .setup-back { opacity: 1; }
   .setup-price-row .setup-seg { width: 100%; }
   .setup-price-row .setup-seg button { flex: 1; padding-inline: 0.4rem; }
 }
+
+/* Eigene Kategorie hinzufügen (Mehrfachauswahl) */
+.setup-own { display: flex; gap: 0.5rem; align-items: center; }
+.setup-own > input { flex: 1 1 auto; min-width: 0; }
+.setup-own > button { flex: none; }

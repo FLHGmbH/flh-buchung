@@ -4,7 +4,7 @@ import { extrasFor, greetName, hoursFrom, planCross, planStaff, splitNames, staf
 
 export type Ask =
   | { kind: "choice"; options: { label: string; value: string }[] }
-  | { kind: "multi"; options: { label: string; value: string }[]; min?: number }
+  | { kind: "multi"; options: { label: string; value: string }[]; min?: number; custom?: string }
   | { kind: "text"; placeholder: string; prefill?: (c: Ctx) => string; required?: boolean }
   | { kind: "card"; card: CardId };
 export type CardId = "contact" | "hours" | "privacyPreview" | "names" | "staffHours" | "services" | "prices" | "who" | "logo" | "color" | "summary" | "existingTeam" | "existingServices" | "cross" | "photo";
@@ -421,8 +421,16 @@ export const NODES: Record<string, Node> = {
   areas: {
     id: "areas",
     chapter: 3,
-    say: (c) => [formal(c) ? "Was bieten Sie an? Tippen Sie alles an, was passt." : "Was bietest du an? Tipp alles an, was passt."],
-    ask: { kind: "multi", min: 1, options: AREAS.map((a) => ({ label: a, value: a })) },
+    say: (c) => formal(c)
+      ? [
+          "Jetzt geht es um Ihre Leistungen. Zuerst die Kategorien: Das sind die Überschriften, unter denen Ihre Kunden beim Buchen die Leistungen finden, zum Beispiel „Damen“ oder „Herren“.",
+          "Tippen Sie alle Kategorien an, die Sie anbieten. Fehlt eine, fügen Sie sie unten selbst hinzu. Die einzelnen Leistungen wählen Sie danach.",
+        ]
+      : [
+          "Jetzt geht es um deine Leistungen. Zuerst die Kategorien: Das sind die Überschriften, unter denen deine Kunden beim Buchen die Leistungen finden, zum Beispiel „Damen“ oder „Herren“.",
+          "Tipp alle Kategorien an, die du anbietest. Fehlt eine, füg sie unten selbst hinzu. Die einzelnen Leistungen wählst du danach.",
+        ],
+    ask: { kind: "multi", min: 1, options: AREAS.map((a) => ({ label: a, value: a })), custom: "Eigene Kategorie, z. B. Extensions" },
     echo: (v) => (v as string[]).join(", "),
     next: (c) => {
       c.answers._ai = 0;
@@ -436,7 +444,7 @@ export const NODES: Record<string, Node> = {
     say: (c) => {
       const rows = realServices(c);
       const cats = new Set(rows.map((s) => s.categoryId).filter(Boolean));
-      return [`Du hast schon ${rows.length} Leistungen in ${cats.size} Bereichen.`];
+      return [`Du hast schon ${rows.length} Leistungen in ${cats.size} Kategorien.`];
     },
     ask: { kind: "card", card: "existingServices" },
     echo: (v) => (v === "add" ? "Weitere hinzufügen" : "Passt"),
@@ -445,7 +453,7 @@ export const NODES: Record<string, Node> = {
   picks: {
     id: "picks",
     chapter: 3,
-    say: (c) => [`Was davon ${formal(c) ? "machen Sie" : "machst du"} bei ${((c.answers.areas as string[]) ?? [])[(c.answers._ai as number) ?? 0] ?? ""}?`],
+    say: (c) => [`Welche Leistungen ${formal(c) ? "bieten Sie" : "bietest du"} in der Kategorie „${((c.answers.areas as string[]) ?? [])[(c.answers._ai as number) ?? 0] ?? ""}“ an?`],
     ask: { kind: "card", card: "services" },
     echo: (v) => `${(v as Pick[]).length} ausgewählt`,
     save: async (c, v) => {
@@ -573,7 +581,7 @@ export const NODES: Record<string, Node> = {
     say: (c) => {
       const n = picksOf(c).length || realServices(c).length;
       const k = new Set(picksOf(c).map((p) => p.area)).size || new Set(realServices(c).map((s) => s.categoryId)).size;
-      return [`${n} Leistungen in ${k} Bereichen.`];
+      return [`${n} Leistungen in ${k} Kategorien.`];
     },
     ask: { kind: "card", card: "summary" },
     echo: (v) => (v === "edit" ? "Etwas ändern" : "Weiter"),
