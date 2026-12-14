@@ -31,7 +31,7 @@ if (typeof window !== "undefined") {
 function playSfx(which: "pop" | "yay") {
   const a = sfx[which];
   if (!a) return;
-  a.volume = which === "yay" ? 0.7 : 0.45;
+  a.volume = which === "yay" ? 0.35 : 0.45;
   a.currentTime = 0;
   void a.play().catch(() => {});
 }
