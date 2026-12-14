@@ -11,6 +11,30 @@ import { CHAPTER_NODES, DAYS, EDIT_IN_PLACE, NODES, START, chapterName, choiceOp
 import "./setup.css";
 
 const Bot = lazy(() => import("./BotAvatar"));
+
+const sfx = {
+  pop: typeof Audio === "undefined" ? null : new Audio("/sfx/kalli-message.mp3"),
+  yay: typeof Audio === "undefined" ? null : new Audio("/sfx/kalli-yuhuu.mp3"),
+};
+if (typeof window !== "undefined") {
+  const arm = () => {
+    for (const a of [sfx.pop, sfx.yay]) {
+      if (!a) continue;
+      const loud = a.volume;
+      a.volume = 0;
+      void a.play().then(() => { a.pause(); a.currentTime = 0; a.volume = loud; }).catch(() => {});
+    }
+    window.removeEventListener("pointerdown", arm);
+  };
+  window.addEventListener("pointerdown", arm);
+}
+function playSfx(which: "pop" | "yay") {
+  const a = sfx[which];
+  if (!a) return;
+  a.volume = which === "yay" ? 0.7 : 0.45;
+  a.currentTime = 0;
+  void a.play().catch(() => {});
+}
 type AvatarState = "idle" | "thinking" | "working" | "waiting" | "blocked" | "done";
 type BubbleMark = { ai?: number; photoQ?: string[] };
 type Bubble = { id: number; who: "bot" | "me"; text: string; saved?: boolean; node?: string; at?: number; mark?: BubbleMark; leaving?: boolean; edited?: boolean };
@@ -562,14 +586,14 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
             </div>
             <label className="setup-check">
               <input type="checkbox" checked={row.soak} onChange={(e) => patch(i, soakOn(row, e.target.checked))} />
-              Mit Einwirkzeit
+              Mit Warte-/Einwirkzeit
             </label>
             <p className="setup-hint">Die Zeit, in der Farbe oder Pflege einzieht. In der Zeit kann schon der nächste Gast starten.</p>
             {row.soak ? (
               <div className="setup-soak">
                 {([
                   ["apply", "Auftragen"],
-                  ["process", "Einwirken"],
+                  ["process", "Warte-/Einwirkzeit"],
                   ["finish", "Auswaschen"],
                 ] as const).map(([key, label]) => (
                   <div key={key} className="setup-stepper" role="group" aria-label={`${label} ${row.name}`}>
@@ -580,7 +604,7 @@ function PricesCard({ answers, onCommit }: { answers: Record<string, unknown>; o
                 ))}
               </div>
             ) : null}
-            {row.soak ? <p className="setup-muted">Gesamt {row.min} Min. Auftragen, Einwirken und Auswaschen.</p> : null}
+            {row.soak ? <p className="setup-muted">Gesamt {row.min} Min. Auftragen, Warte-/Einwirkzeit und Auswaschen.</p> : null}
             <div className="setup-price-row">
               <div className="setup-seg" role="group" aria-label={`Preisart ${row.name}`}>
                 {PRICE_KINDS.map((k) => (
@@ -900,12 +924,14 @@ export default function SetupPage() {
         // Nur wenn ein Kapitel (Salon, Team, Leistungen, Design) neu abgeschlossen ist, und je Kapitel nur einmal
         // (nicht bei „Etwas ändern“-Schleifen oder wenn man zurückgeht und wieder vorwärts).
         const chapterDone = node.id.startsWith("sum") || (node.id === "fertig" && answers.current.color !== undefined);
-        if (chapterDone && i === 0 && !still && !partied.current.has(node.id)) {
+        const party = chapterDone && i === 0 && !still && !partied.current.has(node.id);
+        if (party) {
           partied.current.add(node.id);
           setParty(true);
           setYuhuu((n) => n + 1);
           setTimeout(() => setParty(false), 2700);
-        }
+          playSfx("yay");
+        } else playSfx("pop");
         bounce();
       }
       setAvatar(node.ask ? "waiting" : "idle");
@@ -975,6 +1001,7 @@ export default function SetupPage() {
         setUrls(doneUrls);
         setAvatar("done");
         setBubbles((prev) => [...prev, { id: ++seq.current, who: "bot", text: `Glückwunsch! ${info.tenant.name} ist startklar. 🎉` }]);
+        playSfx("pop");
         return;
       }
       const before = ctx.answers[node.id];
@@ -1007,6 +1034,7 @@ export default function SetupPage() {
         setFailed(true);
         setAvatar("blocked");
         setBubbles((prev) => [...prev, { id: ++seq.current, who: "bot", text: "Das hat nicht geklappt." }]);
+        playSfx("pop");
       }
     } finally {
       busy.current = false;
@@ -1054,6 +1082,7 @@ export default function SetupPage() {
       ...prev.map((x) => (x.node === b.node && x.at === b.at ? { ...x, edited: true } : x)),
       { id: ++seq.current, who: "bot", text: "Okay, das ändern wir." },
     ]);
+    playSfx("pop");
     setOpenFor(null);
     setShown(null);
     setFailed(false);

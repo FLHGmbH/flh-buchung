@@ -1124,7 +1124,7 @@ export function ServicesPage() {
               >
                 <td>{s.name}</td>
                 <td>{catName(s.categoryId)}</td>
-                <td>{s.durationMin} min{(s.processMin ?? 0) > 0 ? `, davon ${s.processMin} Einwirken` : ""}</td>
+                <td>{s.durationMin} min{(s.processMin ?? 0) > 0 ? `, davon ${s.processMin} Min. Warte-/Einwirkzeit` : ""}</td>
                 <td>{priceLabel(s) || "—"}</td>
                 <td>{s.bufferMin} min</td>
                 <td>{s.staffIds.map((id) => boot.staff.find((x) => x.id === id)?.name).filter(Boolean).join(", ") || "—"}</td>
@@ -1244,7 +1244,7 @@ export function ServicesPage() {
                           <strong>{t.name}</strong>
                           <small>{t.group}</small>
                         </span>
-                        <b>{t.min} min<small>+ {t.buffer} Puffer{t.process >= 5 ? " · Einwirken" : ""}</small></b>
+                        <b>{t.min} min<small>+ {t.buffer} Puffer{t.process >= 5 ? " · Warte-/Einwirkzeit" : ""}</small></b>
                       </button>
                     ))}
                   </div>
@@ -1276,13 +1276,13 @@ export function ServicesPage() {
                       setForm({ ...form, processOn: true, applyMin, processMin, finishMin, durationMin: applyMin + processMin + finishMin });
                     }}
                   />
-                  Mit Einwirkzeit
+                  Mit Warte-/Einwirkzeit
                 </label>
                 {form.processOn ? (
                   <div className="fields-3">
                     {([
                       ["applyMin", "Auftragen"],
-                      ["processMin", "Einwirken"],
+                      ["processMin", "Warte-/Einwirkzeit"],
                       ["finishMin", "Auswaschen"],
                     ] as const).map(([key, label]) => (
                       <label className="field" key={key}>

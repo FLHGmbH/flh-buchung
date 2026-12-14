@@ -336,7 +336,7 @@ function cue(step: Step, at: string) {
   }
   if (step.id === "service") {
     if (at === "svc-name") return "Trag den Namen ein oder wähl eine Vorlage aus der Liste.";
-    if (at === "svc-cat") return "Wähl eine Kategorie, prüf Dauer und optional Einwirkzeit.";
+    if (at === "svc-cat") return "Wähl eine Kategorie, prüf Dauer und optional Warte-/Einwirkzeit.";
     if (at === "save-service") return "Klick im Formular auf Weiter zu den Mitarbeitern.";
     if (at === "svc-staff") return "Wähl, wer die Leistung machen darf. Danach im Formular auf Weiter.";
     if (at === "svc-cross") return "Hier steht Zusammen buchbar. Danach speichern.";

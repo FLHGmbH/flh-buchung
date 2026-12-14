@@ -765,7 +765,7 @@ export function CalendarPage() {
                               className="ev-gap"
                               style={{ top: `${((b.applyMin ?? 0) / (end - start)) * 100}%`, height: `${((b.processMin ?? 0) / (end - start)) * 100}%` }}
                             >
-                              {height >= chip ? "Einwirken" : ""}
+                              {height >= chip ? "Warte-/Einwirkzeit" : ""}
                             </i>
                           ) : null}
                           {tight ? null : (
