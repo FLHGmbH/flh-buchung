@@ -897,7 +897,7 @@ export default function SetupPage() {
           ...(Array.isArray(photoQ) ? { photoQ: [...photoQ] } : {}),
         };
         setBubbles((prev) => [...prev, { id: ++seq.current, who: "bot", text, node: node.id, at: step.n, mark }]);
-        // Nur wenn ein Kapitel (Salon, Team, Leistungen, Aussehen) neu abgeschlossen ist, und je Kapitel nur einmal
+        // Nur wenn ein Kapitel (Salon, Team, Leistungen, Design) neu abgeschlossen ist, und je Kapitel nur einmal
         // (nicht bei „Etwas ändern“-Schleifen oder wenn man zurückgeht und wieder vorwärts).
         const chapterDone = node.id.startsWith("sum") || (node.id === "fertig" && answers.current.color !== undefined);
         if (chapterDone && i === 0 && !still && !partied.current.has(node.id)) {

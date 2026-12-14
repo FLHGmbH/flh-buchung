@@ -39,7 +39,7 @@ export const CHAPTER_NODES: Record<1 | 2 | 3 | 4, string[]> = {
   3: ["areas", "picks", "prices", "whoDoes", "cross"],
   4: ["logo", "color"],
 };
-const NAME: Record<number, string> = { 1: "Salon", 2: "Team", 3: "Leistungen", 4: "Aussehen", 5: "Abschluss" };
+const NAME: Record<number, string> = { 1: "Salon", 2: "Team", 3: "Leistungen", 4: "Design", 5: "Abschluss" };
 export function chapterName(n: number) {
   return NAME[n] ?? "Einrichtung";
 }
@@ -156,7 +156,11 @@ export const NODES: Record<string, Node> = {
   tone: {
     id: "tone",
     chapter: 1,
-    say: () => ["Soll ich Du oder Sie sagen?"],
+    say: (c) => [
+      `Hallo! Ich bin Kalli und richte den Online-Kalender für ${c.info.tenant.name} ein. Das dauert etwa 10 Minuten, alles wird sofort gespeichert. Pause geht jederzeit.`,
+      "Wir gehen einmal durch. Eine Antwort kann jederzeit angeklickt und geändert werden.",
+      "Soll ich Du oder Sie sagen?",
+    ],
     ask: { kind: "choice", options: [{ label: "Du", value: "du" }, { label: "Sie", value: "sie" }] },
     echo: (v) => (v === "sie" ? "Sie" : "Du"),
     next: (c, v) => (v === "sie" && greetName(c.info.adminName, c.info.tenant.name) ? "anrede" : "hello"),
@@ -179,17 +183,8 @@ export const NODES: Record<string, Node> = {
     chapter: 1,
     say: (c) => {
       const name = ownerName(c);
-      const salon = c.info.tenant.name;
-      if (formal(c)) {
-        return [
-          `Guten Tag${name ? ` ${name}` : ""}! Ich bin Kalli und richte mit Ihnen den Online-Kalender für ${salon} ein. Das dauert etwa 10 Minuten, alles wird sofort gespeichert. Sie können jederzeit Pause machen.`,
-          "Wir gehen einmal durch. Eine Antwort können Sie jederzeit anklicken und ändern.",
-        ];
-      }
-      return [
-        `Hallo${name ? ` ${name}` : ""}! Ich bin Kalli und richte mit dir den Online-Kalender für ${salon} ein. Dauert etwa 10 Minuten, alles wird sofort gespeichert. Du kannst jederzeit Pause machen.`,
-        "Wir gehen einmal durch. Eine Antwort kannst du jederzeit anklicken und ändern.",
-      ];
+      if (formal(c)) return [`Guten Tag${name ? `, ${name}` : ""}!`];
+      return [`Hallo${name ? ` ${name}` : ""}!`];
     },
     ask: { kind: "choice", options: [{ label: "Los geht's", value: "go" }] },
     echo: () => "Los geht's",
@@ -251,10 +246,12 @@ export const NODES: Record<string, Node> = {
     chapter: 1,
     say: (c) => {
       const sign = `Viele Grüße, ${formal(c) ? "Ihr" : "dein"} Team von ${c.info.tenant.name}`;
-      const lead = formal(c) ? "Unter jede Bestätigung an Ihre Kunden setze ich einen Gruß. Passt der?" : "Unter jede Bestätigung an deine Kunden setze ich einen Gruß. Passt der?";
+      const lead = formal(c)
+        ? "Unter jeder Terminbestätigung an Ihre Kunden steht dieser Gruß. Möchten Sie ihn so übernehmen?"
+        : "Unter jeder Terminbestätigung an deine Kunden steht dieser Gruß. Soll ich ihn so übernehmen?";
       return [`${lead}\n${sign}`];
     },
-    ask: { kind: "choice", options: [{ label: "Passt", value: "ok" }, { label: "Selbst schreiben", value: "own" }] },
+    ask: { kind: "choice", options: [{ label: "So übernehmen", value: "ok" }, { label: "Selbst schreiben", value: "own" }] },
     echo: (v, c) => (v === "ok" ? `Viele Grüße, ${formal(c) ? "Ihr" : "dein"} Team von ${c.info.tenant.name}` : "Selbst schreiben"),
     save: async (c, v) => { if (v === "ok") await c.app("PUT", "/mail-sign", { sign: `Viele Grüße, ${formal(c) ? "Ihr" : "dein"} Team von ${c.info.tenant.name}` }); },
     next: (c, v) => (v === "own" ? "mailText" : typeof c.answers._back === "string" ? String(c.answers._back) : "privacy"),
@@ -326,7 +323,7 @@ export const NODES: Record<string, Node> = {
   names: {
     id: "names",
     chapter: 2,
-    say: (c) => [people(c).length ? "Wie heißt die nächste Person?" : "Wie heißt die erste Person?"],
+    say: (c) => [Number(c.answers._named ?? 0) > 0 ? "Wie heißt die nächste Person?" : "Wie heißt die erste Person?"],
     ask: { kind: "text", placeholder: "Name", required: true },
     echo: (v) => String(v),
     save: async (c, v) => {
@@ -336,6 +333,7 @@ export const NODES: Record<string, Node> = {
         if (person && !queued.includes(person.id)) queued.push(person.id);
       }
       c.answers._photoQ = queued;
+      c.answers._named = (Number(c.answers._named) || 0) + 1;
     },
     next: (c) => ((c.answers._photoQ as string[] | undefined)?.length ? "photo" : "more"),
   },
