@@ -208,7 +208,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       <p>
         Den Versand übernimmt die seven communications GmbH &amp; Co. KG, Willestraße 4–6, 24103 Kiel (seven.io), als Unterauftragsverarbeiter der FLH GmbH.
         seven verarbeitet Ihre Rufnummer und den Inhalt der SMS innerhalb der Europäischen Union beziehungsweise des Europäischen Wirtschaftsraums.
-        Zur Zustellung, Abrechnung und Klärung von Reklamationen führt seven ein Protokoll mit Rufnummer, Zeitpunkt, Zustellstatus, Mobilfunkanbieter und Kosten. Es enthält auch den Text der SMS, also Leistung, Zeit und den Link zum Verschieben oder Absagen. Es wird nach 60 Tagen automatisch gelöscht.
+        Zur Zustellung, Abrechnung und Klärung von Reklamationen führt seven ein Protokoll mit Rufnummer, Zeitpunkt, Zustellstatus, Mobilfunkanbieter und Kosten. Es enthält auch den Text der SMS, also Leistung, Zeit und den Link zum Verschieben oder Absagen. Es wird nach 7 Tagen automatisch gelöscht.
       </p>
       <p>
         Haben Sie eine Rufnummer außerhalb des EWR angegeben, geht die SMS zur Zustellung an den Mobilfunkanbieter im Empfängerland. Grundlage ist Art. 49 Abs. 1 lit. b DSGVO: Die Übermittlung ist nötig, damit Sie die Nachricht zu Ihrem Termin erhalten.
@@ -293,7 +293,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
         <li>Stornierte Termine: <strong>30 Tage nach dem Ende des ursprünglich gebuchten Termins</strong>.</li>
         <li>Als „nicht erschienen“ markierte Termine: <strong>12 Monate nach dem Termin</strong>. Damit endet auch die Sperre aus Abschnitt 7.</li>
         <li>Auf Ihr Verlangen löscht der Betrieb Ihre Daten sofort. Das gilt für alle Termine bei diesem Betrieb mit Ihrer E-Mail-Adresse oder Telefonnummer. Hat der Betrieb noch einen kommenden Termin für Sie vorgemerkt, wird dieser zuerst storniert. Dieselbe Stelle gibt Ihnen auf Verlangen eine JSON-Datei mit Name, E-Mail, Telefon, Notiz, Leistung, Person, Zeit und Status (Auskunft und Datenübertragbarkeit). Schlüssel und interne Kennungen stehen nicht darin.</li>
-        <li>Das Protokoll von seven (Abschnitt 4) wird nach 60 Tagen automatisch gelöscht.</li>
+        <li>Das Protokoll von seven (Abschnitt 4) wird nach 7 Tagen automatisch gelöscht.</li>
       </ul>
       <p>
         Die Frist von 12 Monaten ist nötig, damit der Betrieb Rückfragen und Beanstandungen zum Termin klären und Ansprüche abwehren kann (Art. 6 Abs. 1 lit. f DSGVO).
