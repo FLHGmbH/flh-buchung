@@ -8,7 +8,7 @@
     "dev:web": "vite",
     "build": "npm run typecheck && vite build",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
-    "check": "npm run typecheck && npm run check:slots && npm run check:mail && npm run check:sms && npm run check:remind && npm run check:guard && npm run check:setup && npm run check:google && npm run check:outlook && npm run check:altcha && npm run check:retention && npm run check:stats",
+    "check": "npm run typecheck && npm run check:slots && npm run check:mail && npm run check:sms && npm run check:remind && npm run check:guard && npm run check:setup && npm run check:google && npm run check:outlook && npm run check:altcha && npm run check:retention && npm run check:stats && npm run check:auth",
     "start": "node --experimental-strip-types server/index.ts",
     "seed": "tsx server/seed.ts",
     "check:slots": "tsx server/slots.check.ts",
@@ -21,7 +21,8 @@
     "check:outlook": "tsx server/outlook.check.ts",
     "check:altcha": "tsx server/altcha.check.ts",
     "check:retention": "tsx server/retention.check.ts",
-    "check:stats": "tsx server/stats.check.ts"
+    "check:stats": "tsx server/stats.check.ts",
+    "check:auth": "tsx server/auth.check.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",

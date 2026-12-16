@@ -10,7 +10,7 @@ import { actorFrom, actorFromEmail, actorFromUserId, createSession, destroySessi
 import { db } from "./db.ts";
 import { cutoffs, eraseGuest, guestMatches, runRetention } from "./retention.ts";
 import { brandHex } from "./brand.ts";
-import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, LIST_MAX, listKind, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
+import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, LIST_MAX, listKind, loginKept, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
 import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type Created } from "./setup.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, markOutlookPending, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookReturn, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
@@ -579,7 +579,9 @@ api.post("/admin/tenants", async (c) => {
   const [dup] = await db.select().from(tenants).where(eq(tenants.slug, slug)).limit(1);
   if (dup) return c.json({ error: "Slug schon vergeben." }, 409);
   const [mailTaken] = await db.select().from(users).where(eq(users.email, adminEmail)).limit(1);
-  if (mailTaken) return c.json({ error: "Diese E-Mail hat schon einen Account." }, 409);
+  if (mailTaken && !(await releaseLogin(mailTaken.id, mailTaken.email))) {
+    return c.json({ error: "Diese E-Mail hat schon einen Account." }, 409);
+  }
   if (sbConfigured()) {
     const created = await sbEnsureUser(adminEmail, adminPassword, adminName);
     if (!created.ok) return c.json({ error: created.error }, created.status as ContentfulStatusCode);
@@ -694,16 +696,48 @@ api.delete("/admin/tenants/:id", async (c) => {
   await wipeStored(`mail-${id}`, `${id}/mail`);
   await wipePriceList(id);
   for (const p of crew) await wipeStored(`staff-${p.id}`, `${id}/staff/${p.id}`);
-  await db.delete(tenants).where(eq(tenants.id, id));
+  await wipeTenantRows(id);
   let logins = 0;
   for (const u of people) {
-    const [other] = await db.select({ id: memberships.id }).from(memberships).where(eq(memberships.userId, u.id)).limit(1);
-    if (other) continue;
-    await db.delete(users).where(eq(users.id, u.id));
-    if (await sbDeleteUser(u.email).catch(() => false)) logins++;
+    if (await releaseLogin(u.id, u.email)) logins++;
   }
   return c.json({ ok: true, logins });
 });
+
+async function wipeTenantRows(id: string) {
+  const svcIds = (await db.select({ id: services.id }).from(services).where(eq(services.tenantId, id))).map((row) => row.id);
+  if (svcIds.length) {
+    await db.delete(serviceCross).where(or(inArray(serviceCross.serviceId, svcIds), inArray(serviceCross.otherId, svcIds)));
+    await db.delete(serviceStaff).where(inArray(serviceStaff.serviceId, svcIds));
+  }
+  await db.delete(bookings).where(eq(bookings.tenantId, id));
+  await db.delete(timeOff).where(eq(timeOff.tenantId, id));
+  await db.delete(staffHours).where(eq(staffHours.tenantId, id));
+  await db.delete(openingHours).where(eq(openingHours.tenantId, id));
+  await db.delete(services).where(eq(services.tenantId, id));
+  await db.delete(serviceCategories).where(eq(serviceCategories.tenantId, id));
+  await db.delete(staff).where(eq(staff.tenantId, id));
+  await db.delete(setupLinks).where(eq(setupLinks.tenantId, id));
+  await db.delete(memberships).where(eq(memberships.tenantId, id));
+  await db.delete(tenants).where(eq(tenants.id, id));
+}
+
+// Login nur löschen, wenn er keinem bestehenden Betrieb und nicht dem FLH-Admin gehört.
+async function releaseLogin(userId: string, email: string) {
+  const rows = await db.select({ tenantId: memberships.tenantId, role: memberships.role }).from(memberships).where(eq(memberships.userId, userId));
+  const ids = rows.map((row) => row.tenantId).filter((tid): tid is string => Boolean(tid));
+  const living = new Set<string>();
+  if (ids.length) {
+    const found = await db.select({ id: tenants.id }).from(tenants).where(inArray(tenants.id, ids));
+    for (const row of found) living.add(row.id);
+  }
+  if (loginKept(rows, living)) return false;
+  await db.delete(memberships).where(eq(memberships.userId, userId));
+  await dropUserSessions(userId);
+  await db.delete(users).where(eq(users.id, userId));
+  await sbDeleteUser(email).catch(() => false);
+  return true;
+}
 
 api.patch("/admin/tenants/:id", async (c) => {
   const id = c.req.param("id");

@@ -221,3 +221,8 @@ export function sbConfigured(env: NodeJS.ProcessEnv = process.env) {
 export function platformAdminEmail(env: NodeJS.ProcessEnv = process.env) {
   return (env.AUTH_ADMIN_EMAIL ?? "mail@flh-mediadigital.de").trim().toLowerCase();
 }
+
+// true: Login bleibt, weil er noch einem bestehenden Betrieb oder dem FLH-Admin gehört.
+export function loginKept(rows: { role: string; tenantId: string | null }[], living: ReadonlySet<string>) {
+  return rows.some((row) => row.role === "platform_admin" || (row.tenantId != null && living.has(row.tenantId)));
+}
