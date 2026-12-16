@@ -79,12 +79,17 @@ export function BookPage() {
     }
     setErr(ex instanceof Error ? ex.message : "Buchung fehlgeschlagen.");
   }
+  const [inactive, setInactive] = useState(false);
   useEffect(() => {
     if (!slug) return;
     let on = true;
     api.pub(slug).then(
       (d) => { if (on) setPub(d); },
-      (e) => { if (on) setErr(e instanceof Error ? e.message : "Buchung nicht geladen."); },
+      (e) => {
+        if (!on) return;
+        if ((e as ApiErr).inactive) setInactive(true);
+        setErr(e instanceof Error ? e.message : "Buchung nicht geladen.");
+      },
     );
     return () => { on = false; };
   }, [slug, loadTry]);
@@ -100,14 +105,12 @@ export function BookPage() {
   const [slot, setSlot] = useState<{ start: string; end: string; staffId: string } | null>(null);
   const [guest, setGuest] = useState({ guestName: "", guestEmail: "", guestPhone: "", note: "" });
   const [done, setDone] = useState<{ id: string; startsAt: string } | null>(null);
-  const [privacy, setPrivacy] = useState(false);
   const [proof, setProof] = useState("");
   const [checking, setChecking] = useState(false);
   const [asked, setAsked] = useState(false);
   const [pending, setPending] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const box = useRef<(HTMLElement & { reset?: () => void; verify?: () => void }) | null>(null);
-  const noteOn = guest.note.trim() !== "";
   const nameOk = guest.guestName.trim() !== "";
   const mailOk = guest.guestEmail.trim() === "" || guestMail(guest.guestEmail);
   const phoneOk = guest.guestPhone.trim() !== "" && guestPhone(guest.guestPhone);
@@ -207,8 +210,10 @@ export function BookPage() {
 
   if (!pub) {
     return (
-      <BookShell slug={slug}>
-        {err ? (
+      <BookShell slug={slug} bare={inactive}>
+        {inactive ? (
+          <p className="book-inactive" role="status">{err}</p>
+        ) : err ? (
           <>
             <p className="err" role="alert">{err}</p>
             <button className="btn" type="button" onClick={() => { setErr(""); setLoadTry((n) => n + 1); }}>Erneut versuchen</button>
@@ -542,7 +547,7 @@ export function BookPage() {
             e.preventDefault();
             const filed = new FormData(e.currentTarget).get("altcha");
             const altcha = typeof filed === "string" && filed ? filed : proof;
-            if (!nameOk || !mailOk || !phoneOk || (noteOn && !privacy) || !altcha) {
+            if (!nameOk || !mailOk || !phoneOk || !altcha) {
               setAsked(true);
               return;
             }
@@ -554,7 +559,6 @@ export function BookPage() {
               staffId: slot.staffId,
               start: slot.start,
               ...guest,
-              noteConsent: noteOn && privacy,
               altcha,
             })
               .then((r) => {
@@ -610,15 +614,9 @@ export function BookPage() {
             <textarea value={guest.note} maxLength={500} aria-describedby="note-hint" onChange={(e) => setGuest({ ...guest, note: e.target.value })} placeholder="Zum Beispiel: ich komme zehn Minuten später" />
             <small id="note-hint">Bitte keine Gesundheitsangaben, zum Beispiel Allergie, Schwangerschaft oder Haut.</small>
           </label>
-          <div className={"book-consent" + (noteOn ? " is-need" : "") + (asked && noteOn && !privacy ? " is-miss" : "")}>
-            <label className={"check agree" + (asked && noteOn && !privacy ? " is-miss" : "")}>
-              <input type="checkbox" checked={privacy} required={noteOn} onChange={(e) => setPrivacy(e.target.checked)} />
-              <span>
-                Ich willige ein, dass meine Angaben im Notizfeld nach Maßgabe der <a href={`/b/${slug}/datenschutz`} target="_blank" rel="noreferrer">Datenschutzerklärung</a> verarbeitet werden.
-              </span>
-            </label>
-            {asked && noteOn && !privacy ? <small className="err">Bitte die Einwilligung für die Notiz bestätigen.</small> : null}
-          </div>
+          <p className="legal-note">
+            Weitere Informationen zur Verarbeitung deiner Angaben stehen in der <a href={`/b/${slug}/datenschutz`} target="_blank" rel="noreferrer">Datenschutzerklärung</a>.
+          </p>
           <p className="legal-note">Unverbindlicher Termin. Genannte Preise können abweichen und dienen nur zur Orientierung.</p>
           <div className="book-submit">
             <div className="book-altcha">
@@ -696,7 +694,7 @@ function CookieBar({ onOk, privacyHref }: { onOk: () => void; privacyHref: strin
   );
 }
 
-function BookShell({ children, slug, brand }: { children: ReactNode; slug: string; brand?: string }) {
+function BookShell({ children, slug, brand, bare }: { children: ReactNode; slug: string; brand?: string; bare?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [cookies, setCookies] = useState(() => {
     try {
@@ -729,7 +727,7 @@ function BookShell({ children, slug, brand }: { children: ReactNode; slug: strin
   return (
     <div ref={page} className={"book-page book-fit" + (brand ? " guest" : "") + (cookies ? " has-cookie" : "")} style={guestVars(brand) as CSSProperties}>
       <div className="book" ref={ref}>{children}</div>
-      {cookies ? <CookieBar privacyHref={`/b/${slug}/datenschutz`} onOk={() => setCookies(false)} /> : null}
+      {cookies && !bare ? <CookieBar privacyHref={`/b/${slug}/datenschutz`} onOk={() => setCookies(false)} /> : null}
     </div>
   );
 }
@@ -851,10 +849,11 @@ export function CancelPage() {
   const [pending, setPending] = useState(false);
   const [moved, setMoved] = useState(false);
   const [askDrop, setAskDrop] = useState(false);
+  const [inactive, setInactive] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api.storno(slug, token).then(setRow).catch((e: Error) => setErr(e.message));
+    api.storno(slug, token).then(setRow).catch((e: ApiErr) => { setInactive(!!e.inactive); setErr(e.message); });
   }, [slug, token]);
 
   useGSAP(() => {
@@ -864,7 +863,7 @@ export function CancelPage() {
 
   const multi = (row?.lines?.length ?? 0) > 1;
   const title = !row && err
-    ? "Link ungültig"
+    ? inactive ? "Nicht aktiv" : "Link ungültig"
     : row?.state === "gone"
       ? "Termin abgesagt"
       : row?.state === "closed"

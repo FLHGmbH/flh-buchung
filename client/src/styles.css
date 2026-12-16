@@ -3308,3 +3308,17 @@ html[data-theme="dark"] body[data-app] .tour-actions .tour-next.is-skip:hover { 
 
 .storno-lines { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
 .storno-lines li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; justify-content: space-between; }
+
+/* Inaktive Mandanten: ausgegraut, Knöpfe bleiben voll */
+.gone { margin-top: 2rem; }
+.gone h2 { margin: 0 0 0.25rem; font-size: 1rem; color: #6b7280; }
+.gone-list { list-style: none; margin: 0.75rem 0 0; padding: 0; }
+.gone-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.85rem 1rem; }
+.gone-list li + li { border-top: 0.0625rem solid rgba(128, 128, 128, 0.18); }
+.gone-who { color: inherit; text-decoration: none; opacity: 0.7; filter: grayscale(1); }
+.gone-who:hover, .gone-who:focus-visible { opacity: 0.85; }
+.gone-card { border: 0.0625rem dashed #9ca3af; }
+.danger-card .btn.danger { margin-top: 0.85rem; }
+.danger-card { border-color: rgba(180, 50, 50, 0.4); }
+.book-inactive { text-align: center; padding: 2.5rem 1rem; }
+html[data-theme="dark"] body[data-app] .gone-list .btn.danger-line { background: transparent; color: #f0a0a0; border-color: rgba(240, 160, 160, 0.4); }

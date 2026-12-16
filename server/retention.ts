@@ -53,7 +53,14 @@ export async function runRetention(now = new Date()) {
   const old = await db
     .update(bookings)
     .set(wipe)
-    .where(and(notErased, or(and(eq(bookings.status, "cancelled"), lt(bookings.endsAt, cut.cancelled)), and(ne(bookings.status, "cancelled"), lt(bookings.endsAt, cut.booking)))))
+    .where(and(
+      notErased,
+      or(
+        and(eq(bookings.status, "cancelled"), lt(bookings.endsAt, cut.cancelled)),
+        and(eq(bookings.status, "noshow"), lt(bookings.endsAt, cut.noshow)),
+        and(ne(bookings.status, "cancelled"), ne(bookings.status, "noshow"), lt(bookings.endsAt, cut.booking)),
+      ),
+    ))
     .returning({ id: bookings.id });
   const hashed = await hashPlainCancelTokens();
   const dirty = await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.googleDirty, true)).limit(40);

@@ -7,6 +7,8 @@ export const tenants = pgTable("tenants", {
   timezone: text("timezone").notNull().default("Europe/Berlin"),
   active: boolean("active").notNull().default(true),
   showRevenue: boolean("show_revenue").notNull().default(true),
+  // Gesetzt = inaktiv: alles zu, nach PURGE_DAYS endgültig gelöscht.
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   minNoticeMin: integer("min_notice_min").notNull().default(120),
   logoUrl: text("logo_url"),
   priceListUrl: text("price_list_url"),

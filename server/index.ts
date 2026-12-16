@@ -5,6 +5,7 @@ import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
 import { securityHeaders } from "./guard.ts";
 import { scheduleRetention } from "./retention.ts";
+import { purgeExpired } from "./routes.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientDir = join(here, "../dist");
@@ -49,3 +50,6 @@ serve({ fetch: app.fetch, port, hostname: "0.0.0.0" }, () => {
 });
 
 scheduleRetention();
+
+// Selbst gehostet gibt es keinen Cron: inaktive Salons nach Ablauf der Frist hier löschen.
+if (!process.env.VERCEL) setInterval(() => purgeExpired().catch((e) => console.error("purge", e)), 3_600_000).unref();

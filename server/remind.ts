@@ -55,6 +55,7 @@ export async function runReminders(reqUrl: string, now = new Date()) {
   const rows = await load()
     .where(and(
       eq(bookings.status, "confirmed"),
+      isNull(tenants.deletedAt),
       isNull(bookings.remindedAt),
       gt(bookings.startsAt, now),
       lte(bookings.startsAt, new Date(now.getTime() + REMIND_MS)),

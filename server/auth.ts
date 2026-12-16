@@ -237,6 +237,7 @@ export async function actorFromUserId(userId: string): Promise<Actor | null> {
   }
   if (!tenantMem?.tenantId) return null;
   const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantMem.tenantId)).limit(1);
+  if (tenant?.deletedAt) return null;
   return {
     id: user.id,
     email: user.email,

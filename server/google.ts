@@ -278,7 +278,12 @@ async function forgetEvents(tid: string, calendarId: string, refresh: string) {
     .select({ googleEventId: bookings.googleEventId })
     .from(bookings)
     .where(and(eq(bookings.tenantId, tid), isNotNull(bookings.googleEventId)));
-  const token = await tokenFromRefresh(refresh);
+  // Zugang widerrufen oder abgelaufen: die Termine sind nicht mehr erreichbar. Sonst hinge Trennen und Löschen für immer.
+  const token = await tokenFromRefresh(refresh).catch((e: unknown) => {
+    if (e instanceof Error && e.message === "invalid_grant") return "";
+    throw e;
+  });
+  if (!token) return;
   const ids = rows.map((row) => row.googleEventId).filter((id): id is string => Boolean(id));
   const deadline = Date.now() + 20_000;
   for (let i = 0; i < ids.length; i += 8) {

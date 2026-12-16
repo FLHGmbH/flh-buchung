@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { guestVars } from "../../server/brand.ts";
-import { api, useApi, type Bootstrap } from "./api";
+import { api, useApi, type ApiErr, type Bootstrap } from "./api";
 import { Modal } from "./ui";
 
 const STAND = "21. Oktober 2026";
@@ -83,12 +83,12 @@ export function MandantPrivacy() {
       <p>
         Kontodaten speichern wir für die Dauer des Vertrags über das Werkzeug. Sitzungen enden nach sieben Tagen oder mit der Abmeldung, abgelaufene Sitzungen werden täglich gelöscht.
         Der Zähler zur Anmeldebegrenzung liegt 15 Minuten im Arbeitsspeicher. Mitarbeiter, Leistungen und Bilder bleiben gespeichert, bis Sie sie ändern oder löschen oder das Mandantenkonto endet.
-        Die Angaben von Gästen löschen wir automatisch einmal täglich: bei gebuchten Terminen 12 Monate nach dem Ende des Termins, bei stornierten Terminen 30 Tage nach dem Ende des ursprünglich gebuchten Termins, bei als „nicht erschienen“ markierten Terminen 12 Monate nach dem Termin.
+        Die Angaben von Gästen löschen wir automatisch einmal täglich: bei gebuchten Terminen 60 Tage nach dem Ende des Termins, bei stornierten Terminen 14 Tage nach dem Ende des ursprünglich gebuchten Termins, bei als „nicht erschienen“ markierten Terminen 12 Monate nach dem Termin.
         Dabei werden Name, E-Mail, Telefonnummer, Notiz und die Schlüssel zum Verschieben und Bestätigen entfernt. Leistung, Zeit, Person und Status bleiben ohne Namen in Ihrer Auswertung. Auf Verlangen eines Gastes können Sie seine Daten im Kalender sofort löschen oder als JSON-Datei ausgeben.
         Die Notiz im Buchungsfenster ist freiwillig. Gesundheitsangaben gehören nicht hinein.
         Abwesenheiten Ihrer Mitarbeiter mit dem Grund „Krankheit“ werden nach ihrem Ende auf „Abwesend“ gesetzt, alle Abwesenheiten 12 Monate nach ihrem Ende gelöscht.
         Neue Buchungen brauchen keinen Code. Ein älterer offener Code verfällt nach 15 Minuten, der Termin wird dann storniert.
-        Endet der Vertrag, stellen wir Ihnen alle Daten Ihres Betriebs als Datei bereit. Danach löschen wir Termine, Mitarbeiter, Leistungen, Bilder, die Google-Verbindung und die Logins, auch beim Anmeldedienst. Sicherungskopien des Datenbankanbieters laufen nach 7 Tagen aus.
+        Endet der Vertrag, stellen wir Ihnen alle Daten Ihres Betriebs als Datei bereit. Danach wird der Betrieb deaktiviert, und nach spätestens 15 Tagen löschen wir Termine, Mitarbeiter, Leistungen, Bilder, die Google-Verbindung und die Logins, auch beim Anmeldedienst. Sicherungskopien des Datenbankanbieters laufen nach 7 Tagen aus.
       </p>
 
       <h2>Rechte</h2>
@@ -184,7 +184,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       <p>
         Zweck ist die Vereinbarung und Durchführung des Termins: speichern, bestätigen, daran erinnern, Verschieben und Absagen ermöglichen und Rückfragen beantworten.
         Rechtsgrundlage dafür ist Art. 6 Abs. 1 lit. b DSGVO (Vertrag oder vorvertragliche Maßnahme auf Ihre Anfrage). Dafür brauchen Sie keine Einwilligung.
-        Die Notiz ist freiwillig. Tragen Sie dort etwas ein, willigen Sie mit dem Haken ein, dass diese Angaben nach dieser Erklärung verarbeitet werden (Art. 6 Abs. 1 lit. a DSGVO). Ohne Notiz ist der Haken nicht erforderlich, und die Buchung geht ohne ihn.
+        Die Notiz ist freiwillig. Tragen Sie dort etwas ein, gilt dafür dieselbe Rechtsgrundlage.
       </p>
 
       <h2>3. E-Mail</h2>
@@ -289,15 +289,15 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       <h2>11. Speicherdauer</h2>
       <p>Die Software löscht Ihre Angaben automatisch, einmal täglich:</p>
       <ul>
-        <li>Gebuchte Termine: Name, E-Mail, Telefonnummer und Notiz werden <strong>12 Monate nach dem Ende des Termins</strong> gelöscht. Danach bleiben nur Leistung, Zeit und Preis ohne Namen in der Auswertung des Betriebs.</li>
-        <li>Stornierte Termine: <strong>30 Tage nach dem Ende des ursprünglich gebuchten Termins</strong>.</li>
+        <li>Gebuchte Termine: Name, E-Mail, Telefonnummer und Notiz werden <strong>60 Tage nach dem Ende des Termins</strong> gelöscht. Danach bleiben nur Leistung, Zeit und Preis ohne Namen in der Auswertung des Betriebs.</li>
+        <li>Stornierte Termine: <strong>14 Tage nach dem Ende des ursprünglich gebuchten Termins</strong>.</li>
         <li>Als „nicht erschienen“ markierte Termine: <strong>12 Monate nach dem Termin</strong>. Damit endet auch die Sperre aus Abschnitt 7.</li>
         <li>Auf Ihr Verlangen löscht der Betrieb Ihre Daten sofort. Das gilt für alle Termine bei diesem Betrieb mit Ihrer E-Mail-Adresse oder Telefonnummer. Hat der Betrieb noch einen kommenden Termin für Sie vorgemerkt, wird dieser zuerst storniert. Dieselbe Stelle gibt Ihnen auf Verlangen eine JSON-Datei mit Name, E-Mail, Telefon, Notiz, Leistung, Person, Zeit und Status (Auskunft und Datenübertragbarkeit). Schlüssel und interne Kennungen stehen nicht darin.</li>
         <li>Das Protokoll von seven (Abschnitt 4) wird nach 7 Tagen automatisch gelöscht.</li>
       </ul>
       <p>
-        Die Frist von 12 Monaten ist nötig, damit der Betrieb Rückfragen und Beanstandungen zum Termin klären und Ansprüche abwehren kann (Art. 6 Abs. 1 lit. f DSGVO).
-        Endet der Vertrag des Betriebs mit der FLH GmbH, werden alle Daten des Betriebs, einschließlich Ihrer Termindaten, nach Rückgabe an den Betrieb gelöscht.
+        Die 60 Tage nach einem gebuchten Termin reichen für Rückfragen zum Termin. Die 12 Monate bei „nicht erschienen“ sind nötig, damit der Betrieb die Sperre aus Abschnitt 7 halten und Ansprüche abwehren kann (Art. 6 Abs. 1 lit. f DSGVO).
+        Endet der Vertrag des Betriebs mit der FLH GmbH, werden alle Daten des Betriebs, einschließlich Ihrer Termindaten, nach Rückgabe an den Betrieb innerhalb von 15 Tagen gelöscht.
         Der Datenbankanbieter legt täglich eine Sicherungskopie der Datenbank an und hält sie 7 Tage vor. Gelöschte Daten verschwinden deshalb spätestens 7 Tage nach der Löschung auch aus den Sicherungskopien.
         Bilder (Logo, Mitarbeiterfotos) liegen nicht in diesen Sicherungskopien und sind mit dem Löschen sofort entfernt.
       </p>
@@ -334,13 +334,13 @@ export function GuestPrivacyPage() {
   const [tenant, setTenant] = useState<{ name: string; address?: string; email?: string; phone?: string; website?: string; privacyMode?: string; privacyText?: string } | null>(null);
   const name = tenant?.name ?? "";
   const [brand, setBrand] = useState("");
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState("");
 
   useEffect(() => {
     let on = true;
     api.pub(slug).then(
       (d) => { if (on) { setTenant({ name: d.tenant.name, address: d.tenant.address, email: d.tenant.contactEmail, phone: d.tenant.phone, website: d.tenant.website, privacyMode: d.tenant.privacyMode, privacyText: d.tenant.privacyText }); setBrand(d.tenant.brand ?? ""); } },
-      () => { if (on) setMissing(true); },
+      (e: ApiErr) => { if (on) setMissing(e.inactive ? e.message : "Diese Buchung gibt es nicht."); },
     );
     return () => { on = false; };
   }, [slug]);
@@ -355,7 +355,7 @@ export function GuestPrivacyPage() {
     <div className={"book-page" + (brand ? " guest" : "")} style={guestVars(brand) as CSSProperties}>
       <article className="book legal-doc">
         <h1>Datenschutzerklärung-Buchungssystem</h1>
-        {missing ? <p>Diese Buchung gibt es nicht.</p> : tenant ? <StudioPrivacy tenant={tenant} /> : (
+        {missing ? <p>{missing}</p> : tenant ? <StudioPrivacy tenant={tenant} /> : (
           <div className="skel-stack" role="status" aria-label="Laden">
             <span className="bone bone-line" />
             <span className="bone bone-line" />

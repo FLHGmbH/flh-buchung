@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { DateTime } from "luxon";
@@ -316,7 +316,7 @@ api.post("/auth/login", async (c) => {
     }
     if (!authed) return c.json({ error: "E-Mail oder Passwort stimmt nicht." }, 401);
     const actor = (await actorFromEmail(email)) ?? (await ensurePlatformAdmin(email));
-    if (!actor) return c.json({ error: "Kein Zugang. Mandant zuerst anlegen, Login in Supabase Auth." }, 403);
+    if (!actor) return c.json({ error: "Kein Zugang. Der Salon fehlt oder ist nicht aktiv." }, 403);
     await createSession(c, actor.id);
     return c.json({ actor });
   }
@@ -324,8 +324,9 @@ api.post("/auth/login", async (c) => {
   const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   const ok = await verifyLogin(password, user?.passwordHash);
   if (!user || !ok) return c.json({ error: "E-Mail oder Passwort stimmt nicht." }, 401);
-  await createSession(c, user.id);
   const actor = await actorFromUserId(user.id);
+  if (!actor) return c.json({ error: "Kein Zugang. Der Salon ist nicht aktiv." }, 403);
+  await createSession(c, user.id);
   return c.json({ actor });
 });
 
@@ -456,7 +457,7 @@ api.use("/app/*", async (c, next) => {
 api.get("/admin/dashboard", async (c) => {
   const zone = "Europe/Berlin";
   // ponytail: Vercel uses one pooled connection; parallel selects hang on the Supabase pooler. Sequence them.
-  const tenantRows = await db.select({ id: tenants.id, name: tenants.name, active: tenants.active, createdAt: tenants.createdAt }).from(tenants);
+  const tenantRows = await db.select({ id: tenants.id, name: tenants.name, active: tenants.active, createdAt: tenants.createdAt }).from(tenants).where(isNull(tenants.deletedAt));
   const staffRows = await db.select({ tenantId: staff.tenantId, active: staff.active }).from(staff);
   const serviceRows = await db.select({ id: services.id, tenantId: services.tenantId, priceCents: services.priceCents, active: services.active }).from(services);
   const bookingRows = await db.select({
@@ -465,6 +466,7 @@ api.get("/admin/dashboard", async (c) => {
     startsAt: bookings.startsAt,
     status: bookings.status,
   }).from(bookings);
+  const live = new Set(tenantRows.map((t) => t.id));
   const staffN = new Map<string, number>();
   for (const row of staffRows) if (row.active) staffN.set(row.tenantId, (staffN.get(row.tenantId) ?? 0) + 1);
   const serviceN = new Map<string, number>();
@@ -478,7 +480,7 @@ api.get("/admin/dashboard", async (c) => {
         staff: staffN.get(t.id) ?? 0,
         services: serviceN.get(t.id) ?? 0,
       })),
-      bookingRows,
+      bookingRows.filter((b) => live.has(b.tenantId)),
       new Map(serviceRows.map((s) => [s.id, s.priceCents ?? 0])),
     ),
   );
@@ -491,6 +493,7 @@ api.get("/admin/tenants", async (c) => {
   return c.json({
     tenants: rows.map((t) => ({
       ...t,
+      purgeAt: purgeAt(t.deletedAt),
       bookUrl: `${origin}/b/${t.slug}`,
       iframe: embedSnippet(origin, t.slug),
     })),
@@ -618,7 +621,7 @@ api.get("/admin/tenants/:id", async (c) => {
   }
   try {
     const [tenant] = await db
-      .select({ id: tenants.id, name: tenants.name, slug: tenants.slug, active: tenants.active, showRevenue: tenants.showRevenue, address: tenants.address, phone: tenants.phone, contactEmail: tenants.contactEmail, website: tenants.website, contactFirst: tenants.contactFirst, contactLast: tenants.contactLast, street: tenants.street, houseNo: tenants.houseNo, zip: tenants.zip, city: tenants.city })
+      .select({ id: tenants.id, name: tenants.name, slug: tenants.slug, active: tenants.active, deletedAt: tenants.deletedAt, showRevenue: tenants.showRevenue, address: tenants.address, phone: tenants.phone, contactEmail: tenants.contactEmail, website: tenants.website, contactFirst: tenants.contactFirst, contactLast: tenants.contactLast, street: tenants.street, houseNo: tenants.houseNo, zip: tenants.zip, city: tenants.city })
       .from(tenants)
       .where(eq(tenants.id, id))
       .limit(1);
@@ -631,7 +634,7 @@ api.get("/admin/tenants/:id", async (c) => {
     }
     const link = await latestSetupLink(id);
     return c.json({
-      tenant,
+      tenant: { ...tenant, purgeAt: purgeAt(tenant.deletedAt) },
       admins,
       bookUrl: `${origin}/b/${tenant.slug}`,
       iframe: embedSnippet(origin, tenant.slug),
@@ -671,26 +674,52 @@ api.get("/admin/tenants/:id/export", async (c) => {
   });
 });
 
-// Vertragsende, Schritt 2: endgültig löschen. Termine, Mitarbeiter, Leistungen, Bilder, Google-Verknüpfung, Logins.
-api.delete("/admin/tenants/:id", async (c) => {
+// Vertragsende, Schritt 2: inaktiv. Alles bleibt gespeichert, aber zu; nach PURGE_DAYS räumt der Cron endgültig weg.
+const PURGE_DAYS = 14;
+
+function purgeAt(deletedAt: Date | string | null) {
+  const at = asDate(deletedAt);
+  return at ? new Date(at.getTime() + PURGE_DAYS * 86400000).toISOString() : null;
+}
+
+api.post("/admin/tenants/:id/deactivate", async (c) => {
   const id = c.req.param("id");
   if (!UUID.test(id)) return c.json({ error: "Nicht gefunden." }, 404);
-  const body = await readJson<{ confirm?: string }>(c);
-  const [tenant] = await db.select({ id: tenants.id, slug: tenants.slug }).from(tenants).where(eq(tenants.id, id)).limit(1);
+  // Zweiter Klick verschiebt die Frist nicht.
+  await db.update(tenants).set({ deletedAt: new Date() }).where(and(eq(tenants.id, id), isNull(tenants.deletedAt)));
+  const [tenant] = await db.select({ deletedAt: tenants.deletedAt }).from(tenants).where(eq(tenants.id, id)).limit(1);
   if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
-  if (!body || body.confirm !== tenant.slug) return c.json({ error: "Zur Bestätigung den Slug des Betriebs eintippen." }, 400);
+  await db
+    .update(setupLinks)
+    .set({ revokedAt: new Date(), token: null })
+    .where(and(eq(setupLinks.tenantId, id), isNull(setupLinks.revokedAt), isNull(setupLinks.finishedAt)));
+  const mems = await db.select({ userId: memberships.userId }).from(memberships).where(and(eq(memberships.tenantId, id), eq(memberships.role, "tenant_admin")));
+  for (const m of mems) await dropUserSessions(m.userId);
+  return c.json({ ok: true, purgeAt: purgeAt(tenant.deletedAt) });
+});
+
+api.post("/admin/tenants/:id/reactivate", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ error: "Nicht gefunden." }, 404);
+  const [tenant] = await db.update(tenants).set({ deletedAt: null }).where(eq(tenants.id, id)).returning({ id: tenants.id });
+  if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
+  return c.json({ ok: true });
+});
+
+// Endgültig: Termine, Mitarbeiter, Leistungen, Bilder, Kalender-Verknüpfungen, Logins. Von Hand oder per Cron.
+async function purgeTenant(id: string): Promise<{ logins: number } | { error: string }> {
   const mems = await db.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.tenantId, id));
   const people = mems.length ? await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, mems.map((m) => m.userId))) : [];
   const crew = await db.select({ id: staff.id }).from(staff).where(eq(staff.tenantId, id));
   try {
     await disconnectGoogle(id);
   } catch {
-    return c.json({ error: "Google-Termine konnten nicht gelöscht werden. Betrieb bleibt." }, 502);
+    return { error: "Google-Termine konnten nicht gelöscht werden. Betrieb bleibt." };
   }
   try {
     await disconnectOutlook(id);
   } catch {
-    return c.json({ error: "Outlook-Termine konnten nicht gelöscht werden. Betrieb bleibt." }, 502);
+    return { error: "Outlook-Termine konnten nicht gelöscht werden. Betrieb bleibt." };
   }
   await wipeStored(id, `${id}/logo`);
   await wipeStored(`mail-${id}`, `${id}/mail`);
@@ -701,7 +730,42 @@ api.delete("/admin/tenants/:id", async (c) => {
   for (const u of people) {
     if (await releaseLogin(u.id, u.email)) logins++;
   }
-  return c.json({ ok: true, logins });
+  return { logins };
+}
+
+export async function purgeExpired(now = new Date(), deadline = Date.now() + 15000) {
+  const due = await db
+    .select({ id: tenants.id })
+    .from(tenants)
+    .where(lte(tenants.deletedAt, new Date(now.getTime() - PURGE_DAYS * 86400000)))
+    // Zufällige Reihenfolge: ein Betrieb, der hängt, blockiert die anderen nicht.
+    .orderBy(sql`random()`);
+  let purged = 0;
+  for (const t of due) {
+    // Vercel bricht nach 30 s ab; der Rest kommt morgen dran.
+    if (Date.now() > deadline) break;
+    try {
+      const out = await purgeTenant(t.id);
+      if ("error" in out) console.error("purge", t.id, out.error);
+      else purged++;
+    } catch (e) {
+      console.error("purge", t.id, e);
+    }
+  }
+  return purged;
+}
+
+api.delete("/admin/tenants/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!UUID.test(id)) return c.json({ error: "Nicht gefunden." }, 404);
+  const body = await readJson<{ confirm?: string }>(c);
+  const [tenant] = await db.select({ slug: tenants.slug, deletedAt: tenants.deletedAt }).from(tenants).where(eq(tenants.id, id)).limit(1);
+  if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
+  if (!tenant.deletedAt) return c.json({ error: "Betrieb erst inaktiv setzen." }, 409);
+  if (!body || body.confirm !== tenant.slug) return c.json({ error: "Zur Bestätigung den Slug des Betriebs eintippen." }, 400);
+  const out = await purgeTenant(id);
+  if ("error" in out) return c.json({ error: out.error }, 502);
+  return c.json({ ok: true, logins: out.logins });
 });
 
 async function wipeTenantRows(id: string) {
@@ -801,8 +865,9 @@ function setupStatus(row: NonNullable<Awaited<ReturnType<typeof latestSetupLink>
 api.post("/admin/tenants/:id/setup-link", async (c) => {
   const id = c.req.param("id");
   if (!UUID.test(id)) return c.json({ error: "Nicht gefunden." }, 404);
-  const [tenant] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, id)).limit(1);
+  const [tenant] = await db.select({ id: tenants.id, deletedAt: tenants.deletedAt }).from(tenants).where(eq(tenants.id, id)).limit(1);
   if (!tenant) return c.json({ error: "Nicht gefunden." }, 404);
+  if (tenant.deletedAt) return c.json({ error: "Salon ist inaktiv. Erst reaktivieren." }, 409);
   const origin = siteOrigin(c.req.url);
   if (!origin) return c.json({ error: "PUBLIC_ORIGIN fehlt." }, 500);
   await db
@@ -862,7 +927,7 @@ async function setupHit(token: string) {
     { expiresAt: asDate(link.expiresAt)!, finishedAt: asDate(link.finishedAt), revokedAt: asDate(link.revokedAt) },
     new Date(),
   );
-  return { link, tenant: tenant ?? null, state };
+  return { link, tenant: tenant && !tenant.deletedAt ? tenant : null, state };
 }
 
 async function setupMayDelete(hit: NonNullable<Awaited<ReturnType<typeof setupHit>>>, guard: { kind: keyof Created; id: string }) {
@@ -2135,6 +2200,16 @@ api.post("/app/bookings/:id/noshow", async (c) => {
   return c.json({ booking: row });
 });
 
+// Inaktiver Salon: jede öffentliche Route antwortet nur mit dem Hinweis. /public/setup/:token läuft über setupHit.
+api.use("/public/:slug/*", async (c, next) => {
+  const slug = c.req.param("slug");
+  if (slug !== "setup") {
+    const [gone] = await db.select({ id: tenants.id }).from(tenants).where(and(eq(tenants.slug, slug), isNotNull(tenants.deletedAt))).limit(1);
+    if (gone) return c.json({ error: "Diese Buchungsseite ist derzeit nicht aktiv.", inactive: true }, 410);
+  }
+  await next();
+});
+
 api.get("/public/:slug/logo", async (c) => {
   const [tenant] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, c.req.param("slug"))).limit(1);
   if (!tenant) return c.json({ error: "Unbekannt." }, 404);
@@ -2431,7 +2506,6 @@ api.post("/public/:slug/book", async (c) => {
     guestEmail?: string;
     guestPhone?: string;
     note?: string;
-    noteConsent?: boolean;
     extraIds?: string[];
     altcha?: string;
   } | null = await readJson(c);
@@ -2527,7 +2601,6 @@ api.post("/public/:slug/book", async (c) => {
     planned = fit.map((s) => ({ ...s, name: names.get(s.serviceId) ?? "Termin" }));
   }
   const note = clip(body.note ?? "", LEN.note);
-  if (note && body.noteConsent !== true) return c.json({ error: "Bitte die Einwilligung für die Notiz bestätigen." }, 400);
   const made: SealRow[] = [];
   try {
     await claimSlot(planned.map((step) => step.staffId), async (q) => {
@@ -2904,7 +2977,9 @@ api.get("/cron/retention", async (c) => {
   const secret = process.env.CRON_SECRET?.trim();
   const auth = c.req.header("authorization") ?? "";
   if (!secret || auth !== `Bearer ${secret}`) return c.json({ error: "Nicht erlaubt." }, 401);
-  return c.json({ ok: true, ...(await runRetention()) });
+  const deadline = Date.now() + 15000;
+  const retention = await runRetention();
+  return c.json({ ok: true, ...retention, purged: await purgeExpired(new Date(), deadline) });
 });
 
 api.get("/cron/remind", async (c) => {

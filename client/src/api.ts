@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { tickSaved } from "./motion";
 
-export type ApiErr = Error & { blocked?: boolean; phone?: string; gone?: boolean; state?: string; bookUrl?: string; loginUrl?: string; brand?: string };
+export type ApiErr = Error & { blocked?: boolean; phone?: string; gone?: boolean; state?: string; bookUrl?: string; loginUrl?: string; brand?: string; inactive?: boolean };
 
 export type StornoView = {
   salon: string;
@@ -224,8 +224,9 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const body = data as { error?: string; blocked?: boolean; phone?: string };
+      const body = data as { error?: string; blocked?: boolean; phone?: string; inactive?: boolean };
       const err = new Error(body.error || res.statusText) as ApiErr;
+      if (body.inactive) err.inactive = true;
       if (body.blocked) {
         err.blocked = true;
         err.phone = body.phone ?? "";
@@ -312,6 +313,11 @@ export const api = {
     inflight<{ tenant: TenantRow; admins: { id: string; email: string; name: string }[]; bookUrl: string; iframe: string; setup: SetupStatus | null }>(
       `/api/admin/tenants/${id}`,
     ),
+  // Nach Löschen/Reaktivieren: nicht den alten Stand aus dem Zwischenspeicher zeigen.
+  tenantAgain: (id: string) => {
+    mem.delete(`/api/admin/tenants/${id}`);
+    return api.tenant(id);
+  },
   adminSetupLink: (id: string) =>
     mutate<{ url: string; expiresAt: string }>(`/api/admin/tenants/${id}/setup-link`, { method: "POST", body: "{}" }, "/api/admin"),
   adminRevokeSetup: (id: string) =>
@@ -375,6 +381,8 @@ export const api = {
     a.click();
     URL.revokeObjectURL(url);
   },
+  deactivateTenant: (id: string) => mutate(`/api/admin/tenants/${id}/deactivate`, { method: "POST" }, "/api/admin"),
+  reactivateTenant: (id: string) => mutate(`/api/admin/tenants/${id}/reactivate`, { method: "POST" }, "/api/admin"),
   deleteTenant: (id: string, confirm: string) =>
     mutate(`/api/admin/tenants/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }, "/api/admin"),
   delTimeOff: (id: string) => mutate(`/api/app/time-off/${id}`, { method: "DELETE" }),
@@ -471,6 +479,8 @@ export type TenantRow = {
   slug: string;
   active: boolean;
   showRevenue?: boolean;
+  deletedAt?: string | null;
+  purgeAt?: string | null;
   address?: string;
   phone?: string;
   contactEmail?: string;

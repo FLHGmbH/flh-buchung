@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi, type AdminFleet, type SetupStatus, type TenantRow, api } from "./api";
 import { contactError, joinAddress, partsFrom, type ContactParts } from "./contactFields";
@@ -14,6 +14,15 @@ type TenantDetail = {
   setup: SetupStatus | null;
 };
 
+const dayText = (iso: string) => new Date(iso).toLocaleDateString("de-DE");
+
+function purgeLine(purgeAt: string) {
+  const days = Math.ceil((new Date(purgeAt).getTime() - Date.now()) / 86400000);
+  if (days < -1) return "Automatische Löschung hängt, bitte von Hand löschen";
+  if (days <= 0) return "Wird beim nächsten nächtlichen Lauf gelöscht";
+  return `Noch ${days} ${days === 1 ? "Tag" : "Tage"} · Löschung ab ${dayText(purgeAt)}`;
+}
+
 function setupLine(s: SetupStatus | null) {
   if (!s) return "Noch kein Link";
   const day = (iso: string) => new Date(iso).toLocaleDateString("de-DE");
@@ -28,12 +37,13 @@ export function AdminList() {
   const rows = useApi<{ tenants: TenantRow[] }>("/api/admin/tenants");
   const nav = useNavigate();
   const [q, setQ] = useState("");
-  const tenants = rows?.tenants ?? [];
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return tenants;
-    return tenants.filter((t) => `${t.name} ${t.slug}`.toLowerCase().includes(s));
-  }, [tenants, q]);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const all = rows?.tenants ?? [];
+  const tenants = all.filter((t) => !t.deletedAt);
+  const match = (t: TenantRow) => `${t.name} ${t.slug}`.toLowerCase().includes(q.trim().toLowerCase());
+  const shown = tenants.filter(match);
+  const gone = all.filter((t) => t.deletedAt && match(t));
   if (!rows) return <Skel kind="table" />;
   const active = tenants.filter((t) => t.active).length;
   return (
@@ -64,15 +74,17 @@ export function AdminList() {
           </div>
         </div>
       ) : null}
-      {tenants.length === 0 ? (
+      {tenants.length === 0 && all.length === 0 ? (
         <div className="empty">
           <p>Noch kein Mandant. Leg den ersten an, dann kommt das Buchungs-iframe auf die Homepage.</p>
           <Link className="btn" to="/admin/neu">+ Neuer Mandant</Link>
         </div>
       ) : shown.length === 0 ? (
-        <div className="empty">
-          <p>Kein Treffer für „{q.trim()}“.</p>
-        </div>
+        gone.length ? null : (
+          <div className="empty">
+            <p>{q.trim() ? `Kein Treffer für „${q.trim()}“.` : "Kein aktiver Mandant."}</p>
+          </div>
+        )
       ) : (
         <div className="card-table">
           <table className="table quiet click">
@@ -110,6 +122,43 @@ export function AdminList() {
           </table>
         </div>
       )}
+      {gone.length ? (
+        <section className="gone" aria-labelledby="gone-head">
+          <h2 id="gone-head">Inaktiv</h2>
+          <p className="hint-line">Buchungsseite und Salon-Zugang sind zu. Nach Ablauf der Frist wird alles endgültig gelöscht.</p>
+          {err ? <p className="err" role="alert">{err}</p> : null}
+          <ul className="card-table gone-list">
+            {gone.map((t) => (
+              <li key={t.id}>
+                <Link className="who-cell gone-who" to={`/admin/${t.id}`}>
+                  <Avatar name={t.name} size={32} />
+                  <div>
+                    <strong>{t.name}</strong>
+                    <small>/{t.slug} · {t.purgeAt ? purgeLine(t.purgeAt) : ""}</small>
+                  </div>
+                </Link>
+                <div className="head-tools">
+                  <button
+                    className="btn outline"
+                    type="button"
+                    disabled={busy === t.id}
+                    onClick={() => {
+                      setBusy(t.id);
+                      setErr("");
+                      api.reactivateTenant(t.id)
+                        .catch((ex) => setErr(ex instanceof Error ? ex.message : "Reaktivieren fehlgeschlagen."))
+                        .finally(() => setBusy(""));
+                    }}
+                  >
+                    Reaktivieren
+                  </button>
+                  <Link className="btn danger-line" to={`/admin/${t.id}`}>Endgültig löschen…</Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -348,6 +397,67 @@ export function AdminDetail() {
   function mark(kind: "iframe" | "url" | "setup", text: string) {
     navigator.clipboard.writeText(text).then(() => setCopied(kind));
   }
+  function reload() {
+    return api.tenantAgain(data!.tenant.id).then((d) => {
+      setData(d);
+      setSetupUrl("");
+      setFrameOn(false);
+      setDel({ confirm: "", err: "", pending: false });
+    });
+  }
+  function lifecycle(run: (id: string) => Promise<unknown>) {
+    setDel((s) => ({ ...s, pending: true, err: "" }));
+    run(data!.tenant.id)
+      .then(reload)
+      .catch((ex) => setDel((s) => ({ ...s, pending: false, err: ex instanceof Error ? ex.message : "Das hat nicht geklappt." })));
+  }
+  const exportLink = <a className="btn outline" href={`/api/admin/tenants/${encodeURIComponent(data.tenant.id)}/export`} download>Daten als Datei laden</a>;
+  if (data.tenant.deletedAt) {
+    return (
+      <div className="page slim">
+        <PageHead
+          title={data.tenant.name}
+          lead={`/${data.tenant.slug}`}
+          aside={<Link className="btn outline" to="/admin">Alle Mandanten</Link>}
+        />
+        <article className="hours-card gone-card">
+          <div className="card-head">Inaktiv seit {dayText(data.tenant.deletedAt)}</div>
+          <div className="card-body">
+            <p><strong>{data.tenant.purgeAt ? purgeLine(data.tenant.purgeAt) : ""}</strong></p>
+            <p className="hint-line">Die Buchungsseite zeigt nur einen Hinweis, der Salon kann sich nicht anmelden, Erinnerungen gehen nicht raus. Alle Daten sind noch da. Beim Reaktivieren läuft alles wie vorher, nur ein Einrichtungslink muss neu erzeugt werden.</p>
+            <div className="head-tools card-actions">
+              <button className="btn" type="button" disabled={del.pending} onClick={() => lifecycle(api.reactivateTenant)}>Reaktivieren</button>
+              {exportLink}
+            </div>
+          </div>
+        </article>
+        <article className="hours-card danger-card">
+          <div className="card-head">Endgültig löschen</div>
+          <div className="card-body">
+            <p className="hint-line">Löscht sofort alles: Termine, Mitarbeiter, Leistungen, Bilder, Preisliste, Kalender-Verbindungen und Logins. Das lässt sich nicht rückgängig machen.</p>
+            <label className="field follow">
+              <span>Zum Löschen den Slug <code>{data.tenant.slug}</code> eintippen</span>
+              <input value={del.confirm} onChange={(e) => setDel((s) => ({ ...s, confirm: e.target.value, err: "" }))} autoComplete="off" />
+            </label>
+            {del.err ? <p className="err" role="alert">{del.err}</p> : null}
+            <button
+              className="btn danger"
+              type="button"
+              disabled={del.pending || del.confirm !== data.tenant.slug}
+              onClick={() => {
+                setDel((s) => ({ ...s, pending: true, err: "" }));
+                api.deleteTenant(data.tenant.id, del.confirm)
+                  .then(() => leave("/admin"))
+                  .catch((ex) => setDel((s) => ({ ...s, pending: false, err: ex instanceof Error ? ex.message : "Löschen fehlgeschlagen." })));
+              }}
+            >
+              {del.pending ? "Bitte warten…" : "Alles endgültig löschen"}
+            </button>
+          </div>
+        </article>
+      </div>
+    );
+  }
   return (
     <div className="page">
       <PageHead
@@ -576,30 +686,24 @@ export function AdminDetail() {
         <div className="card-head">Daten und Vertragsende</div>
         <div className="card-body">
           <p className="hint-line">
-            Endet der Vertrag, bekommt der Betrieb zuerst eine Datei mit all seinen Daten (Art. 20 DSGVO). Danach werden Termine, Mitarbeiter, Leistungen, Bilder, die Kalender-Verbindungen und die Logins endgültig gelöscht.
+            Endet der Vertrag, bekommt der Betrieb zuerst eine Datei mit all seinen Daten (Art. 20 DSGVO). „Betrieb löschen“ setzt ihn auf inaktiv. 14 Tage lang lässt er sich reaktivieren, danach wird alles endgültig gelöscht.
             Sicherungskopien des Datenbankanbieters laufen nach dessen Frist aus.
           </p>
-          <div className="head-tools card-actions">
-            <a className="btn outline" href={`/api/admin/tenants/${encodeURIComponent(data.tenant.id)}/export`} download>Daten als Datei laden</a>
-          </div>
-          <label className="field follow">
-            <span>Zum Löschen den Slug <code>{data.tenant.slug}</code> eintippen</span>
-            <input value={del.confirm} onChange={(e) => setDel((s) => ({ ...s, confirm: e.target.value, err: "" }))} autoComplete="off" />
-          </label>
           {del.err ? <p className="err" role="alert">{del.err}</p> : null}
-          <button
-            className="btn danger"
-            type="button"
-            disabled={del.pending || del.confirm !== data.tenant.slug}
-            onClick={() => {
-              setDel((s) => ({ ...s, pending: true, err: "" }));
-              api.deleteTenant(data.tenant.id, del.confirm)
-                .then(() => leave("/admin"))
-                .catch((ex) => setDel((s) => ({ ...s, pending: false, err: ex instanceof Error ? ex.message : "Löschen fehlgeschlagen." })));
-            }}
-          >
-            {del.pending ? "Löschen…" : "Betrieb endgültig löschen"}
-          </button>
+          <div className="head-tools card-actions">
+            {exportLink}
+            <button
+              className="btn danger-line"
+              type="button"
+              disabled={del.pending}
+              onClick={() => {
+                if (!confirm(`${data.tenant.name} löschen? Buchungsseite und Salon-Zugang sind sofort zu. 14 Tage lang kannst du reaktivieren, danach wird alles endgültig gelöscht. Gäste mit offenen Terminen werden nicht benachrichtigt.`)) return;
+                lifecycle(api.deactivateTenant);
+              }}
+            >
+              {del.pending ? "Bitte warten…" : "Betrieb löschen"}
+            </button>
+          </div>
         </div>
       </article>
     </div>
