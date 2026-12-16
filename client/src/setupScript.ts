@@ -157,7 +157,7 @@ export const NODES: Record<string, Node> = {
     id: "tone",
     chapter: 1,
     say: (c) => [
-      `Hallo! Ich bin Kalli und richte den Online-Kalender für ${c.info.tenant.name} ein. Das dauert etwa 10 Minuten, alles wird sofort gespeichert. Pause geht jederzeit.`,
+      `Hallo! Ich bin Kalli und richte den Online-Kalender für ${c.info.tenant.name} ein. Das dauert nicht lange, alles wird sofort gespeichert. Pause geht jederzeit.`,
       "Wir gehen einmal durch. Eine Antwort kann jederzeit angeklickt und geändert werden.",
       "Soll ich Du oder Sie sagen?",
     ],
