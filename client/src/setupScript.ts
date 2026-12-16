@@ -268,7 +268,22 @@ export const NODES: Record<string, Node> = {
   privacy: {
     id: "privacy",
     chapter: 1,
-    say: (c) => [c.boot.tenant.privacyMode ? `${formal(c) ? "Sie nutzen" : "Du nutzt"}: ${c.boot.tenant.privacyMode === "custom" ? "eigenen Text" : "Vorlage"}.` : formal(c) ? "Für Ihr Buchungsfenster brauchen Sie eine Datenschutzerklärung. Wir haben eine fertige Vorlage, die zu diesem Tool passt." : "Für dein Buchungsfenster brauchst du eine Datenschutzerklärung. Wir haben eine fertige Vorlage, die zu diesem Tool passt."],
+    say: (c) => {
+      const sie = formal(c);
+      if (!c.boot.tenant.privacyMode) {
+        return [sie
+          ? "Für Ihr Buchungsfenster brauchen Sie eine Datenschutzerklärung. Wir haben eine fertige Vorlage, die zu diesem Tool passt."
+          : "Für dein Buchungsfenster brauchst du eine Datenschutzerklärung. Wir haben eine fertige Vorlage, die zu diesem Tool passt."];
+      }
+      if (c.boot.tenant.privacyMode === "custom") {
+        return [sie
+          ? "Im Buchungsfenster steht Ihr eigener Datenschutztext. Sie können ihn ändern oder unsere Vorlage übernehmen."
+          : "Im Buchungsfenster steht dein eigener Datenschutztext. Du kannst ihn ändern oder unsere Vorlage übernehmen."];
+      }
+      return [sie
+        ? "Im Buchungsfenster steht die Datenschutzerklärung aus unserer Vorlage. Sehen Sie sie an, übernehmen Sie sie oder schreiben Sie einen eigenen Text."
+        : "Im Buchungsfenster steht die Datenschutzerklärung aus unserer Vorlage. Schau sie dir an, übernimm sie oder schreib einen eigenen Text."];
+    },
     ask: { kind: "card", card: "privacyPreview" },
     echo: (v) => (v === "template" ? "Vorlage übernehmen" : "Eigenen Text"),
     save: async (c, v) => { if (v === "template") await c.app("PUT", "/privacy", { mode: "template" }); },

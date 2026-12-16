@@ -1132,7 +1132,7 @@ export default function SetupPage() {
           {finished ? (
             <div className="setup-end-actions">
               {endLinks.bookUrl ? <a className="setup-btn" href={endLinks.bookUrl} target="_blank" rel="noreferrer">So sehen deine Kunden das</a> : null}
-              <a className="is-go" href={endLinks.loginUrl || "/login"}>Zum Login</a>
+              <a className="is-go" href={endLinks.loginUrl || "/login"} target="_blank" rel="noreferrer">Zum Login</a>
             </div>
           ) : null}
         </main>
@@ -1254,7 +1254,7 @@ export default function SetupPage() {
             <div className="setup-card setup-ask setup-finish">
               <p className="setup-hint">Deine Zugangsdaten bekommst du von uns.</p>
               <a className="setup-btn" href={urls.bookUrl} target="_blank" rel="noreferrer">So sehen deine Kunden das ↗</a>
-              <a className="setup-btn is-go" href={urls.loginUrl}>Zum Login</a>
+              <a className="setup-btn is-go" href={urls.loginUrl} target="_blank" rel="noreferrer">Zum Login</a>
             </div>
           ) : node && avatar === "waiting" && !working && big ? (
             <div className="setup-ask" key={`${shown ?? ""}:${step?.n ?? 0}`}>
