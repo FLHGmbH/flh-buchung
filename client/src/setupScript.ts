@@ -441,11 +441,10 @@ export const NODES: Record<string, Node> = {
     ask: { kind: "card", card: "staffHours" },
     echo: () => "Eigene Zeiten gespeichert",
     save: async (c, v) => {
-      const rows = v as { id: string; days: number[]; start: string; end: string; custom: boolean }[];
+      const rows = v as { id: string; hours: { weekday: number; startHm: string; endHm: string }[]; custom: boolean }[];
       for (const row of rows) {
         if (!row.custom) continue;
-        const hours = row.days.map((weekday) => ({ weekday, startHm: row.start, endHm: row.end }));
-        await c.app("PUT", `/staff/${row.id}/hours`, { hours });
+        await c.app("PUT", `/staff/${row.id}/hours`, { hours: row.hours });
       }
     },
     next: go("sum2"),

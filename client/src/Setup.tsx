@@ -367,14 +367,28 @@ function PrivacyCard({ info, onCommit }: { info: SetupInfo; onCommit: (value: un
 function StaffHoursCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: Record<string, unknown>; onCommit: (value: unknown) => void }) {
   const people = (answers.people as { id: string; name: string; color?: string }[] | undefined) ?? [];
   const openDays = [...new Set(boot.hours.map((h) => h.weekday))];
-  const first = boot.hours[0];
-  const [rows, setRows] = useState(() => people.map((p) => ({ id: p.id, name: p.name, days: openDays, start: first?.startHm.slice(0, 5) ?? "09:00", end: first?.endHm.slice(0, 5) ?? "18:00", custom: false })));
+  const dayTimes = (d: number): [string, string] => {
+    const h = boot.hours.find((x) => x.weekday === d) ?? boot.hours[0];
+    return [h?.startHm.slice(0, 5) ?? "09:00", h?.endHm.slice(0, 5) ?? "18:00"];
+  };
+  const [rows, setRows] = useState(() => people.map((p) => ({ id: p.id, name: p.name, days: openDays, times: Object.fromEntries(DAYS.map((d) => [d.v, dayTimes(d.v)])) as Record<number, [string, string]>, custom: false })));
   type Row = (typeof rows)[number];
   const patch = (i: number, next: Partial<Row>) => setRows((cur) => cur.map((r, j) => (j === i ? { ...r, ...next } : r)));
-  const bad = rows.some((r) => r.custom && (!r.days.length || r.start >= r.end));
+  const setTime = (i: number, d: number, k: 0 | 1, v: string) => setRows((cur) => cur.map((r, j) => (j === i ? { ...r, times: { ...r.times, [d]: (k === 0 ? [v, r.times[d][1]] : [r.times[d][0], v]) as [string, string] } } : r)));
+  const same = (i: number, d: number) => setRows((cur) => cur.map((r, j) => (j === i ? { ...r, times: Object.fromEntries(DAYS.map((x) => [x.v, r.times[d]])) as Record<number, [string, string]> } : r)));
+  const bad = rows.some((r) => r.custom && (!r.days.length || r.days.some((d) => r.times[d][0] >= r.times[d][1])));
   const color = (i: number) => people[i]?.color ?? boot.staff.find((s) => s.id === rows[i].id)?.color ?? STAFF_COLORS[i % STAFF_COLORS.length];
+  const sub = (row: Row) => {
+    if (!row.custom) return hoursLabel(boot.hours);
+    if (!row.days.length) return "Noch keine Tage gewählt";
+    const days = row.days.slice().sort((x, y) => x - y);
+    const t = (d: number) => `${row.times[d][0]}–${row.times[d][1]}`;
+    return days.every((d) => t(d) === t(days[0]))
+      ? `${days.map((d) => DAYS.find((x) => x.v === d)?.short).join(", ")} · ${t(days[0])}`
+      : `${days.length} Tage · unterschiedliche Zeiten`;
+  };
   return (
-    <form className="setup-card" onSubmit={(e) => { e.preventDefault(); if (!bad) onCommit(rows); }}>
+    <form className="setup-card" onSubmit={(e) => { e.preventDefault(); if (!bad) onCommit(rows.map((r) => ({ id: r.id, custom: r.custom, hours: r.days.map((d) => ({ weekday: d, startHm: r.times[d][0], endHm: r.times[d][1] })) }))); }}>
       <div className="setup-people">
         {rows.map((row, i) => (
           <section key={row.id} className={"setup-person" + (row.custom ? " is-open" : "")} aria-label={row.name}>
@@ -382,7 +396,7 @@ function StaffHoursCard({ boot, answers, onCommit }: { boot: Bootstrap; answers:
               <span className="setup-initial" style={{ background: color(i) }} aria-hidden="true">{row.name.trim().slice(0, 1).toUpperCase()}</span>
               <div className="setup-person-name">
                 <strong>{row.name}</strong>
-                <small>{row.custom ? (row.days.length ? `${row.days.slice().sort((x, y) => x - y).map((d) => DAYS.find((x) => x.v === d)?.short).join(", ")} · ${row.start}–${row.end}` : "Noch keine Tage gewählt") : hoursLabel(boot.hours)}</small>
+                <small>{sub(row)}</small>
               </div>
               <div className="setup-seg" role="group" aria-label={`Arbeitszeit ${row.name}`}>
                 <button type="button" aria-pressed={!row.custom} onClick={() => patch(i, { custom: false })}>Wie geöffnet</button>
@@ -396,12 +410,18 @@ function StaffHoursCard({ boot, answers, onCommit }: { boot: Bootstrap; answers:
                     <button key={d.v} type="button" aria-pressed={row.days.includes(d.v)} aria-label={`${row.name} ${d.long}`} onClick={() => patch(i, { days: row.days.includes(d.v) ? row.days.filter((x) => x !== d.v) : [...row.days, d.v] })}>{d.short}</button>
                   ))}
                 </div>
-                <div className="setup-range">
-                  <input aria-label={`${row.name} von`} type="time" value={row.start} onChange={(e) => patch(i, { start: e.target.value })} />
-                  <span className="setup-dash">–</span>
-                  <input aria-label={`${row.name} bis`} type="time" value={row.end} onChange={(e) => patch(i, { end: e.target.value })} />
-                </div>
-                {row.custom && row.start >= row.end ? <p className="setup-error">Ende muss nach dem Beginn liegen.</p> : null}
+                {DAYS.filter((d) => row.days.includes(d.v)).map((d, n) => (
+                  <div key={d.v} className="setup-dayrow">
+                    <span className="setup-dayname">{d.short}</span>
+                    <div className="setup-range">
+                      <input aria-label={`${row.name} ${d.long} von`} type="time" value={row.times[d.v][0]} onChange={(e) => setTime(i, d.v, 0, e.target.value)} />
+                      <span className="setup-dash">–</span>
+                      <input aria-label={`${row.name} ${d.long} bis`} type="time" value={row.times[d.v][1]} onChange={(e) => setTime(i, d.v, 1, e.target.value)} />
+                    </div>
+                    {n === 0 && row.days.length > 1 ? <button type="button" className="setup-same" onClick={() => same(i, d.v)}>für alle</button> : <span />}
+                    {row.times[d.v][0] >= row.times[d.v][1] ? <p className="setup-error">Ende muss nach dem Beginn liegen.</p> : null}
+                  </div>
+                ))}
               </div>
             ) : null}
           </section>
