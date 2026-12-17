@@ -844,3 +844,37 @@ button.setup-bubble:focus-visible .setup-back { opacity: 1; }
 .setup .setup-addbtn { flex: none; min-height: 3rem; }
 .setup-note { margin: -0.25rem 0 0; font-size: 0.8125rem; color: var(--graphite-50); }
 .setup-chips button[aria-pressed="false"]::before { content: "+"; margin-right: 0.35rem; font-weight: 700; color: var(--brand); }
+
+/* Sortieren per Griff */
+.setup .setup-picked button.grip { width: 1.5rem; min-width: 1.5rem; height: 2.25rem; min-height: 2.25rem; margin-left: -0.5rem; color: var(--graphite-50); cursor: grab; touch-action: none; }
+.setup .setup-picked button.grip:hover:not(:disabled) { background: var(--white); color: var(--graphite-75); }
+.setup-picked li.is-dragging { opacity: 0.45; }
+.setup-picked li.drop-before { box-shadow: 0 -0.1875rem 0 -0.0625rem var(--brand, #006478); }
+.setup-picked li.drop-after { box-shadow: 0 0.1875rem 0 -0.0625rem var(--brand, #006478); }
+body.is-reordering { user-select: none; cursor: grabbing; }
+
+/* Vorschau des Zusatz-Schritts im Chat */
+.setup-preview { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.85rem; border: 1px solid var(--line); border-radius: 0.875rem; background: var(--white, #fff); pointer-events: none; user-select: none; }
+.setup-preview-tag { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; color: var(--graphite-50); text-transform: uppercase; }
+.setup-preview-steps { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; margin: 0; padding: 0; list-style: none; font-size: 0.75rem; color: var(--graphite-50); }
+.setup-preview-steps li.on { color: var(--brand, #006478); font-weight: 700; }
+.setup-preview .upsell-pitch h2 { font-size: 1.05rem; margin: 0 0 0.2rem; }
+.setup-preview .upsell-pitch > p { margin: 0 0 0.5rem; font-size: 0.875rem; }
+.setup-preview-btn { flex: none; padding: 0.55rem 0.9rem; border-radius: 999px; background: var(--brand, #006478); color: #fff; font-size: 0.875rem; font-weight: 700; }
+.setup-preview-skip { margin: 0; text-align: center; font-size: 0.8125rem; font-weight: 600; color: var(--graphite-75); }
+.setup-preview .upsell-card > span.setup-preview-btn { flex: none; display: inline-block; }
+
+/* Wer macht was: nach Bereichen gruppiert */
+.setup-who { padding: 0.25rem 0; }
+.setup-who + .setup-who { border-top: 1px solid var(--line); padding-top: 0.6rem; }
+.setup button.setup-who-head { width: 100%; min-height: 2.5rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.25rem 0.4rem; border: 0; background: transparent; color: var(--graphite); text-align: left; border-radius: 0.5rem; }
+.setup button.setup-who-head small { color: var(--graphite-75); font-size: 0.8125rem; }
+.setup button.setup-who-head::after { content: ""; width: 0.5rem; height: 0.5rem; margin-left: 0.5rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform 160ms; opacity: 0.6; }
+.setup button.setup-who-head[aria-expanded="true"]::after { transform: rotate(-135deg); }
+.setup-who-bulk { display: flex; gap: 0.4rem; }
+.setup .setup-who-bulk button { min-height: 2.25rem; padding: 0 0.8rem; font-size: 0.8125rem; border-radius: 0.6rem; }
+.setup-cat { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 0.35rem; padding-left: 0.65rem; border-left: 2px solid var(--line); }
+.setup .setup-cat-head { align-self: flex-start; min-height: 2.25rem; padding: 0 0.8rem; border-radius: 0.6rem; font-size: 0.875rem; font-weight: 700; }
+.setup .setup-cat-head small { font-weight: 500; opacity: 0.75; margin-left: 0.25rem; }
+.setup button[aria-pressed="mixed"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.setup button[aria-pressed="mixed"]::before { content: ""; width: 0.6rem; height: 2px; background: currentColor; }

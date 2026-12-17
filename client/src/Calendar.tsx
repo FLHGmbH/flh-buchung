@@ -763,9 +763,9 @@ export function CalendarPage() {
                           {(b.applyMin ?? 0) > 0 && (b.processMin ?? 0) > 0 ? (
                             <i
                               className="ev-gap"
+                              title="Einwirkzeit: Die Person ist frei und kann andere Gäste bedienen."
                               style={{ top: `${((b.applyMin ?? 0) / (end - start)) * 100}%`, height: `${((b.processMin ?? 0) / (end - start)) * 100}%` }}
                             >
-                              {height >= chip ? "Warte-/Einwirkzeit" : ""}
                             </i>
                           ) : null}
                           {tight ? null : (
@@ -787,6 +787,7 @@ export function CalendarPage() {
               <span className="hint-touch">Halte einen Termin gedrückt und zieh ihn auf eine freie Zeit.</span>{" "}
               Beim Loslassen prüfst du die neuen Daten und speicherst erst dann.
             </p>
+            <p className="hint-gap"><i aria-hidden="true" /> Schraffiert ist die Einwirkzeit. Die Person ist dann frei für andere Gäste.</p>
           </aside>
         </div>
         </>

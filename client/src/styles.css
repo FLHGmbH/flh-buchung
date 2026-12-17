@@ -1469,16 +1469,27 @@ button.week-head.today {
   position: absolute;
   left: 0;
   right: 0;
-  z-index: 1;
+  z-index: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 0.3rem 0.2rem;
   pointer-events: none;
   overflow: hidden;
   font-style: normal;
-  font-size: 0.6875rem;
-  background: repeating-linear-gradient(-45deg, #fff, #fff 0.125rem, #94a3b8 0.125rem, #94a3b8 0.25rem);
+  font-size: 0.625rem;
+  border-block: 0.0625rem dashed color-mix(in srgb, currentColor 35%, transparent);
+  background: repeating-linear-gradient(-45deg, transparent 0 0.3rem, color-mix(in srgb, currentColor 11%, transparent) 0.3rem 0.6rem);
 }
+.ev-gap b {
+  font-weight: 600;
+  padding: 0 0.4rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.75);
+  color: inherit;
+}
+.day-col .ev strong, .day-col .ev span { position: relative; z-index: 1; }
+.day-col .ev:not(.is-tight) span { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .closed-shade {
   position: absolute;
   z-index: 0;
@@ -3322,3 +3333,16 @@ html[data-theme="dark"] body[data-app] .tour-actions .tour-next.is-skip:hover { 
 .danger-card { border-color: rgba(180, 50, 50, 0.4); }
 .book-inactive { text-align: center; padding: 2.5rem 1rem; }
 html[data-theme="dark"] body[data-app] .gone-list .btn.danger-line { background: transparent; color: #f0a0a0; border-color: rgba(240, 160, 160, 0.4); }
+
+.hint-gap { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
+.hint-gap i { flex: none; width: 1.4rem; height: 0.9rem; border-radius: 0.15rem; border-block: 0.0625rem dashed #6b7f86; background: repeating-linear-gradient(-45deg, transparent 0 0.3rem, rgba(0, 100, 120, 0.2) 0.3rem 0.6rem); }
+
+/* Sortieren per Griff */
+.grip { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.5rem; height: 1.75rem; padding: 0; border: 0; border-radius: 0.375rem; background: transparent; color: #94a3b8; cursor: grab; touch-action: none; }
+.grip:hover, .grip:focus-visible { color: #475569; background: rgba(15, 23, 32, 0.06); }
+.grip-cell { display: inline-flex; align-items: center; gap: 0.35rem; }
+tr.is-dragging { opacity: 0.45; }
+tr.drop-before > td { box-shadow: inset 0 0.125rem 0 var(--petrol, #006478); }
+tr.drop-after > td { box-shadow: inset 0 -0.125rem 0 var(--petrol, #006478); }
+body.is-reordering { user-select: none; cursor: grabbing; }
+body.is-reordering .grip { cursor: grabbing; }

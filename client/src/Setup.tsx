@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { setupApi, type ApiErr, type Bootstrap, type SetupInfo, type SetupProgress } from "./api";
 import { CATALOG, type Area, type Tpl } from "./catalog";
 import { reduced } from "./motion";
+import { Grip, useReorder } from "./reorder";
 import { GuestPrivacy } from "./privacy";
 import { extrasFor, hoursFrom, nudge, STAFF_COLORS } from "./setupFlow";
 import { contactError, joinAddress, partsFrom } from "./contactFields";
@@ -418,6 +419,7 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
   const taken = new Set([...boot.services.map((s) => s.name), ...earlier.filter((p) => p.area !== area).map((p) => p.name)].map((n) => n.toLowerCase()));
   const popular = area ? [...suggestFor({ boot, answers: { ...answers, picks: earlier.filter((p) => p.area !== area) } } as unknown as Ctx, area), ...extrasFor([area], [...taken])] : [];
   const [picked, setPicked] = useState<Tpl[]>(() => mine.map((p) => ({ ...p, area: area ? [area] : [] })));
+  const sorting = useReorder(picked.map((x) => x.name), (names) => setPicked((cur) => names.map((n) => cur.find((x) => x.name === n)!).filter(Boolean)));
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
   const [all, setAll] = useState(false);
@@ -496,11 +498,12 @@ function ServicesCard({ boot, answers, onCommit }: { boot: Bootstrap; answers: R
         </div>
       ) : null}
       <div className="setup-group">
-        <p className="setup-label">Deine Auswahl{picked.length ? ` (${picked.length})` : ""}</p>
+        <p className="setup-label">Deine Auswahl{picked.length ? ` (${picked.length})` : ""}{picked.length > 1 ? " · am Griff ziehen zum Sortieren" : ""}</p>
         {picked.length ? (
           <ul className="setup-picked">
             {picked.map((p) => (
-              <li key={p.name}>
+              <li key={p.name} {...sorting.row(p.name)}>
+                {picked.length > 1 ? <Grip props={sorting.grip(p.name)} /> : null}
                 <span>{p.name}{p.group === "Eigene" ? <em> · eigene</em> : null}</span>
                 <button type="button" aria-label={`${p.name} entfernen`} onClick={() => setPicked((cur) => cur.filter((x) => x.name !== p.name))}>
                   <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
@@ -634,22 +637,64 @@ function WhoCard({ boot, onCommit }: { boot: Bootstrap; answers: Record<string, 
   const [map, setMap] = useState<Record<string, string[]>>(() => Object.fromEntries(
     boot.staff.map((m) => [m.id, list.filter((x) => !x.staffIds.length || x.staffIds.includes(m.id)).map((x) => x.id)]),
   ));
+  // Nach Bereichen (Kategorien) gruppiert, in der Reihenfolge des Buchungsfensters.
+  const groups = [
+    ...boot.categories.map((c) => ({ id: c.id, name: c.name, items: list.filter((x) => x.categoryId === c.id) })),
+    { id: "_", name: "Weitere Leistungen", items: list.filter((x) => !x.categoryId || !boot.categories.some((c) => c.id === x.categoryId)) },
+  ].filter((g) => g.items.length);
+  const [open, setOpen] = useState(boot.staff[0]?.id ?? "");
   const missing = list.filter((x) => !boot.staff.some((m) => (map[m.id] ?? []).includes(x.id)));
+  function setMany(staffId: string, ids: string[], on: boolean) {
+    setMap((cur) => {
+      const have = new Set(cur[staffId] ?? []);
+      for (const id of ids) on ? have.add(id) : have.delete(id);
+      return { ...cur, [staffId]: [...have] };
+    });
+  }
   return (
     <div className="setup-card">
-      {boot.staff.map((m) => (
-        <div key={m.id} className="setup-group">
-          <strong>{m.name} macht</strong>
-          <div className="setup-days">
-            {list.map((x) => (
-              <button key={x.id} type="button" aria-pressed={(map[m.id] ?? []).includes(x.id)} onClick={() => setMap((cur) => {
-                const has = (cur[m.id] ?? []).includes(x.id);
-                return { ...cur, [m.id]: has ? (cur[m.id] ?? []).filter((id) => id !== x.id) : [...(cur[m.id] ?? []), x.id] };
-              })}>{x.name}</button>
-            ))}
+      {boot.staff.map((m) => {
+        const mine = new Set(map[m.id] ?? []);
+        const shown = open === m.id;
+        return (
+          <div key={m.id} className="setup-group setup-who">
+            <button type="button" className="setup-who-head" aria-expanded={shown} onClick={() => setOpen(shown ? "" : m.id)}>
+              <strong>{m.name} macht</strong>
+              <small>{mine.size} von {list.length}</small>
+            </button>
+            {shown ? (
+              <>
+                <div className="setup-who-bulk">
+                  <button type="button" onClick={() => setMany(m.id, list.map((x) => x.id), true)}>Alle</button>
+                  <button type="button" onClick={() => setMany(m.id, list.map((x) => x.id), false)}>Keine</button>
+                </div>
+                {groups.map((g) => {
+                  const n = g.items.filter((x) => mine.has(x.id)).length;
+                  const all = n === g.items.length;
+                  return (
+                    <div key={g.id} className="setup-cat">
+                      <button
+                        type="button"
+                        className="setup-cat-head"
+                        aria-pressed={all ? "true" : n ? "mixed" : "false"}
+                        aria-label={`${g.name}: ${all ? "alle abwählen" : "alle auswählen"}`}
+                        onClick={() => setMany(m.id, g.items.map((x) => x.id), !all)}
+                      >
+                        {g.name} <small>{n}/{g.items.length}</small>
+                      </button>
+                      <div className="setup-days">
+                        {g.items.map((x) => (
+                          <button key={x.id} type="button" aria-pressed={mine.has(x.id)} onClick={() => setMany(m.id, [x.id], !mine.has(x.id))}>{x.name}</button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            ) : null}
           </div>
-        </div>
-      ))}
+        );
+      })}
       {missing.length ? <p className="setup-hint">Noch niemand macht: {missing.map((x) => x.name).join(", ")}</p> : null}
       <button className="is-go" type="button" disabled={missing.length > 0} onClick={() => onCommit(map)}>Speichern</button>
     </div>
@@ -665,17 +710,42 @@ function CrossCard({ answers, onCommit }: { answers: Record<string, unknown>; on
   function toggle(list: string[], set: (v: string[]) => void, name: string) {
     set(list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
   }
+  const priced = (answers.priced as { name: string; min: number; cents: number | null; kind?: string }[] | undefined) ?? [];
+  const mainName = mainOn[0] ?? mains[0] ?? "Ihre Leistung";
+  const extraName = extraOn[0] ?? extras[0] ?? "Ihr Zusatz";
+  const extraInfo = priced.find((p) => p.name === extraName) ?? picks.find((p) => p.name === extraName);
+  const extraMin = (extraInfo as { min?: number } | undefined)?.min;
+  const extraCents = (extraInfo as { cents?: number | null; kind?: string } | undefined);
+  const detail = [extraMin ? `${extraMin} Min.` : "", extraCents?.cents != null && extraCents.kind !== "ohne" ? `${(extraCents.cents / 100).toFixed(2).replace(".", ",")} €` : ""].filter(Boolean).join(" · ");
   return (
     <div className="setup-card">
-      <p className="setup-hint">Diese Extras werden vorgeschlagen.</p>
+      <div className="setup-preview" role="img" aria-label={`Vorschau: Nach ${mainName} bietet das Buchungsfenster ${extraName} an.`}>
+        <p className="setup-preview-tag">So sieht es der Gast</p>
+        <ol className="setup-preview-steps" aria-hidden="true">
+          {["Leistung", "Person", "Tag", "Dazu", "Uhrzeit"].map((n) => <li key={n} className={n === "Dazu" ? "on" : ""}>{n}</li>)}
+        </ol>
+        <div className="upsell-pitch" aria-hidden="true">
+          <h2>{extraName} gleich mit?</h2>
+          <p>{mainName.length <= 32 ? `Direkt nach ${mainName}, im selben Termin.` : "Im selben Termin, direkt im Anschluss."}</p>
+          <div className="upsell-card">
+            <span>
+              <strong>{extraName}</strong>
+              {detail ? <small>{detail}</small> : null}
+            </span>
+            <span className="setup-preview-btn">Dazunehmen</span>
+          </div>
+        </div>
+        <p className="setup-preview-skip" aria-hidden="true">Ohne weiter</p>
+      </div>
+      <p className="setup-hint">Diese Zusätze werden angeboten.</p>
       <div className="setup-days">
         {extras.map((name) => <button key={name} type="button" aria-pressed={extraOn.includes(name)} onClick={() => toggle(extraOn, setExtraOn, name)}>{name}</button>)}
       </div>
-      <p className="setup-hint">Beim Buchen dieser Leistungen:</p>
+      <p className="setup-hint">Bei diesen Leistungen (pro Leistung bis zu 3 Zusätze):</p>
       <div className="setup-days">
         {mains.map((name) => <button key={name} type="button" aria-pressed={mainOn.includes(name)} onClick={() => toggle(mainOn, setMainOn, name)}>{name}</button>)}
       </div>
-      <button className="is-go" type="button" disabled={!extraOn.length || !mainOn.length} onClick={() => onCommit({ extras: extraOn, mains: mainOn })}>So vorschlagen</button>
+      <button className="is-go" type="button" disabled={!extraOn.length || !mainOn.length} onClick={() => onCommit({ extras: extraOn, mains: mainOn })}>So anbieten</button>
       <button type="button" onClick={() => onCommit("no")}>Nein, danke</button>
     </div>
   );

@@ -148,6 +148,17 @@ async function addPerson(c: Ctx, name: string) {
   return person;
 }
 
+// Kurzes Danke nach der Auswahl einer Kategorie, vor der nächsten Frage.
+function thanksFor(c: Ctx) {
+  const areas = (c.answers.areas as string[] | undefined) ?? [];
+  const i = (c.answers._ai as number | undefined) ?? 0;
+  const area = i > 0 ? areas[i - 1] : "";
+  if (!area) return [];
+  const n = picksOf(c).filter((p) => p.area === area).length;
+  if (!n) return [];
+  return [`Danke, ${n} ${n === 1 ? "Leistung" : "Leistungen"} für „${area}“ ${n === 1 ? "ist" : "sind"} notiert.`];
+}
+
 function picksOf(c: Ctx) {
   return (c.answers.picks as Pick[] | undefined) ?? [];
 }
@@ -482,9 +493,12 @@ export const NODES: Record<string, Node> = {
   picks: {
     id: "picks",
     chapter: 3,
-    say: (c) => [`Welche Leistungen ${formal(c) ? "bieten Sie" : "bietest du"} in der Kategorie „${((c.answers.areas as string[]) ?? [])[(c.answers._ai as number) ?? 0] ?? ""}“ an?`],
+    say: (c) => [...thanksFor(c), `Welche Leistungen ${formal(c) ? "bieten Sie" : "bietest du"} in der Kategorie „${((c.answers.areas as string[]) ?? [])[(c.answers._ai as number) ?? 0] ?? ""}“ an?`],
     ask: { kind: "card", card: "services" },
-    echo: (v) => `${(v as Pick[]).length} ausgewählt`,
+    echo: (v) => {
+      const list = v as Pick[];
+      return `${list.length} ausgewählt:\n${list.map((p) => `• ${p.name}`).join("\n")}`;
+    },
     save: async (c, v) => {
       const area = ((c.answers.areas as Area[]) ?? [])[(c.answers._ai as number) ?? 0];
       const chosen = (v as Pick[]).map((p) => ({ ...p, area }));
@@ -500,7 +514,7 @@ export const NODES: Record<string, Node> = {
   prices: {
     id: "prices",
     chapter: 3,
-    say: (c) => [formal(c) ? "Jetzt noch die Preise. Sie können sie auch später eintragen." : "Jetzt noch die Preise. Du kannst sie auch später eintragen."],
+    say: (c) => [...thanksFor(c), formal(c) ? "Jetzt noch die Preise. Sie können sie auch später eintragen." : "Jetzt noch die Preise. Du kannst sie auch später eintragen."],
     ask: { kind: "card", card: "prices" },
     echo: () => "Preise gespeichert",
     save: async (c, v) => {
@@ -581,13 +595,16 @@ export const NODES: Record<string, Node> = {
     },
     say: (c) => {
       const sample = picksOf(c).find((p) => p.extra)?.name ?? "eine Pflege";
+      const main = picksOf(c).find((p) => !p.extra)?.name ?? "eine Leistung";
       return [
-        `Beim Buchen schlagen wir ein Extra vor, zum Beispiel ${sample}.`,
-        "Der Gast sieht das als Angebot und kann es dazunehmen. Soll das so sein?",
+        `Zusatz-Angebot: Wählt ein Gast zum Beispiel „${main}“, bietet das Buchungsfenster danach noch einen Zusatz an, etwa „${sample}“.`,
+        formal(c)
+          ? "Der Gast kann den Zusatz mit einem Tipp dazunehmen oder überspringen. Soll ich das für Sie einrichten?"
+          : "Der Gast kann den Zusatz mit einem Tipp dazunehmen oder überspringen. Soll ich das für dich einrichten?",
       ];
     },
     ask: { kind: "card", card: "cross" },
-    echo: (v) => (v === "no" ? "Nein, danke" : "Wird vorgeschlagen"),
+    echo: (v) => (v === "no" ? "Nein, danke" : `Zusätze werden angeboten: ${((v as { extras?: string[] }).extras ?? []).join(", ")}`),
     save: async (c, v) => {
       if (v === "no") return;
       const choice = v as { extras: string[]; mains: string[] };

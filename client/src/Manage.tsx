@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, useApi, useFresh, type Bootstrap, type Booking, type StaffShift, type TimeOff } from "./api";
 import { matchTpl } from "./catalog";
+import { Grip, useReorder } from "./reorder";
 import { contactError, joinAddress, partsFrom } from "./contactFields";
 import { gsap, reduced, useGSAP } from "./motion";
 import { brandHex, brandOf } from "../../server/brand.ts";
@@ -1012,7 +1013,22 @@ export function ServicesPage() {
   if (!boot) return <Skel kind="table" />;
   const cats = boot.categories ?? [];
   const picked = catOn.filter((id) => cats.some((c) => c.id === id));
-  const shown = picked.length ? boot.services.filter((s) => s.categoryId && picked.includes(s.categoryId)) : boot.services;
+  // Reihenfolge wie im Buchungsfenster: Kategorien der Reihe nach, darin die eigene Sortierung.
+  const [order, setOrder] = useState<string[] | null>(null);
+  const ordered = useMemo(() => {
+    const base = boot.services.map((s, i) => ({ s, i: order && order.includes(s.id) ? order.indexOf(s.id) : order ? order.length + i : i }));
+    const cat = (id: string | null | undefined) => { const n = cats.findIndex((c) => c.id === id); return n < 0 ? cats.length : n; };
+    return base.sort((a, b) => cat(a.s.categoryId) - cat(b.s.categoryId) || a.i - b.i).map((x) => x.s);
+  }, [boot.services, cats, order]);
+  const shown = picked.length ? ordered.filter((s) => s.categoryId && picked.includes(s.categoryId)) : ordered;
+  const sorting = useReorder(shown.map((s) => s.id), (sub) => {
+    const full = ordered.map((s) => s.id);
+    const spots = full.map((id, n) => (sub.includes(id) ? n : -1)).filter((n) => n >= 0);
+    sub.forEach((id, k) => { full[spots[k]] = id; });
+    setOrder(full);
+    setErr("");
+    api.reorderServices(full).catch((ex) => { setOrder(null); setErr(ex instanceof Error ? ex.message : "Reihenfolge nicht gespeichert."); });
+  }, (id) => ordered.find((s) => s.id === id)?.categoryId ?? "");
   function toggle(id: string) {
     setForm((f) => f && ({ ...f, staffIds: f.staffIds.includes(id) ? f.staffIds.filter((x) => x !== id) : [...f.staffIds, id] }));
   }
@@ -1098,6 +1114,7 @@ export function ServicesPage() {
           )}
         </div>
       </article>
+      {shown.length > 1 ? <p className="hint-line">So steht es auch im Buchungsfenster. Am Griff ziehen, um eine Leistung innerhalb ihrer Kategorie zu verschieben.</p> : null}
       <div className="card-table">
         <table className="table quiet click">
           <thead>
@@ -1115,6 +1132,7 @@ export function ServicesPage() {
             {shown.map((s) => (
               <tr
                 key={s.id}
+                {...sorting.row(s.id)}
                 onClick={() => {
                   setErr("");
                   setNameLive(false);
@@ -1122,7 +1140,7 @@ export function ServicesPage() {
                   setForm({ id: s.id, name: s.name, durationMin: s.durationMin, bufferMin: s.bufferMin, processOn: (s.processMin ?? 0) > 0, applyMin: s.applyMin ?? 0, processMin: s.processMin ?? 0, finishMin: Math.max(0, s.durationMin - (s.applyMin ?? 0) - (s.processMin ?? 0)), staffIds: [...s.staffIds], crossIds: [...(s.crossIds ?? [])], active: s.active, categoryId: s.categoryId ?? "", price: euroInput(s.priceCents), priceKind: s.priceCents != null ? "fixed" : "", old: s.priceMaxCents != null || s.priceFrom ? priceLabel(s) : "", info: s.info ?? "" });
                 }}
               >
-                <td>{s.name}</td>
+                <td><span className="grip-cell"><Grip props={sorting.grip(s.id)} />{s.name}</span></td>
                 <td>{catName(s.categoryId)}</td>
                 <td>{s.durationMin} min{(s.processMin ?? 0) > 0 ? `, davon ${s.processMin} Min. Warte-/Einwirkzeit` : ""}</td>
                 <td>{priceLabel(s) || "—"}</td>

@@ -1396,7 +1396,7 @@ api.get("/app/bootstrap", async (c) => {
   const tid = tenantId(c);
   const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tid)).limit(1);
   const staffRows = await db.select().from(staff).where(eq(staff.tenantId, tid)).orderBy(staff.sort);
-  const serviceRows = await db.select().from(services).where(eq(services.tenantId, tid));
+  const serviceRows = await db.select().from(services).where(eq(services.tenantId, tid)).orderBy(services.sort, services.name);
   const links = await staffLinks(serviceRows.map((s) => s.id));
   const hours = await db.select().from(openingHours).where(eq(openingHours.tenantId, tid));
   const shifts = await db.select().from(staffHours).where(eq(staffHours.tenantId, tid));
@@ -1530,6 +1530,20 @@ api.delete("/app/staff/:id/photo", async (c) => {
   return c.json({ ok: true });
 });
 
+// Reihenfolge der Leistungen: alle IDs des Salons in der gewünschten Reihenfolge.
+api.put("/app/services/order", async (c) => {
+  const tid = tenantId(c);
+  const body = await readJson<{ ids?: unknown }>(c);
+  const ids = Array.isArray(body?.ids) ? body.ids.filter((x): x is string => typeof x === "string") : [];
+  if (!ids.length || ids.length > 500 || new Set(ids).size !== ids.length) return c.json({ error: "Ungültige Anfrage." }, 400);
+  const mine = new Set((await db.select({ id: services.id }).from(services).where(eq(services.tenantId, tid))).map((s) => s.id));
+  if (ids.some((id) => !mine.has(id))) return c.json({ error: "Leistung unbekannt." }, 400);
+  await db.transaction(async (tx) => {
+    for (let i = 0; i < ids.length; i++) await tx.update(services).set({ sort: i }).where(and(eq(services.id, ids[i]), eq(services.tenantId, tid)));
+  });
+  return c.json({ ok: true });
+});
+
 api.post("/app/services", async (c) => {
   const tid = tenantId(c);
   const body = await readJson<{ name?: string; durationMin?: number; bufferMin?: number; applyMin?: number; processMin?: number; staffIds?: string[]; categoryId?: string | null; priceCents?: number | null; priceMaxCents?: number | null; priceFrom?: boolean; info?: string; crossIds?: string[] }>(c);
@@ -1546,9 +1560,10 @@ api.post("/app/services", async (c) => {
   const categoryId = body.categoryId || null;
   if (!categoryId) return c.json({ error: "Kategorie nötig." }, 400);
   if (!(await categoryInTenant(tid, categoryId))) return c.json({ error: "Kategorie ungültig." }, 400);
+  const [last] = await db.select({ top: sql<number>`coalesce(max(${services.sort}), 0)` }).from(services).where(eq(services.tenantId, tid));
   const [row] = await db
     .insert(services)
-    .values({ tenantId: tid, name, durationMin: mins.durationMin, bufferMin: mins.bufferMin, applyMin: mins.applyMin, processMin: mins.processMin, categoryId, priceCents: quote.priceCents, priceMaxCents: quote.priceMaxCents, priceFrom: quote.priceFrom, info })
+    .values({ tenantId: tid, sort: Number(last?.top ?? 0) + 1, name, durationMin: mins.durationMin, bufferMin: mins.bufferMin, applyMin: mins.applyMin, processMin: mins.processMin, categoryId, priceCents: quote.priceCents, priceMaxCents: quote.priceMaxCents, priceFrom: quote.priceFrom, info })
     .returning();
   if (ids.length) await db.insert(serviceStaff).values(ids.map((staffId) => ({ serviceId: row.id, staffId })));
   const crossIds = body.crossIds ?? [];
@@ -2298,7 +2313,8 @@ api.get("/public/:slug", async (c) => {
   const serviceRows = await db
     .select()
     .from(services)
-    .where(and(eq(services.tenantId, tenant.id), eq(services.active, true)));
+    .where(and(eq(services.tenantId, tenant.id), eq(services.active, true)))
+    .orderBy(services.sort, services.name);
   const links = await staffLinks(serviceRows.map((s) => s.id));
   const crosses = await crossLinks(serviceRows.map((s) => s.id));
   const categories = await db

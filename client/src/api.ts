@@ -333,6 +333,7 @@ export const api = {
   putStaffPhoto: (id: string, body: FormData) => mutate<{ photoUrl: string }>(`/api/app/staff/${id}/photo`, { method: "POST", body }),
   delStaffPhoto: (id: string) => mutate(`/api/app/staff/${id}/photo`, { method: "DELETE" }),
   addService: (body: object) => mutate("/api/app/services", { method: "POST", body: JSON.stringify(body) }),
+  reorderServices: (ids: string[]) => mutate("/api/app/services/order", { method: "PUT", body: JSON.stringify({ ids }) }),
   patchService: (id: string, body: object) => mutate(`/api/app/services/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   delService: (id: string) => mutate(`/api/app/services/${id}`, { method: "DELETE" }),
   addCategory: (name: string) => mutate("/api/app/categories", { method: "POST", body: JSON.stringify({ name }) }),

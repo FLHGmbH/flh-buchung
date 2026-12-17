@@ -27,8 +27,8 @@ export const tenants = pgTable("tenants", {
   privacyText: text("privacy_text").notNull().default(""),
   privacyChosenAt: timestamp("privacy_chosen_at", { withTimezone: true }),
   mailSign: text("mail_sign").notNull().default(""),
-  // Mail an den Salon, wenn ein Gast online bucht, storniert oder verschiebt. Aus, bis der Salon es einschaltet.
-  notifySalon: boolean("notify_salon").notNull().default(false),
+  // Mail an den Salon, wenn ein Gast online bucht, storniert oder verschiebt. An, bis der Salon es ausschaltet.
+  notifySalon: boolean("notify_salon").notNull().default(true),
   mailImageUrl: text("mail_image_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -98,6 +98,8 @@ export const services = pgTable("services", {
   priceFrom: boolean("price_from").notNull().default(false),
   info: text("info").notNull().default(""),
   active: boolean("active").notNull().default(true),
+  // Reihenfolge im Buchungsfenster, innerhalb der Kategorie.
+  sort: integer("sort").notNull().default(0),
 });
 
 export const serviceCross = pgTable(
