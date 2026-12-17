@@ -291,8 +291,9 @@ async function forgetEvents(tid: string, calendarId: string, refresh: string) {
     const results = await Promise.all(ids.slice(i, i + 8).map((id) =>
       gapi(token, `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null),
     ));
-    if (results.some((res) => !res || (res.status !== 204 && res.status !== 404 && res.status !== 410))) {
-      throw new Error("google events remain");
+    const bad = results.find((res) => !res || (res.status !== 204 && res.status !== 404 && res.status !== 410));
+    if (bad !== undefined || results.some((res) => !res)) {
+      throw new Error(`google events remain (${bad ? bad.status : "keine Antwort"})`);
     }
   }
 }
@@ -316,10 +317,20 @@ async function backlog(tid: string, limit: number) {
   await drainGoogle(tid, limit);
 }
 
-export async function disconnectGoogle(tid: string) {
+// best: siehe disconnectOutlook. Beim Löschen eines Betriebs blockiert ein störrischer Kalender nicht.
+export async function disconnectGoogle(tid: string, best = false) {
   const row = await linkOf(tid);
   fresh.delete(tid);
-  if (row?.calendarId && googleConfigured()) await forgetEvents(tid, row.calendarId, row.refreshToken);
+  let clean = true;
+  if (row?.calendarId && googleConfigured()) {
+    try {
+      await forgetEvents(tid, row.calendarId, row.refreshToken);
+    } catch (e) {
+      if (!best) throw e;
+      clean = false;
+      console.error("google purge", tid, e instanceof Error ? e.message : e);
+    }
+  }
   if (row && googleConfigured()) {
     try {
       const token = openToken(row.refreshToken, cfg().secret);
@@ -338,6 +349,7 @@ export async function disconnectGoogle(tid: string) {
     await db.update(bookings).set({ googleEventId: null, googleDirty: false }).where(eq(bookings.tenantId, tid));
   }
   await db.delete(googleLinks).where(eq(googleLinks.tenantId, tid));
+  return clean;
 }
 
 const pulled = new Map<string, number>();

@@ -288,8 +288,9 @@ async function forgetEvents(tid: string, refresh: string) {
     const results = await Promise.all(ids.slice(i, i + 8).map((id) =>
       graph(token, `/me/events/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null),
     ));
-    if (results.some((res) => !res || (res.status !== 204 && res.status !== 404 && res.status !== 410))) {
-      throw new Error("outlook events remain");
+    const bad = results.find((res) => !res || (res.status !== 204 && res.status !== 404 && res.status !== 410));
+    if (bad !== undefined || results.some((res) => !res)) {
+      throw new Error(`outlook events remain (${bad ? bad.status : "keine Antwort"})`);
     }
   }
 }
@@ -312,13 +313,25 @@ async function backlog(tid: string, limit: number) {
   await drainOutlook(tid, limit);
 }
 
-export async function disconnectOutlook(tid: string) {
+// best: Beim endgültigen Löschen eines Betriebs darf ein Outlook, das die Einträge nicht herausgibt, das Löschen nicht blockieren.
+// Dann bleibt der Rest im Kalender des Salons stehen und der Rückgabewert ist false.
+export async function disconnectOutlook(tid: string, best = false) {
   const row = await linkOf(tid);
   fresh.delete(tid);
-  if (row?.refreshToken && outlookConfigured()) await forgetEvents(tid, row.refreshToken);
+  let clean = true;
+  if (row?.refreshToken && outlookConfigured()) {
+    try {
+      await forgetEvents(tid, row.refreshToken);
+    } catch (e) {
+      if (!best) throw e;
+      clean = false;
+      console.error("outlook purge", tid, e instanceof Error ? e.message : e);
+    }
+  }
   const { db } = await database();
   if (row) await db.update(bookings).set({ outlookEventId: null, outlookDirty: false }).where(eq(bookings.tenantId, tid));
   await db.delete(outlookLinks).where(eq(outlookLinks.tenantId, tid));
+  return clean;
 }
 
 const pulled = new Map<string, number>();

@@ -447,7 +447,10 @@ export function AdminDetail() {
               onClick={() => {
                 setDel((s) => ({ ...s, pending: true, err: "" }));
                 api.deleteTenant(data.tenant.id, del.confirm)
-                  .then(() => leave("/admin"))
+                  .then((r) => {
+                    if (r.left?.length) alert(`Der Betrieb ist gelöscht. ${r.left.join(" und ")} hat die Kalendereinträge nicht herausgegeben. Sie stehen noch im Kalender des Salons und müssen dort von Hand gelöscht werden.`);
+                    leave("/admin");
+                  })
                   .catch((ex) => setDel((s) => ({ ...s, pending: false, err: ex instanceof Error ? ex.message : "Löschen fehlgeschlagen." })));
               }}
             >

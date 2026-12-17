@@ -386,7 +386,7 @@ export const api = {
   deactivateTenant: (id: string) => mutate(`/api/admin/tenants/${id}/deactivate`, { method: "POST" }, "/api/admin"),
   reactivateTenant: (id: string) => mutate(`/api/admin/tenants/${id}/reactivate`, { method: "POST" }, "/api/admin"),
   deleteTenant: (id: string, confirm: string) =>
-    mutate(`/api/admin/tenants/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }, "/api/admin"),
+    mutate<{ ok: boolean; logins: number; left?: string[] }>(`/api/admin/tenants/${id}`, { method: "DELETE", body: JSON.stringify({ confirm }) }, "/api/admin"),
   delTimeOff: (id: string) => mutate(`/api/app/time-off/${id}`, { method: "DELETE" }),
   bookings: () => inflight<{ bookings: Booking[] }>("/api/app/bookings"),
   addBooking: async (body: object) => {

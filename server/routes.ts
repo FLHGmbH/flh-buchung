@@ -707,19 +707,21 @@ api.post("/admin/tenants/:id/reactivate", async (c) => {
 });
 
 // Endgültig: Termine, Mitarbeiter, Leistungen, Bilder, Kalender-Verknüpfungen, Logins. Von Hand oder per Cron.
-async function purgeTenant(id: string): Promise<{ logins: number } | { error: string }> {
+async function purgeTenant(id: string): Promise<{ logins: number; left: string[] } | { error: string }> {
   const mems = await db.select({ userId: memberships.userId }).from(memberships).where(eq(memberships.tenantId, id));
   const people = mems.length ? await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, mems.map((m) => m.userId))) : [];
   const crew = await db.select({ id: staff.id }).from(staff).where(eq(staff.tenantId, id));
+  // Ein Kalender, der die Einträge nicht herausgibt (Zugang entzogen, Konto weg), darf das Löschen nicht aufhalten.
+  const left: string[] = [];
   try {
-    await disconnectGoogle(id);
+    if (!(await disconnectGoogle(id, true))) left.push("Google");
   } catch {
-    return { error: "Google-Termine konnten nicht gelöscht werden. Betrieb bleibt." };
+    left.push("Google");
   }
   try {
-    await disconnectOutlook(id);
+    if (!(await disconnectOutlook(id, true))) left.push("Outlook");
   } catch {
-    return { error: "Outlook-Termine konnten nicht gelöscht werden. Betrieb bleibt." };
+    left.push("Outlook");
   }
   await wipeStored(id, `${id}/logo`);
   await wipeStored(`mail-${id}`, `${id}/mail`);
@@ -730,7 +732,7 @@ async function purgeTenant(id: string): Promise<{ logins: number } | { error: st
   for (const u of people) {
     if (await releaseLogin(u.id, u.email)) logins++;
   }
-  return { logins };
+  return { logins, left };
 }
 
 export async function purgeExpired(now = new Date(), deadline = Date.now() + 15000) {
@@ -765,7 +767,7 @@ api.delete("/admin/tenants/:id", async (c) => {
   if (!body || body.confirm !== tenant.slug) return c.json({ error: "Zur Bestätigung den Slug des Betriebs eintippen." }, 400);
   const out = await purgeTenant(id);
   if ("error" in out) return c.json({ error: out.error }, 502);
-  return c.json({ ok: true, logins: out.logins });
+  return c.json({ ok: true, logins: out.logins, left: out.left });
 });
 
 async function wipeTenantRows(id: string) {
