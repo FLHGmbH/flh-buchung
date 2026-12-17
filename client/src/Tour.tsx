@@ -46,6 +46,12 @@ const STEPS: Step[] = [
     text: "Klapp E-Mail auf, schreib den Text und speichere.",
   },
   {
+    id: "notify", part: "firm", path: "/app/zeiten",
+    title: "Meldung an dich",
+    why: "Auf Wunsch bekommst du selbst eine Mail, wenn ein Gast online bucht, storniert oder verschiebt.",
+    text: "Klapp E-Mail auf und setz den Haken, oder lass ihn weg.",
+  },
+  {
     id: "staff", part: "staff", path: "/app/mitarbeiter",
     title: "Mitarbeiter",
     why: "Jeder Termin gehört einer Person. Ohne Mitarbeiter kann niemand gebucht werden.",
@@ -280,6 +286,7 @@ function spot(step: Step) {
     return shownEl(empty ?? "save-contact");
   }
   if (step.id === "hours") return shownEl("hours");
+  if (step.id === "notify") return shownEl("notify");
   if (step.id === "mail") {
     if (document.activeElement === qs("mail-sign") || !val("mail-sign")) return shownEl("mail-sign");
     return shownEl("save-mail");
@@ -386,6 +393,10 @@ function cue(step: Step, at: string) {
     if (at.startsWith("sum:")) return "Klick auf Öffnungszeiten.";
     return "Haken auf, Uhrzeit setzen, dann Speichern. Ohne Haken ist der Tag geschlossen.";
   }
+  if (step.id === "notify") {
+    if (at.startsWith("sum:")) return "Klick auf E-Mail, um die Einstellung aufzuklappen.";
+    return "Haken setzen für eine Mail bei jeder Online-Buchung, oder weglassen.";
+  }
   if (step.id === "mail") {
     if (at.startsWith("sum:")) return "Klick auf E-Mail, um den Text aufzuklappen.";
     if (at === "mail-sign") return "Schreib den Text, der am Ende jeder Mail steht.";
@@ -414,6 +425,7 @@ function did(step: Step, boot: Bootstrap, rows: Booking[], base: Base, path: str
   if (step.id === "contact") return saved("save-contact");
   if (step.id === "hours") return saved("save-hours");
   if (step.id === "mail") return saved("save-mail");
+  if (step.id === "notify") return saved("notify");
   return false;
 }
 
@@ -428,6 +440,7 @@ function known(step: Step, boot: Bootstrap, base: Base, path: string) {
   if (step.id === "contact") return CONTACT.some((n) => val(n));
   if (step.id === "hours") return boot.hours.length > 0;
   if (step.id === "mail") return val("mail-sign") !== "";
+  if (step.id === "notify") return false;
   return false;
 }
 
@@ -543,8 +556,8 @@ function placeCard(r: Rect, w: number, h: number, vw: number, vh: number, modal:
 function checkTour() {
   const firm = stepsFor("/app/zeiten").map((s) => s.id).join(",");
   const full = stepsFor("/app/dashboard");
-  const mail = full.findIndex((s) => s.id === "mail");
-  if (firm !== "contact,hours,mail") throw new Error("page");
+  const mail = full.findIndex((s) => s.id === "notify");
+  if (firm !== "contact,hours,mail,notify") throw new Error("page");
   if (full[0]?.id !== "intro" || full[1]?.id !== "go-firm" || full[skipTo(full, mail)]?.id !== "go-staff") throw new Error("order");
   if (!["go-firm", "go-staff", "go-services", "go-calendar", "go-dashboard"].every((id) => full.some((s) => s.id === id))) throw new Error("nav");
   if (chapterAt(full, full.findIndex((s) => s.id === "contact")) !== full.findIndex((s) => s.id === "go-staff")) throw new Error("chapter");
@@ -557,7 +570,7 @@ function checkTour() {
   if (!note(byId("drag"), "")) throw new Error("drag note");
   if (/doppelklick/i.test(note(byId("staff-hours"), "staff-shifts"))) throw new Error("stale shifts");
   if (countLabel(byId("dashboard"), 1, 1) !== "Dashboard") throw new Error("count single");
-  if (countLabel(byId("contact"), 1, 3) !== "Unternehmen · 1 von 3") throw new Error("count multi");
+  if (countLabel(byId("contact"), 1, 4) !== "Unternehmen · 1 von 4") throw new Error("count multi");
   if (countLabel(INTRO, 1, 1) !== "Willkommen") throw new Error("count intro");
   const wide = { x: 270, y: 120, w: 900, h: 660 };
   const topR = { x: 320, y: 360, w: 720, h: 50 };

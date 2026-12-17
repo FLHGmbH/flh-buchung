@@ -31,10 +31,10 @@ export type Node = {
 export const START = "tone";
 /** Antworten, die man einzeln ändern kann, ohne dass sich der Ablauf danach ändert: Die Frage kommt unten noch einmal, danach geht es dort weiter, wo man war.
  *  Alle anderen (Du/Sie, Team, Bereiche, Leistungen …) sind Weichen: Dort wird ab der Antwort neu gefragt. */
-export const EDIT_IN_PLACE = new Set(["contact", "hours", "days", "same", "times", "mail", "mailText", "privacy", "privacyText", "shifts", "staffHours", "prices", "whoMap", "cross", "logo", "color"]);
+export const EDIT_IN_PLACE = new Set(["contact", "hours", "days", "same", "times", "mail", "mailText", "notify", "privacy", "privacyText", "shifts", "staffHours", "prices", "whoMap", "cross", "logo", "color"]);
 export const CHAPTER_START: Record<1 | 2 | 3 | 4, string> = { 1: "hello", 2: "who", 3: "areas", 4: "look" };
 export const CHAPTER_NODES: Record<1 | 2 | 3 | 4, string[]> = {
-  1: ["contact", "hours", "mail", "privacy"],
+  1: ["contact", "hours", "mail", "notify", "privacy"],
   2: ["who", "solo", "names", "shifts"],
   3: ["areas", "picks", "prices", "whoDoes", "cross"],
   4: ["logo", "color"],
@@ -254,7 +254,7 @@ export const NODES: Record<string, Node> = {
     ask: { kind: "choice", options: [{ label: "So übernehmen", value: "ok" }, { label: "Selbst schreiben", value: "own" }] },
     echo: (v, c) => (v === "ok" ? `Viele Grüße, ${formal(c) ? "Ihr" : "dein"} Team von ${c.info.tenant.name}` : "Selbst schreiben"),
     save: async (c, v) => { if (v === "ok") await c.app("PUT", "/mail-sign", { sign: `Viele Grüße, ${formal(c) ? "Ihr" : "dein"} Team von ${c.info.tenant.name}` }); },
-    next: (c, v) => (v === "own" ? "mailText" : typeof c.answers._back === "string" ? String(c.answers._back) : "privacy"),
+    next: (c, v) => (v === "own" ? "mailText" : typeof c.answers._back === "string" ? String(c.answers._back) : "notify"),
   },
   mailText: {
     id: "mailText",
@@ -263,7 +263,23 @@ export const NODES: Record<string, Node> = {
     ask: { kind: "text", placeholder: "Viele Grüße …", required: true },
     echo: (v) => String(v),
     save: async (c, v) => { await c.app("PUT", "/mail-sign", { sign: String(v) }); },
-    next: go("privacy"),
+    next: go("notify"),
+  },
+  notify: {
+    id: "notify",
+    chapter: 1,
+    say: (c) => {
+      const to = (c.boot.tenant.contactEmail || c.info.tenant.contactEmail || "").trim();
+      const where = to ? ` an ${to}` : "";
+      return [formal(c)
+        ? `Möchten Sie selbst eine E-Mail${where} bekommen, wenn ein Gast online bucht, storniert oder verschiebt?`
+        : `Möchtest du selbst eine E-Mail${where} bekommen, wenn ein Gast online bucht, storniert oder verschiebt?`,
+        "Das lässt sich jederzeit unter Unternehmen › E-Mail ändern."];
+    },
+    ask: { kind: "choice", options: [{ label: "Ja, bitte", value: "ja" }, { label: "Nein, danke", value: "nein" }] },
+    echo: (v) => (v === "ja" ? "Ja, bitte" : "Nein, danke"),
+    save: async (c, v) => { await c.app("PUT", "/notify", { on: v === "ja" }); },
+    next: (c) => (typeof c.answers._back === "string" ? String(c.answers._back) : "privacy"),
   },
   privacy: {
     id: "privacy",

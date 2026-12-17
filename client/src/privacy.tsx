@@ -191,7 +191,7 @@ export function GuestPrivacy({ tenant }: { tenant: Betrieb | null }) {
       <p>
         Haben Sie eine E-Mail-Adresse angegeben, erhalten Sie sofort eine Bestätigung. Sie enthält Ihren Namen, die Leistung, gegebenenfalls die Person, die Uhrzeit, den Namen des Betriebs,
         einen Link zum Verschieben oder Absagen und eine Kalenderdatei (termin.ics) mit denselben Angaben.
-        Wurde der Termin mehr als 24 Stunden im Voraus gebucht, erhalten Sie 24 Stunden vorher eine Erinnerung. Verschieben oder sagen Sie über den Link ab, erhalten Sie eine Mitteilung dazu.
+        Wurde der Termin mehr als 24 Stunden im Voraus gebucht, erhalten Sie 24 Stunden vorher eine Erinnerung. Verschieben oder sagen Sie über den Link ab, erhalten Sie eine Mitteilung dazu. Auf Wunsch des Betriebs bekommt auch der Betrieb eine E-Mail, wenn Sie online buchen, verschieben oder absagen. Sie enthält Ihren Namen, Ihre Telefonnummer, Ihre E-Mail-Adresse (falls angegeben), die Termindaten und Ihre Notiz (nur bei neuer Buchung).
         Diese Nachrichten gehören zur Durchführung des Termins. Es ist keine Werbung.
       </p>
       <p>

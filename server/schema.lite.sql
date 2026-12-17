@@ -150,6 +150,7 @@ CREATE TABLE IF NOT EXISTS setup_links (
 );
 ALTER TABLE setup_links ADD COLUMN IF NOT EXISTS token text;
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS notify_salon boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS google_links (
   tenant_id uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,

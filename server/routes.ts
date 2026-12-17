@@ -15,7 +15,7 @@ import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type C
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, markOutlookPending, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookReturn, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
 import { blockedGuest, deZip, guestMail, guestPhone, houseNoOk, phoneKey } from "./guest.ts";
-import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendWelcomeMail } from "./mail.ts";
+import { newCancelToken, PIN_MS, sendConfirmMail, sendGuestInfo, sendSalonMail, sendWelcomeMail } from "./mail.ts";
 import { tooMany } from "./limit.ts";
 import { runReminders } from "./remind.ts";
 import { confirmSms, sendConfirmSms } from "./sms.ts";
@@ -1207,6 +1207,41 @@ async function tellGuest(reqUrl: string, tid: string, kind: "move" | "cancel", r
   }
 }
 
+// Meldung an den Salon, wenn ein Gast online etwas ändert. Nur wenn der Salon sie eingeschaltet hat; Fehler stören die Buchung nie.
+async function tellSalon(reqUrl: string, tid: string, kind: "book" | "cancel" | "move", row: {
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
+  note?: string;
+  startsAt: Date;
+  endsAt: Date;
+}, label: { service: string; staff: string }, before?: { startsAt: Date; endsAt: Date }) {
+  try {
+    const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tid)).limit(1);
+    if (!tenant?.notifySalon || !guestMail(tenant.contactEmail)) return;
+    const zone = tenant.timezone || "Europe/Berlin";
+    const foot = mailFootOf(tenant, reqUrl);
+    const origin = siteOrigin(reqUrl);
+    await sendSalonMail(kind, {
+      to: tenant.contactEmail,
+      tenantName: tenant.name,
+      guestName: row.guestName,
+      guestEmail: row.guestEmail,
+      guestPhone: row.guestPhone,
+      service: label.service,
+      staff: label.staff,
+      when: whenLabel(row.startsAt, row.endsAt, zone),
+      before: before ? whenLabel(before.startsAt, before.endsAt, zone) : undefined,
+      note: row.note,
+      appUrl: origin ? `${origin}/app` : undefined,
+      logoUrl: foot.logoUrl,
+      brand: foot.brand,
+    });
+  } catch (e) {
+    console.error("salon mail", e instanceof Error ? e.message : e);
+  }
+}
+
 async function mirror(id: string, _tid: string) {
   if (googleConfigured()) await syncBooking(id);
   if (outlookConfigured()) await syncOutlookBooking(id);
@@ -1730,6 +1765,14 @@ api.put("/app/mail-sign", async (c) => {
   const mailSign = clip(body.sign ?? "", LEN.sign);
   await db.update(tenants).set({ mailSign }).where(eq(tenants.id, tid));
   return c.json({ mailSign });
+});
+
+api.put("/app/notify", async (c) => {
+  const tid = tenantId(c);
+  const body = await readJson<{ on?: boolean }>(c);
+  if (!body || typeof body.on !== "boolean") return c.json({ error: "Ungültige Anfrage." }, 400);
+  await db.update(tenants).set({ notifySalon: body.on }).where(eq(tenants.id, tid));
+  return c.json({ notifySalon: body.on });
 });
 
 api.put("/app/contact", async (c) => {
@@ -2396,6 +2439,7 @@ type SealRow = {
   guestName: string;
   guestEmail: string;
   guestPhone: string;
+  note?: string;
   serviceId: string | null;
   staffId: string | null;
 };
@@ -2476,6 +2520,8 @@ async function sealBookings(reqUrl: string, tenant: { id: string; name: string; 
     }
   }
   const row = ordered[0];
+  const names = await groupNames(updated);
+  await tellSalon(reqUrl, tenant.id, "book", { ...row, note: updated[0]?.note ?? row.note, endsAt: ordered[ordered.length - 1].endsAt }, { service: names.service, staff: names.staff });
   return { booking: { id: row.id, startsAt: row.startsAt, endsAt: row.endsAt, guestName: row.guestName } };
 }
 
@@ -2940,6 +2986,7 @@ api.post("/public/:slug/storno/:token/move", async (c) => {
   const after = live.map((r, i) => ({ ...r, staffId: steps[i].staffId }));
   const names = await groupNames(after);
   await tellGuest(c.req.url, hit.tenant.id, "move", { ...live[0], startsAt: steps[0].start, endsAt: steps[steps.length - 1].end }, prev, { service: names.service, staff: names.staff });
+  await tellSalon(c.req.url, hit.tenant.id, "move", { ...live[0], startsAt: steps[0].start, endsAt: steps[steps.length - 1].end }, { service: names.service, staff: names.staff }, prev);
   for (const r of live) await mirror(r.id, hit.tenant.id);
   const next = await stornoHit(c.req.param("slug"), c.req.param("token"));
   return c.json(next?.view ?? hit.view);
@@ -2968,6 +3015,7 @@ api.post("/public/:slug/storno/:token", async (c) => {
   if (dropped.length) {
     const names = await groupNames(dropped);
     await tellGuest(c.req.url, hit.tenant.id, "cancel", { ...dropped[0], endsAt: dropped[dropped.length - 1].endsAt }, undefined, { service: names.service, staff: names.staff });
+    await tellSalon(c.req.url, hit.tenant.id, "cancel", { ...dropped[0], endsAt: dropped[dropped.length - 1].endsAt }, { service: names.service, staff: names.staff });
     for (const r of dropped) await mirror(r.id, hit.tenant.id);
   }
   return c.json(dropped.length ? { ...hit.view, state: "gone" } : hit.view);

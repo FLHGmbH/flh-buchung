@@ -433,6 +433,64 @@ export function guestInfoMail(kind: "move" | "cancel", opts: {
   };
 }
 
+// Mail an den Salon selbst: ein Gast hat online gebucht, storniert oder verschoben.
+export function salonMail(kind: "book" | "cancel" | "move", opts: {
+  tenantName: string;
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
+  service: string;
+  staff: string;
+  when: string;
+  before?: string;
+  note?: string;
+  appUrl?: string;
+  logoUrl?: string;
+  brand?: string;
+}) {
+  const who = opts.guestName.trim() || "Ein Gast";
+  const summary = opts.staff ? `${opts.service} bei ${opts.staff}` : opts.service;
+  const head = {
+    book: { subject: `Neuer Termin – ${who}`, lead: `${who} hat online einen Termin gebucht.` },
+    cancel: { subject: `Online storniert – ${who}`, lead: `${who} hat den Termin online storniert.` },
+    move: { subject: `Online verschoben – ${who}`, lead: `${who} hat den Termin online verschoben.` },
+  }[kind];
+  const rows = [
+    ...(kind === "move" && opts.before ? [{ label: "Bisher", value: opts.before }] : []),
+    { label: kind === "move" ? "Neu" : "Zeit", value: opts.when },
+    { label: "Leistung", value: summary },
+    { label: "Telefon", value: opts.guestPhone },
+    ...(opts.guestEmail ? [{ label: "E-Mail", value: opts.guestEmail }] : []),
+    ...(kind === "book" && opts.note?.trim() ? [{ label: "Notiz", value: opts.note.trim() }] : []),
+  ].filter((r) => r.value);
+  const hint = "Diese Meldung kannst du unter Unternehmen › E-Mail ausschalten.";
+  const text = `${head.lead}\n\n${rows.map((r) => `${r.label}: ${r.value}`).join("\n")}${opts.appUrl ? `\n\nIm Kalender öffnen: ${opts.appUrl}` : ""}\n\n${hint}\n${opts.tenantName}${flhCredit().text}`;
+  return {
+    subject: head.subject,
+    text,
+    html: mailCard({
+      salon: opts.tenantName,
+      lead: head.lead,
+      rows,
+      links: opts.appUrl ? [{ href: opts.appUrl, label: "Im Kalender öffnen" }] : [],
+      note: hint,
+      logoUrl: opts.logoUrl,
+      brand: opts.brand,
+    }),
+  };
+}
+
+export async function sendSalonMail(kind: "book" | "cancel" | "move", opts: { to: string } & Parameters<typeof salonMail>[1]) {
+  const from = mailFromAddr(process.env.MAIL_FROM);
+  if (!from) throw new Error("MAIL_FROM muss eine eigene Domain sein.");
+  try {
+    await smtpSend({ from, to: opts.to, ...salonMail(kind, opts) });
+  } catch (e) {
+    console.error("smtp failed", e instanceof Error ? e.message : e);
+    throw new Error("Mailversand fehlgeschlagen.");
+  }
+}
+
 export function remindMail(opts: {
   guestName: string;
   tenantName: string;

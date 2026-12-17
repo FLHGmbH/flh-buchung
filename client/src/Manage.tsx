@@ -1503,13 +1503,15 @@ export function HoursPage() {
   const [hex, setHex] = useState("#006478");
   const [err, setErr] = useState("");
   const [pending, setPending] = useState(false);
-  const [saved, setSaved] = useState({ contact: false, hours: false, mail: false });
+  const [saved, setSaved] = useState({ contact: false, hours: false, mail: false, notify: false });
+  const [notify, setNotify] = useState(false);
   const [privacyText, setPrivacyText] = useState("");
   const [privacyDirty, setPrivacyDirty] = useState(false);
   const [privacyOwn, setPrivacyOwn] = useState(false);
   useEffect(() => {
     if (!boot || rows.length) return;
     setSign(boot.tenant.mailSign ?? "");
+    setNotify(boot.tenant.notifySalon === true);
     const parts = partsFrom(boot.tenant);
     setFirstName(parts.firstName);
     setLastName(parts.lastName);
@@ -1822,6 +1824,23 @@ export function HoursPage() {
       </SetFold>
       <SetFold title="E-Mail" open={fold === "E-Mail"} onToggle={() => setFold((cur) => (cur === "E-Mail" ? "" : "E-Mail"))}>
         <div className="card-body">
+          <label className="check" data-tour="notify" data-saved={saved.notify ? "1" : "0"}>
+            <input
+              type="checkbox"
+              checked={notify}
+              disabled={pending}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setErr("");
+                setNotify(on);
+                api.putNotify(on)
+                  .then(() => setSaved((s) => ({ ...s, notify: true })))
+                  .catch((ex) => { setNotify(!on); setErr(ex instanceof Error ? ex.message : "Speichern fehlgeschlagen."); });
+              }}
+            />
+            Mich per E-Mail benachrichtigen, wenn ein Gast online bucht, storniert oder verschiebt
+          </label>
+          <p className="hint-line">Die Mail geht an die E-Mail-Adresse unter Kontakt{boot.tenant.contactEmail ? ` (${boot.tenant.contactEmail})` : ""}. Termine, die du selbst im Kalender änderst, melden wir nicht.</p>
           <label className="field">
             <span>Text am Ende jeder Mail</span>
             <textarea data-tour="mail-sign" value={sign} onChange={(e) => setSign(e.target.value)} placeholder={"Viele Grüße\nSalon Demo"} />

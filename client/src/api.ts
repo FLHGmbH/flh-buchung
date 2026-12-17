@@ -345,6 +345,7 @@ export const api = {
   putPriceList: (body: FormData) => mutate("/api/app/price-list", { method: "POST", body }),
   delPriceList: () => mutate("/api/app/price-list", { method: "DELETE" }),
   delLogo: () => mutate("/api/app/logo", { method: "DELETE" }),
+  putNotify: (on: boolean) => mutate("/api/app/notify", { method: "PUT", body: JSON.stringify({ on }) }),
   putMailSign: (sign: string) => mutate("/api/app/mail-sign", { method: "PUT", body: JSON.stringify({ sign }) }),
   putContact: (body: { address: string; phone: string; email: string; website: string; firstName?: string; lastName?: string; street?: string; houseNo?: string; zip?: string; city?: string }) =>
     mutate("/api/app/contact", { method: "PUT", body: JSON.stringify(body) }),
@@ -516,7 +517,7 @@ export type Booking = {
 export type TimeOff = { id: string; staffId: string; startsAt: string; endsAt: string; reason: string };
 export type GoogleLink = { configured: boolean; email: string; calendarId: string; calendarName: string; consent?: string };
 export type Bootstrap = {
-  tenant: { id: string; name: string; slug?: string; timezone: string; logoUrl?: string | null; priceListUrl?: string | null; mailSign?: string | null; mailImageUrl?: string | null; address?: string; phone?: string; contactEmail?: string; website?: string; brand?: string; privacyMode?: string; privacyText?: string; contactFirst?: string; contactLast?: string; street?: string; houseNo?: string; zip?: string; city?: string };
+  tenant: { id: string; name: string; slug?: string; timezone: string; logoUrl?: string | null; priceListUrl?: string | null; notifySalon?: boolean; mailSign?: string | null; mailImageUrl?: string | null; address?: string; phone?: string; contactEmail?: string; website?: string; brand?: string; privacyMode?: string; privacyText?: string; contactFirst?: string; contactLast?: string; street?: string; houseNo?: string; zip?: string; city?: string };
   staff: Staff[];
   staffHours: StaffShift[];
   categories: ServiceCategory[];

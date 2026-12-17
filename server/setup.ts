@@ -22,7 +22,7 @@ export type Gate = { ok: false } | { ok: true; track?: keyof Created; guardDelet
 
 const rules: [string, RegExp, { track?: keyof Created; guard?: keyof Created }?][] = [
   ["GET", /^\/app\/bootstrap$/],
-  ["PUT", /^\/app\/(contact|hours|mail-sign|privacy|brand)$/],
+  ["PUT", /^\/app\/(contact|hours|mail-sign|notify|privacy|brand)$/],
   ["POST", /^\/app\/logo$/],
   ["DELETE", /^\/app\/logo$/],
   ["POST", /^\/app\/staff$/, { track: "staff" }],
