@@ -202,9 +202,6 @@ export function ResetPage() {
           <span>Passwort wiederholen</span>
           <input type="password" autoComplete="new-password" minLength={8} required value={again} onChange={(e) => setAgain(e.target.value)} />
         </label>
-        <p className="fine">
-          Hinweise zu deinen Kontodaten stehen in der <Link to="/datenschutz-betriebe">Datenschutzerklärung</Link>.
-        </p>
         <button className="btn" disabled={pending}>{pending ? "Speichern…" : "Passwort speichern"}</button>
       </form>
     </div>

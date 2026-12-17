@@ -176,16 +176,36 @@ export async function readJson<T>(c: { req: { json: () => Promise<unknown> } }) 
 }
 
 const CANONICAL_ORIGIN = "https://buchungs-tool.flh-digital.de";
-const LEGACY_HOST = "flh-kalender.vercel.app";
+
+function vercelHost(value: string) {
+  const host = value.includes("://") ? (() => { try { return new URL(value).hostname; } catch { return ""; } })() : value.split("/")[0];
+  return host === "vercel.app" || host.endsWith(".vercel.app");
+}
 
 export function siteOrigin(reqUrl: string) {
   const o = process.env.PUBLIC_ORIGIN?.trim().replace(/\/$/, "");
-  if (o && o !== `https://${LEGACY_HOST}`) return o;
-  const vercel = process.env.VERCEL_URL?.trim().replace(/\/$/, "");
-  if (vercel === LEGACY_HOST || o === `https://${LEGACY_HOST}`) return CANONICAL_ORIGIN;
-  if (vercel) return `https://${vercel}`;
-  if (process.env.VERCEL || process.env.NODE_ENV === "production") return null;
+  if (o && !vercelHost(o)) return o;
+  if (process.env.VERCEL || vercelHost(process.env.VERCEL_URL?.trim() ?? "") || vercelHost(o ?? "")) return CANONICAL_ORIGIN;
+  if (process.env.NODE_ENV === "production") return null;
   return new URL(reqUrl).origin;
+}
+
+// Der Reset-Link von Supabase trägt oft noch die alte Vercel-Adresse. Die Mail soll auf die aktuelle Domain zeigen.
+export function canonicalUrl(url: string) {
+  const swap = (value: string) => value.replace(/https?:\/\/(?:[a-z0-9-]+\.)*vercel\.app/gi, CANONICAL_ORIGIN);
+  try {
+    const u = new URL(url);
+    const redirect = u.searchParams.get("redirect_to");
+    if (redirect) u.searchParams.set("redirect_to", swap(redirect));
+    if (vercelHost(u.hostname)) {
+      const canon = new URL(CANONICAL_ORIGIN);
+      u.protocol = canon.protocol;
+      u.host = canon.host;
+    }
+    return u.toString();
+  } catch {
+    return swap(url);
+  }
 }
 
 export function securityHeaders(path: string, https = false) {

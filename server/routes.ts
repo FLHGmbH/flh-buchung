@@ -10,7 +10,7 @@ import { actorFrom, actorFromEmail, actorFromUserId, createSession, destroySessi
 import { db } from "./db.ts";
 import { cutoffs, eraseGuest, guestMatches, runRetention } from "./retention.ts";
 import { brandHex } from "./brand.ts";
-import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, clip, clientIp, hashToken, hoursWithin, inIntRange, LIST_MAX, listKind, loginKept, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
+import { BOOK_MAX, LEN, LOGIN_MAX, PIN_MAX, WINDOW_MS, bookWindow, canonicalUrl, clip, clientIp, hashToken, hoursWithin, inIntRange, LIST_MAX, listKind, loginKept, logoKind, normalizeCancel, passwordOk, priceQuote, privacyChoice, readJson, sbConfigured, serviceMins, siteOrigin } from "./guard.ts";
 import { SETUP_DAYS, isPlaceholder, newSetupToken, setupGate, setupState, type Created } from "./setup.ts";
 import { chooseCalendar, connectGoogle, disconnectGoogle, googleAuthUrl, googleCalendars, googleConfigured, googleStatus, pullGoogle, readState, syncBooking, syncIds } from "./google.ts";
 import { chooseOutlookCalendar, connectOutlook, disconnectOutlook, markOutlookPending, outlookAuthUrl, outlookCalendars, outlookConfigured, outlookReturn, outlookStatus, pullOutlook, syncOutlookBooking, syncOutlookIds } from "./outlook.ts";
@@ -350,7 +350,7 @@ api.post("/auth/recover", async (c) => {
     const link = await sbRecoveryLink(email, `${origin}/reset`);
     if (!link.missing) {
       if (!link.url) return c.json({ error: "Mail gerade nicht möglich." }, 503);
-      await sendWelcomeMail({ to: email, url: link.url });
+      await sendWelcomeMail({ to: email, url: canonicalUrl(link.url) });
     }
   } catch (e) {
     console.error(e);

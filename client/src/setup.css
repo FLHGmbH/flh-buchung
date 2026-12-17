@@ -205,10 +205,11 @@ button.setup-bubble {
   display: block;
   justify-content: initial;
 }
-button.setup-bubble:hover,
-button.setup-bubble:focus-visible {
+.setup button.setup-bubble:hover:not(:disabled),
+.setup button.setup-bubble:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--brand) 55%, white);
   outline-offset: 2px;
+  color: var(--white);
 }
 .setup-back {
   position: absolute;
